@@ -83,6 +83,8 @@ class Listing(db.Model):
     category = db.Column(db.String(10), nullable=False)  # flower | leaf | veg | fruit (see catalog.py)
     unit = db.Column(db.String(10), nullable=False)      # mulam | g100 | bunch | piece | kg
     uses = db.Column(db.String(60), default='')          # comma list: pooja,hair,garland,decor,gift
+    extra_name = db.Column(db.String(40))                # optional add-on, e.g. "Tied into a garland"
+    extra_paise = db.Column(db.Integer, default=0)       # added to the price per unit
     price_paise = db.Column(db.Integer, nullable=False)  # per unit
     qty_available = db.Column(db.Float, nullable=False)
     harvest_date = db.Column(db.Date)
@@ -120,6 +122,8 @@ class Order(db.Model):
     delivery_fee_paise = db.Column(db.Integer, default=0)
     final_subtotal_paise = db.Column(db.Integer)              # after the rider weighs
     refunded_paise = db.Column(db.Integer, default=0)
+    discount_paise = db.Column(db.Integer, default=0)        # coupon, paid for by Greeni
+    promo_code = db.Column(db.String(20))
     commission_pct = db.Column(db.Integer, default=20)
     gateway_pct = db.Column(db.Integer, default=2)
 
@@ -155,7 +159,11 @@ class Order(db.Model):
 
     @property
     def paid_paise(self):
-        return self.subtotal_paise + self.delivery_fee_paise
+        return self.subtotal_paise + self.delivery_fee_paise - (self.discount_paise or 0)
+
+    @property
+    def refundable_paise(self):
+        return max(self.paid_paise - (self.refunded_paise or 0), 0)
 
 
 class OrderItem(db.Model):
@@ -279,3 +287,39 @@ class Subscription(db.Model):
     @property
     def day_list(self):
         return [int(d) for d in (self.days or '').split(',') if d.strip().isdigit()]
+
+
+class Address(db.Model):
+    """Saved delivery addresses: Home, Work, Mother's house, the temple..."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    label = db.Column(db.String(30), default='Home')
+    area_key = db.Column(db.String(40), nullable=False)
+    note = db.Column(db.String(200), nullable=False)   # house, street, landmark
+    is_default = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Promo(db.Model):
+    """Coupon codes. The discount comes out of Greeni's share, never the grower's or rider's."""
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(20), unique=True, nullable=False)
+    title = db.Column(db.String(80), nullable=False)
+    kind = db.Column(db.String(10), default='pct')     # pct | flat | delivery (free delivery)
+    value = db.Column(db.Integer, default=0)           # percent, or rupees for flat
+    max_off = db.Column(db.Integer, default=0)         # rupees cap for pct (0 = no cap)
+    min_order = db.Column(db.Integer, default=0)       # rupees of goods
+    first_order_only = db.Column(db.Boolean, default=False)
+    per_user = db.Column(db.Integer, default=1)        # times one buyer may use it
+    active = db.Column(db.Boolean, default=True)
+    expires_on = db.Column(db.Date)
+
+
+class Favourite(db.Model):
+    """A buyer's saved flowers (gardens are followed instead)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    listing = db.relationship('Listing')
+    __table_args__ = (db.UniqueConstraint('user_id', 'listing_id'),)

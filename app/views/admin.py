@@ -214,3 +214,42 @@ def moderation():
         return redirect(url_for('admin.moderation'))
     return render_template('admin/moderation.html',
                            posts=Post.query.order_by(Post.id.desc()).limit(30).all())
+
+
+@bp.route('/promos', methods=['GET', 'POST'])
+@admin_required
+def promos():
+    from datetime import date as _date
+    from ..models import Promo
+    if request.method == 'POST':
+        f = request.form
+        if f.get('toggle'):
+            p = db.session.get(Promo, int(f['toggle'])) or abort(404)
+            p.active = not p.active
+        else:
+            code = (f.get('code') or '').strip().upper()
+            try:
+                value, max_off, min_order, per_user = (int(f.get(k) or 0) for k in ('value', 'max_off', 'min_order', 'per_user'))
+                expires = _date.fromisoformat(f['expires_on']) if f.get('expires_on') else None
+            except ValueError:
+                value = None
+            if not code.isalnum() or len(code) > 20 or value is None or f.get('kind') not in ('pct', 'flat', 'delivery'):
+                flash('Check the code (letters and numbers only) and the numbers.')
+                return redirect(url_for('admin.promos'))
+            if Promo.query.filter_by(code=code).first():
+                flash('That code already exists.')
+                return redirect(url_for('admin.promos'))
+            if f['kind'] == 'pct' and not 0 < value <= 60:
+                flash('Percent off must be between 1 and 60.')
+                return redirect(url_for('admin.promos'))
+            db.session.add(Promo(code=code, title=(f.get('title') or code)[:80], kind=f['kind'], value=value,
+                                 max_off=max_off, min_order=min_order, per_user=max(per_user, 1),
+                                 first_order_only=bool(f.get('first_order_only')), expires_on=expires))
+        db.session.commit()
+        return redirect(url_for('admin.promos'))
+    rows = Promo.query.order_by(Promo.id.desc()).all()
+    used = dict(db.session.query(Order.promo_code, func.count(Order.id)).filter(
+        Order.promo_code.isnot(None), Order.status != 'cancelled', Order.paid_at.isnot(None)).group_by(Order.promo_code).all())
+    cost = dict(db.session.query(Order.promo_code, func.sum(Order.discount_paise)).filter(
+        Order.promo_code.isnot(None), Order.status != 'cancelled', Order.paid_at.isnot(None)).group_by(Order.promo_code).all())
+    return render_template('admin/promos.html', rows=rows, used=used, cost=cost)

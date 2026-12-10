@@ -45,11 +45,12 @@ def _need(order, *states):
 
 
 # 2. Browse and order
-def create(buyer, lines, slot, drop_area, address_note, min_paise=None):
-    """lines: [(listing, qty)] from one seller."""
+def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_code=None):
+    """lines: [(listing, qty)] or [(listing, qty, with_extra)] from one seller."""
     if not lines:
         raise FlowError('Your cart is empty.')
-    sellers = {l.seller_id for l, _ in lines}
+    lines = [tuple(x) + (False,) * (3 - len(x)) for x in lines]
+    sellers = {x[0].seller_id for x in lines}
     if len(sellers) != 1:
         raise FlowError('One seller per order for now.')
     seller = lines[0][0].seller
@@ -67,19 +68,29 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None):
                   commission_pct=cfg.get('commission_pct'), gateway_pct=cfg.get('gateway_pct'),
                   delivery_fee_paise=strategies.delivery_fee_paise(seller.area_key, drop_area))
     total = 0
-    for listing, qty in lines:
+    for listing, qty, extra in lines:
         if not listing.is_live:
             raise FlowError(f'{listing.item} is sold out.')
         if qty <= 0 or qty > listing.qty_available:
             raise FlowError(f'Only {listing.qty_available:g} {listing.unit} of {listing.item} left.')
-        line = round(listing.price_paise * qty)
-        total += line
-        order.items.append(OrderItem(listing=listing, item=listing.item, unit=listing.unit,
-                                     price_paise=listing.price_paise, qty=qty))
+        price, name = listing.price_paise, listing.item
+        if extra and listing.extra_name:
+            price += listing.extra_paise or 0
+            name = f'{listing.item} · {listing.extra_name}'[:60]
+        total += round(price * qty)
+        order.items.append(OrderItem(listing=listing, item=name, unit=listing.unit, price_paise=price, qty=qty))
     floor = cfg.get('min_order') * 100 if min_paise is None else min_paise
     if total < floor:
         raise FlowError(f"Minimum order is {money.rupees(floor)} before delivery.")
     order.subtotal_paise = total
+    if promo_code:
+        from . import promos
+        try:
+            order.discount_paise = promos.discount_for(promos.find(promo_code), buyer, total,
+                                                       order.delivery_fee_paise)
+            order.promo_code = promos.find(promo_code).code
+        except promos.PromoError as e:
+            raise FlowError(str(e))
     db.session.add(order)
     _log(order, buyer, 'Order created')
     db.session.commit()
@@ -201,7 +212,7 @@ def pickup(order, rider, weighed, photo, home_photo=None, code=None):
     order.final_subtotal_paise = final
     order.pickup_photo, order.home_photo = photo, home_photo
     order.status, order.picked_at = 'picked', utcnow()
-    short = order.subtotal_paise - final
+    short = min(order.subtotal_paise - final, order.refundable_paise)
     if short > 0:
         payments.provider().refund(order, short, 'short weight at pickup')
         order.refunded_paise += short
@@ -253,7 +264,7 @@ def _delivered(order, actor, text):
 def goods_left(order):
     base = order.final_subtotal_paise if order.final_subtotal_paise is not None else order.subtotal_paise
     taken = sum(c.refund_paise for c in order.complaints)
-    return base - taken
+    return max(min(base - taken, order.refundable_paise), 0)
 
 
 def complain(order, buyer, kind, note, photo, requested_paise):
@@ -310,7 +321,7 @@ def settle(order, commit=True):
     goods = order.final_subtotal_paise if order.final_subtotal_paise is not None else order.subtotal_paise
     complaint_refunds = sum(c.refund_paise for c in order.complaints)
     s = money.split(goods, order.delivery_fee_paise, order.paid_paise,
-                    order.commission_pct, order.gateway_pct, complaint_refunds)
+                    order.commission_pct, order.gateway_pct, complaint_refunds, order.discount_paise or 0)
     for kind, user_id in (('seller', order.seller_id), ('rider', order.rider_id),
                           ('platform', None), ('gateway', None)):
         db.session.add(Payout(order_id=order.id, user_id=user_id, kind=kind, amount_paise=s[kind]))

@@ -70,6 +70,22 @@ def _seed_posts(buyer):
     db.session.add(Follow(follower_id=buyer.id, seller_id=first.id))
 
 
+def _seed_extras(buyer):
+    from .models import Address, Promo
+    for code, title, kind, value, max_off, min_order, first in (
+            ('FIRSTBLOOM', '20% off your first order', 'pct', 20, 50, 0, True),
+            ('POOJA30', '₹30 off for Friday pooja', 'flat', 30, 0, 200, False),
+            ('FREEDEL', 'Free delivery on orders above ₹250', 'delivery', 0, 0, 250, False)):
+        db.session.add(Promo(code=code, title=title, kind=kind, value=value, max_off=max_off,
+                             min_order=min_order, first_order_only=first))
+    jasmine = Listing.query.filter_by(item='Jasmine (malli)').first()
+    jasmine.extra_name, jasmine.extra_paise = 'Tied into a garland', 1500
+    marigold = Listing.query.filter_by(item='Marigold (samanthi)').first()
+    marigold.extra_name, marigold.extra_paise = 'Strung into a garland', 2000
+    db.session.add(Address(user_id=buyer.id, label='Home', area_key=buyer.area_key,
+                           note='14, 2nd Street, near the Ayyappan temple', is_default=True))
+
+
 def seed():
     if User.query.filter_by(phone='9000000001').first():
         return 'Sample data already there.'
@@ -88,6 +104,7 @@ def seed():
     db.session.add(buyer)
     db.session.flush()
     _seed_posts(buyer)
+    _seed_extras(buyer)
     db.session.commit()
     return ('Sample data added. Sign in as buyer 9000000005, sellers 9000000001-4, rider 9000000009, '
             'admin = ADMIN_PHONE (default 9000000000).')

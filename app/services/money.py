@@ -13,7 +13,9 @@ def pct(amount, percent):
     return (amount * percent + 50) // 100
 
 
-def split(goods_paise, delivery_fee_paise, paid_paise, commission_pct, gateway_pct, complaint_refund_paise=0):
+def split(goods_paise, delivery_fee_paise, paid_paise, commission_pct, gateway_pct, complaint_refund_paise=0,
+          discount_paise=0):
+    """A coupon discount is paid out of our commission (it can make our share negative)."""
     goods = max(goods_paise - complaint_refund_paise, 0)
     commission = pct(goods, commission_pct)
     gateway = pct(paid_paise, gateway_pct)
@@ -23,7 +25,8 @@ def split(goods_paise, delivery_fee_paise, paid_paise, commission_pct, gateway_p
         'rider': delivery_fee_paise,
         'commission': commission,
         'gateway': gateway,
-        'platform': commission - gateway,
+        'discount': discount_paise,
+        'platform': commission - gateway - discount_paise,
     }
 
 

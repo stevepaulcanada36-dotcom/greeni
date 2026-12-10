@@ -1,0 +1,25 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
+{% block title %}Coupons · Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Coupons" %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+<div class="chips"><a class="chip" href="{{ url_for('admin.dashboard') }}">Back to dashboard</a></div>
+<div class="card"><h2>Coupons</h2><p class="mute">Discounts come out of Greeni's commission. Growers and riders are always paid in full.</p>
+<table><tr><th style="text-align:left">Code</th><th class="n">Used</th><th class="n">Cost</th><th></th></tr>
+{% for p in rows %}<tr><td><b>{{ p.code }}</b>{% if not p.active %} <span class="tag">Off</span>{% endif %}<div class="mute">{{ p.title }}</div></td><td class="n">{{ used.get(p.code, 0) }}</td><td class="n">{{ rupees(cost.get(p.code) or 0) }}</td>
+<td class="n"><form method="post">{{ csrf() }}<button class="btn sm {{ 'warn' if p.active else 'ghost' }}" name="toggle" value="{{ p.id }}">{{ 'Turn off' if p.active else 'Turn on' }}</button></form></td></tr>
+{% else %}<tr><td class="mute">No coupons yet.</td></tr>{% endfor %}</table></div>
+<form method="post" class="card">{{ csrf() }}<h2>New coupon</h2>
+<div class="two">
+<div><label for="code">Code</label><input id="code" name="code" placeholder="POOJA30" required style="text-transform:uppercase"></div>
+<div><label for="kind">Type</label><select id="kind" name="kind"><option value="pct">Percent off</option><option value="flat">Rupees off</option><option value="delivery">Free delivery</option></select></div>
+<div><label for="value">Percent or rupees off</label><input id="value" name="value" type="number" min="0" value="0"></div>
+<div><label for="max_off">Cap for percent (₹, 0 = none)</label><input id="max_off" name="max_off" type="number" min="0" value="0"></div>
+<div><label for="min_order">Minimum flowers total (₹)</label><input id="min_order" name="min_order" type="number" min="0" value="0"></div>
+<div><label for="per_user">Uses per buyer</label><input id="per_user" name="per_user" type="number" min="1" value="1"></div>
+</div>
+<label for="title">Shown to buyers as</label><input id="title" name="title" placeholder="₹30 off for Friday pooja">
+<label for="expires_on">Last day (optional)</label><input id="expires_on" name="expires_on" type="date">
+<label class="row" style="font-weight:500;gap:8px;margin-top:10px"><input type="checkbox" name="first_order_only" value="1" style="width:auto"> First order only</label>
+<button class="btn wide" style="margin-top:12px">Create coupon</button>
+</form>
+{% endblock %}
