@@ -1,9 +1,11 @@
 """Buyer side: home feed, search, grower pages, cart with steppers, pay, track, complain, rate."""
+from datetime import date
+
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user
 
 from ..areas import distance_km
-from ..models import Follow, Listing, Order, Rating, User, db
+from ..models import Follow, Listing, Order, Post, Rating, User, db
 from ..services import money
 from ..services import orders as flow
 from ..services import photos
@@ -80,7 +82,7 @@ def step_for(listing):
 
 @bp.app_context_processor
 def inject_cart():
-    if current_user.is_authenticated and request.blueprint not in ('seller', 'rider', 'admin'):
+    if current_user.is_authenticated and request.blueprint in ('buyer', 'social', 'auth'):
         return {'cart': cart_info()}
     return {'cart': {'count': 0, 'qty': {}}}
 
@@ -136,12 +138,24 @@ def cart_add():
 @needs_profile
 def home():
     cat = request.args.get('cat', 'all')
+    flt = request.args.get('f', '')
     all_items = _nearby_listings()
     following = {f.seller_id for f in Follow.query.filter_by(follower_id=current_user.id)}
     items = [x for x in all_items if cat == 'all' or x[0].category == cat]
+    # Quick filters, like the chips on delivery apps
+    if flt == 'today':
+        items = [x for x in items if x[0].harvest_date == date.today()]
+    elif flt == 'near':
+        items = [x for x in items if x[1] <= 2]
+    elif flt == 'rated':
+        items = [x for x in items if (x[0].seller.rating('seller')[0] or 0) >= 4]
+    elif flt == 'following':
+        items = [x for x in items if x[0].seller_id in following]
     items.sort(key=lambda x: (x[1], -(x[0].harvest_date.toordinal() if x[0].harvest_date else 0)))
     stores = _stores(all_items, following)
-    return render_template('buyer/home.html', items=items, cat=cat, cats=CATS, stores=stores,
+    posts = [p for p in Post.query.filter(Post.hidden.is_(False)).order_by(Post.id.desc()).limit(40)
+             if p.author.is_seller and (distance_km(p.author.area_key, current_user.area_key) or 99) <= cfg.get('radius_km')][:8]
+    return render_template('buyer/home.html', items=items, cat=cat, cats=CATS, stores=stores, flt=flt, posts=posts,
                            followed_stores=[s for s in stores if s['followed']], eta=eta_minutes,
                            free_note=cfg.get('min_order') * 100)
 
@@ -184,7 +198,8 @@ def seller_page(user_id):
     followed = Follow.query.filter_by(follower_id=current_user.id, seller_id=s.id).first() is not None
     followers = Follow.query.filter_by(seller_id=s.id).count()
     d = distance_km(s.area_key, current_user.area_key)
-    return render_template('buyer/seller.html', s=s, groups=groups, reviews=reviews, followed=followed,
+    posts = Post.query.filter_by(author_id=s.id, hidden=False).order_by(Post.id.desc()).limit(30).all()
+    return render_template('buyer/seller.html', posts=posts, tab=request.args.get('tab', 'menu'), s=s, groups=groups, reviews=reviews, followed=followed,
                            followers=followers, dist=d, eta=eta_minutes(d), rating=s.rating('seller'),
                            sales=s.completed_sales())
 

@@ -22,19 +22,19 @@
 
 {% if current_user.is_authenticated %}
 {% set ep = request.endpoint or '' %}
-{% set area = request.blueprint if request.blueprint in ('buyer','seller','rider') else {'buy':'buyer','sell':'seller','ride':'rider'}.get(current_user.mode, 'buyer') %}
+{% set area = 'buyer' if request.blueprint == 'social' else request.blueprint if request.blueprint in ('buyer','seller','rider') else {'buy':'buyer','sell':'seller','ride':'rider'}.get(current_user.mode, 'buyer') %}
 {% if area == 'buyer' and cart.count and ep not in ('buyer.cart','buyer.pay') %}
 <a class="cartbar" id="cartbar" href="{{ url_for('buyer.cart') }}"><div><b id="cb-count">{{ cart.count }} item{{ 's' if cart.count != 1 }} | {{ cart.total_text }}</b><span id="cb-seller">From {{ cart.seller }}</span></div><span class="go">View cart {{ icon('chev') }}</span></a>
 {% endif %}
 <nav class="tabs" aria-label="Main"><div class="in">
 {% if area == 'seller' %}
-  {% set links = [('seller.listings','Produce','store'),('seller.orders','Orders','receipt'),('seller.earnings','Earnings','wallet'),('auth.profile','Account','user')] %}
+  {% set links = [('seller.listings','Produce','store'),('seller.posts','Posts','camera'),('seller.orders','Orders','receipt'),('seller.earnings','Earnings','wallet'),('auth.profile','Account','user')] %}
 {% elif area == 'rider' %}
   {% set links = [('rider.jobs','Jobs','bike'),('rider.earnings','Earnings','wallet'),('auth.profile','Account','user')] %}
 {% else %}
-  {% set links = [('buyer.home','Home','home'),('buyer.search','Search','search'),('buyer.orders','Orders','receipt'),('auth.profile','Account','user')] %}
+  {% set links = [('buyer.home','Home','home'),('social.feed','Feed','leaf'),('buyer.search','Search','search'),('buyer.orders','Orders','receipt'),('auth.profile','Account','user')] %}
 {% endif %}
-{% for e, label, ic in links %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or (e == 'seller.listings' and ep == 'seller.edit') or (e == 'rider.jobs' and ep == 'rider.job') }}">{{ icon(ic) }}{{ label }}</a>{% endfor %}
+{% for e, label, ic in links %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or (e == 'seller.listings' and ep == 'seller.edit') or (e == 'rider.jobs' and ep == 'rider.job') or (e == 'social.feed' and ep == 'social.post') or (e == 'seller.posts' and ep == 'seller.new_post') }}">{{ icon(ic) }}{{ label }}</a>{% endfor %}
 {% if current_user.is_admin %}<a href="{{ url_for('admin.dashboard') }}" class="{{ 'on' if ep.startswith('admin.') }}">{{ icon('chart') }}Admin</a>{% endif %}
 </div></nav>
 {% endif %}

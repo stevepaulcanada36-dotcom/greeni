@@ -5,7 +5,8 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from flask_login import current_user
 from sqlalchemy import func
 
-from ..models import Listing, Order, Payout, db, utcnow
+from ..models import Follow, Listing, Order, Payout, Post, User, db, utcnow
+from ..services.notify import notify
 from ..services import orders as flow
 from ..services import photos
 from .common import get_order, needs_profile, seller_required, to_float
@@ -155,3 +156,62 @@ def earnings():
                               Order.status.in_(('picked', 'delivered', 'disputed'))).count()
     return render_template('seller/earnings.html', rows=rows, total=total, held=held,
                            rating=current_user.rating('seller'))
+
+
+POST_KINDS = {'ready': 'Ready now', 'growing': 'Growing', 'tip': 'Garden tip'}
+
+
+@bp.route('/posts')
+@seller_required
+def posts():
+    rows = Post.query.filter_by(author_id=current_user.id).order_by(Post.id.desc()).all()
+    return render_template('seller/posts.html', posts=rows, kinds=POST_KINDS)
+
+
+@bp.route('/post/new', methods=['GET', 'POST'])
+@seller_required
+def new_post():
+    mine = [l for l in Listing.query.filter_by(seller_id=current_user.id) if l.is_live]
+    if request.method == 'POST':
+        f = request.form
+        kind = f.get('kind') if f.get('kind') in POST_KINDS else 'ready'
+        listing = next((l for l in mine if str(l.id) == f.get('listing_id')), None)
+        ready_on = None
+        if kind == 'growing' and f.get('ready_on'):
+            try:
+                ready_on = date.fromisoformat(f['ready_on'])
+            except ValueError:
+                ready_on = None
+        try:
+            photo = photos.save(request.files.get('photo'))
+        except ValueError as e:
+            photo = None
+            flash(str(e))
+        if not photo:
+            flash('Add a photo of your plants or harvest.')
+        else:
+            p = Post(author_id=current_user.id, kind=kind, caption=(f.get('caption') or '').strip()[:500],
+                     photo=photo, listing_id=listing.id if listing else None, ready_on=ready_on)
+            db.session.add(p)
+            db.session.flush()
+            label = {'ready': 'has fresh', 'growing': 'shared what is growing', 'tip': 'shared a tip'}[kind]
+            what = f' {listing.item}' if listing and kind == 'ready' else ''
+            for fol in Follow.query.filter_by(seller_id=current_user.id):
+                notify(db.session.get(User, fol.follower_id),
+                       f'{current_user.display_name} {label}{what}.', f'/post/{p.id}')
+            db.session.commit()
+            flash('Posted. Your followers have been told.')
+            return redirect(url_for('seller.posts'))
+    return render_template('seller/post_form.html', listings=mine, kinds=POST_KINDS,
+                           today=date.today().isoformat())
+
+
+@bp.route('/post/<int:post_id>/delete', methods=['POST'])
+@seller_required
+def delete_post(post_id):
+    p = db.session.get(Post, post_id)
+    if not p or p.author_id != current_user.id:
+        abort(404)
+    db.session.delete(p)
+    db.session.commit()
+    return redirect(url_for('seller.posts'))

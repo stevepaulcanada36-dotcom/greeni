@@ -118,6 +118,7 @@ class Order(db.Model):
 
     payment_ref = db.Column(db.String(60))
     delivery_otp = db.Column(db.String(4))
+    pickup_otp = db.Column(db.String(4))        # seller reads it to the rider at pickup
     pickup_photo = db.Column(db.String(60))
     home_photo = db.Column(db.String(60))
     buyer_absent = db.Column(db.Boolean, default=False)
@@ -218,3 +219,49 @@ class Follow(db.Model):
 class Setting(db.Model):
     key = db.Column(db.String(40), primary_key=True)
     value = db.Column(db.Integer, nullable=False)
+
+
+class Post(db.Model):
+    """A grower's update: what's ready now, what's growing, or a tip."""
+    id = db.Column(db.Integer, primary_key=True)
+    author_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    kind = db.Column(db.String(8), default='ready')  # ready | growing | tip
+    caption = db.Column(db.String(500), default='')
+    photo = db.Column(db.String(60), nullable=False)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'))
+    ready_on = db.Column(db.Date)                    # for 'growing' posts
+    hidden = db.Column(db.Boolean, default=False)    # hidden by an admin
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+
+    author = db.relationship('User')
+    listing = db.relationship('Listing')
+    comments = db.relationship('Comment', backref='post', order_by='Comment.id', cascade='all, delete-orphan')
+    likes = db.relationship('Like', backref='post', cascade='all, delete-orphan')
+
+
+class Like(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    __table_args__ = (db.UniqueConstraint('post_id', 'user_id'),)
+
+
+class Comment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    text = db.Column(db.String(300), nullable=False)
+    reported = db.Column(db.Boolean, default=False)
+    hidden = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    user = db.relationship('User')
+
+
+class Notification(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    text = db.Column(db.String(200), nullable=False)
+    url = db.Column(db.String(120), default='/')
+    read = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=utcnow)

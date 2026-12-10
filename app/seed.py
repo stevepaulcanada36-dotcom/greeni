@@ -39,6 +39,29 @@ def _photo(color):
     return name
 
 
+POSTS = [
+    ('9000000001', 'ready', 'Banana bunch cut this morning. Poovan, very sweet. About 6 kg left.', 'Banana (poovan)', None, (240, 200, 60)),
+    ('9000000002', 'growing', 'Guava tree full of flowers this year. First fruit in about 10 days.', None, 10, (120, 180, 70)),
+    ('9000000003', 'tip', 'Tip: pinch the top of your tomato plants once they reach knee height. More side shoots, more fruit.', None, None, (220, 70, 60)),
+    ('9000000002', 'ready', 'Jasmine strings for the evening. Order before 5 pm.', 'Jasmine (malli)', None, (250, 250, 240)),
+]
+
+
+def _seed_posts(buyer):
+    from .models import Comment, Follow, Like, Post
+    for phone, kind, caption, item, days, color in POSTS:
+        u = User.query.filter_by(phone=phone).one()
+        l = Listing.query.filter_by(seller_id=u.id, item=item).first() if item else None
+        p = Post(author=u, kind=kind, caption=caption, photo=_photo(color), listing=l,
+                 ready_on=date.today() + timedelta(days=days) if days else None)
+        db.session.add(p)
+        db.session.flush()
+        db.session.add(Like(post_id=p.id, user_id=buyer.id))
+    first = Post.query.order_by(Post.id).first()
+    db.session.add(Comment(post=first, user_id=buyer.id, text='Can you keep 2 kg for me tomorrow?'))
+    db.session.add(Follow(follower_id=buyer.id, seller_id=first.author_id))
+
+
 def seed():
     if User.query.filter_by(phone='9000000001').first():
         return 'Sample data already there.'
@@ -53,7 +76,10 @@ def seed():
                                    expires_at=utcnow() + timedelta(days=2)))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))
-    db.session.add(User(phone='9000000005', name='Priya (buyer)', area_key='cbe-rs-puram'))
+    buyer = User(phone='9000000005', name='Priya (buyer)', area_key='cbe-rs-puram')
+    db.session.add(buyer)
+    db.session.flush()
+    _seed_posts(buyer)
     db.session.commit()
     return ('Sample data added. Sign in as buyer 9000000005, sellers 9000000001-3, rider 9000000009, '
             'admin = ADMIN_PHONE (default 9000000000).')

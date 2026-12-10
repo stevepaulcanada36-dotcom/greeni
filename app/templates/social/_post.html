@@ -1,0 +1,17 @@
+{# One post card. Needs p, d, liked, following #}
+<article class="post">
+<div class="ph"><a class="avatar" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}">{{ p.author.display_name[0] }}</a>
+<div style="flex:1"><a href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}"><b>{{ p.author.display_name }}</b></a><span class="mute">{{ area_name(p.author.area_key).split(',')[0] }}{% if d is not none %} · {{ d }} km{% endif %} · {{ p.created_at|ago }}</span></div>
+{% if p.author_id != current_user.id and p.author_id not in following %}<form method="post" action="{{ url_for('buyer.follow', user_id=p.author_id) }}">{{ csrf() }}<button class="btn sm ghost" style="height:32px">Follow</button></form>{% endif %}
+</div>
+<a class="media" href="{{ url_for('social.post', post_id=p.id) }}">{{ photo(p.photo, p.caption or 'Garden photo') }}{{ post_kind(p) }}</a>
+<div class="acts">
+<form method="post" action="{{ url_for('social.like', post_id=p.id) }}" class="js-like">{{ csrf() }}<button class="iconbtn {{ 'liked' if p.id in liked }}" aria-pressed="{{ 'true' if p.id in liked else 'false' }}" aria-label="Like">{{ icon('heart') }}</button></form>
+<a class="iconbtn" href="{{ url_for('social.post', post_id=p.id) }}#comments" aria-label="Comments">{{ icon('chat') }}</a>
+<span class="mute"><span class="js-likes">{{ p.likes|length }} like{{ '' if p.likes|length == 1 else 's' }}</span>{% set nc = p.comments|rejectattr('hidden')|list|length %}{% if nc %} · {{ nc }} comment{{ 's' if nc != 1 }}{% endif %}</span>
+</div>
+<div class="body">{% if p.caption %}<b>{{ p.author.display_name.split()[0] }}</b>{{ p.caption }}{% endif %}</div>
+{% if p.listing and p.listing.is_live and p.author_id != current_user.id %}
+<div class="shopbar">{% if p.listing.photo %}<img src="{{ url_for('media', name=p.listing.photo) }}" alt="">{% endif %}<div style="flex:1"><b>{{ p.listing.item }}</b><div class="mute">{{ rupees(p.listing.price_paise) }} / {{ p.listing.unit }}</div></div>{{ add_button(p.listing) }}</div>
+{% endif %}
+</article>

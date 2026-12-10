@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo, add_button, post_kind, empty with context %}
+{% block title %}Feed · Greeni{% endblock %}
+{% block header %}<header class="hdr"><div class="row1"><div style="flex:1"><h1>From the gardens</h1><div class="mute">What your neighbours are growing</div></div><a class="iconbtn bell" href="{{ url_for('auth.notifications') }}" aria-label="Notifications">{{ icon('bell') }}{% if unread %}<span class="badge">{{ unread if unread < 10 else '9+' }}</span>{% endif %}</a></div>
+<div class="tabbar" style="margin:10px 0 -12px"><a class="{{ 'on' if tab == 'near' }}" href="{{ url_for('social.feed', tab='near') }}">Near you</a><a class="{{ 'on' if tab == 'following' }}" href="{{ url_for('social.feed', tab='following') }}">Following</a></div></header>{% endblock %}
+{% block content %}
+{% if stories %}<div class="stories" aria-label="New from growers">{% for p in stories %}<a class="story {{ '' if p.author_id in following else 'seen' }}" href="{{ url_for('social.post', post_id=p.id) }}"><div class="ring"><span>{{ photo(p.photo, p.author.display_name) }}</span></div>{{ p.author.display_name.split()[0] }}</a>{% endfor %}</div>{% endif %}
+{% for p, d in posts %}{% include 'social/_post.html' %}
+{% else %}{% call empty('Nothing here yet' if tab == 'near' else 'Follow some growers', "Growers post what's ready and what's growing. Follow them to see their harvests here first." if tab == 'following' else 'No posts from growers near you yet.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Find growers</a>{% endcall %}{% endfor %}
+{% endblock %}

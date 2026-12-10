@@ -14,6 +14,7 @@ from . import areas
 from .config import config_map
 from .models import Order, User, db
 from .services import money
+from .services.notify import unread_count
 from .services import orders as flow
 
 login_manager = LoginManager()
@@ -44,9 +45,10 @@ def create_app(config_name=None):
         user = db.session.get(User, int(uid))
         return None if user is None or user.is_banned else user
 
-    from .views import admin, auth, buyer, rider, seller
+    from .views import admin, auth, buyer, rider, seller, social
     app.register_blueprint(auth.bp)
     app.register_blueprint(buyer.bp)
+    app.register_blueprint(social.bp)
     app.register_blueprint(seller.bp, url_prefix='/sell')
     app.register_blueprint(rider.bp, url_prefix='/ride')
     app.register_blueprint(admin.bp, url_prefix='/admin')
@@ -81,6 +83,7 @@ def create_app(config_name=None):
             'status_label': flow.LABELS,
             'payment_is_test': app.config['PAYMENT_PROVIDER'] == 'simulated',
             'today': date.today,
+            'unread': unread_count(current_user) if current_user.is_authenticated else 0,
         }
 
     @app.template_filter('qty')
@@ -89,6 +92,18 @@ def create_app(config_name=None):
             return f'{float(x):g}'
         except (TypeError, ValueError):
             return x or ''
+
+    @app.template_filter('ago')
+    def ago(dt):
+        from .models import utcnow
+        mins = int((utcnow() - dt).total_seconds() // 60)
+        if mins < 1:
+            return 'just now'
+        if mins < 60:
+            return f'{mins} min ago'
+        if mins < 60 * 24:
+            return f'{mins // 60} h ago'
+        return f'{mins // 1440} d ago'
 
     @app.template_filter('when')
     def when(dt):

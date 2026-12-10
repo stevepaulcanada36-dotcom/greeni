@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo, add_button, rating_pill, empty with context %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo, add_button, rating_pill, post_kind, empty with context %}
 {% block title %}{{ s.display_name }} · Greeni{% endblock %}
 {% block header %}{% set back_url = url_for('buyer.home') %}{% set back_title = s.display_name %}{% set back_sub = area_name(s.area_key) %}{% include '_back.html' %}{% endblock %}
 {% block content %}
@@ -9,6 +9,11 @@
 {% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" style="margin-top:12px">{{ csrf() }}<button class="btn sm {{ 'light' if followed else 'ghost' }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ icon('heart') }} {{ 'Following' if followed else 'Follow for harvest alerts' }}</button></form>{% endif %}
 <div class="trust">{{ icon('shield') }}<span>{% if s.home_checked %}A Greeni rider has seen this garden.{% else %}Garden check happens on the first pickup.{% endif %} Payouts go to a UPI name matching the profile.</span></div>
 </section>
+<nav class="tabbar"><a class="{{ 'on' if tab != 'posts' }}" href="{{ url_for('buyer.seller_page', user_id=s.id) }}">Produce</a><a class="{{ 'on' if tab == 'posts' }}" href="{{ url_for('buyer.seller_page', user_id=s.id, tab='posts') }}">Garden posts ({{ posts|length }})</a></nav>
+{% if tab == 'posts' %}
+{% if posts %}<div class="pgrid" style="margin-top:12px">{% for p in posts %}<a href="{{ url_for('social.post', post_id=p.id) }}">{{ photo(p.photo, p.caption or 'Garden post') }}<span class="k">{{ post_kind(p) }}</span></a>{% endfor %}</div>
+{% else %}{% call empty('No posts yet', 'This grower has not shared garden photos yet.') %}{% endcall %}{% endif %}
+{% else %}
 {% for group, ls in groups.items() %}
 <div class="sec pad"><h2>{{ group }} ({{ ls|length }})</h2></div>
 <div class="menu">{% for l in ls %}
@@ -18,6 +23,7 @@
 <div class="pic"><a class="img" href="{{ url_for('buyer.item', listing_id=l.id) }}" style="display:block">{{ photo(l.photo, l.item) }}</a>{% if s.id != current_user.id %}{{ add_button(l) }}{% endif %}</div></div>
 {% endfor %}</div>
 {% else %}{% call empty('Nothing ready right now', 'Follow to hear when the next harvest is up.') %}{% endcall %}{% endfor %}
+{% endif %}
 {% if reviews %}<div class="sec pad"><h2>What buyers said</h2></div>
 <div class="card">{% for r in reviews %}<div class="cartrow"><span class="rate">{{ icon('star') }} {{ r.stars }}</span><div class="t">{{ r.note or 'No comment' }}</div><span class="mute">{{ r.created_at|when }}</span></div>{% endfor %}</div>{% endif %}
 {% endblock %}

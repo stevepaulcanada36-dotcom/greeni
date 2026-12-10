@@ -73,3 +73,20 @@
   sheet.addEventListener('click', e => { if (e.target === sheet) sheet.classList.remove('open'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') sheet.classList.remove('open'); });
 })();
+
+// Likes without reloading
+document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (!f.classList || !f.classList.contains('js-like')) return;
+  e.preventDefault();
+  fetch(f.action, {method: 'POST', body: new FormData(f), headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var b = f.querySelector('button');
+      b.classList.toggle('liked', d.liked);
+      b.setAttribute('aria-pressed', d.liked ? 'true' : 'false');
+      var post = f.closest('.post'), n = post && post.querySelector('.js-likes');
+      if (n) n.textContent = d.count + (d.count === 1 ? ' like' : ' likes');
+    })
+    .catch(function () { f.submit(); });
+});

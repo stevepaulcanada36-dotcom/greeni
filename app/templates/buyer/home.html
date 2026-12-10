@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from 'macros.html' import icon, catart, prod, store_card, empty with context %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, catart, prod, store_card, minipost, empty with context %}
 {% block header %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
 <section class="hero">
@@ -10,12 +10,20 @@
 {% for k, label in cats %}<a class="cat {{ 'on' if cat == k }}" href="{{ url_for('buyer.home', cat=k) }}" aria-current="{{ 'true' if cat == k else 'false' }}"><i>{{ catart(k) }}</i>{{ label }}</a>{% endfor %}
 </nav>
 
-{% if followed_stores and cat == 'all' %}
+{% set fl = [('','All'),('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+'),('following','Following')] %}
+<div class="chips" aria-label="Filters">{% for k, v in fl %}<a class="chip {{ 'on' if flt == k }}" href="{{ url_for('buyer.home', cat=cat, f=k) if k else url_for('buyer.home', cat=cat) }}">{{ v }}</a>{% endfor %}</div>
+
+{% if posts and cat == 'all' and not flt %}
+<div class="sec pad"><h2>From the gardens</h2><a class="mute" href="{{ url_for('social.feed') }}" style="color:var(--g);font-weight:700">See feed</a></div>
+<div class="shelf">{% for p in posts %}{{ minipost(p) }}{% endfor %}</div>
+{% endif %}
+
+{% if followed_stores and cat == 'all' and not flt %}
 <div class="sec pad"><h2>From growers you follow</h2></div>
 <div class="shelf">{% for st in followed_stores %}{{ store_card(st) }}{% endfor %}</div>
 {% endif %}
 
-{% if stores and cat == 'all' %}
+{% if stores and cat == 'all' and not flt %}
 <div class="sec pad"><h2>Growers near you</h2><span class="mute">{{ stores|length }} open</span></div>
 <div class="shelf">{% for st in stores %}{{ store_card(st) }}{% endfor %}</div>
 {% endif %}
