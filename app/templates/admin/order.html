@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, timeline, status, photo %}
+{% block title %}{{ o.code }} · Admin{% endblock %}
+{% block content %}
+<div class="row"><h1 style="margin:0">{{ o.code }}</h1>{{ status(o) }}</div>
+<div class="card"><p>Seller {{ o.seller.display_name }} ({{ o.seller.phone }}), {{ area_name(o.seller.area_key) }}<br>Buyer {{ o.buyer.display_name }} ({{ o.buyer.phone }}), {{ area_name(o.drop_area) }}<br>Rider {{ o.rider.display_name ~ ' (' ~ o.rider.phone ~ ')' if o.rider else 'none yet' }}</p>
+<table>{% for it in o.items %}<tr><td>{{ it.item }}</td><td class="n">{{ it.qty|qty }} ordered{% if it.weighed_qty is not none %}, {{ it.weighed_qty|qty }} weighed{% endif %} {{ it.unit }}</td><td class="n">{{ rupees(it.price_paise) }}/{{ it.unit }}</td></tr>{% endfor %}
+<tr><td>Paid</td><td></td><td class="n">{{ rupees(o.paid_paise) }}</td></tr><tr><td>Refunded</td><td></td><td class="n">{{ rupees(o.refunded_paise) }}</td></tr></table>
+{% if o.status in ('placed','accepted','ready','rider') %}<form method="post" style="margin-top:10px">{{ csrf() }}<button class="warn" name="action" value="cancel">Cancel and refund in full</button></form>{% endif %}
+</div>
+{% if o.pickup_photo or o.home_photo %}<div class="card grid2">{% if o.pickup_photo %}<div><p class="mute">Scale at pickup</p><div class="item">{{ photo(o.pickup_photo, 'Scale') }}</div></div>{% endif %}{% if o.home_photo %}<div><p class="mute">Garden check</p><div class="item">{{ photo(o.home_photo, 'Garden') }}</div></div>{% endif %}</div>{% endif %}
+{% for c in o.complaints %}<div class="card"><h2>Complaint: {{ c.kind.replace('_',' ') }}</h2><p>{{ c.note }}</p><p>Asked {{ rupees(c.requested_paise) }}. Goods left to refund: {{ rupees(goods_left) }}.</p>
+<div class="item" style="max-width:260px">{{ photo(c.photo, 'Complaint photo') }}</div>
+{% if c.status == 'open' %}<form method="post" class="row" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="complaint_id" value="{{ c.id }}"><label for="r{{ c.id }}" style="margin:0">Refund ₹</label><input id="r{{ c.id }}" name="refund" type="number" min="0" step="1" value="{{ (c.requested_paise / 100)|int }}" style="width:110px"><button name="action" value="resolve">Decide</button></form><p class="mute">Enter 0 to reject.</p>
+{% else %}<span class="badge">{{ c.status }} {{ rupees(c.refund_paise) }}</span>{% endif %}</div>{% endfor %}
+{% if payouts %}<div class="card"><h2>Payouts</h2><table>{% for p in payouts %}<tr><td>{{ p.kind }}</td><td class="n">{{ rupees(p.amount_paise) }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if ratings %}<div class="card"><h2>Ratings</h2>{% for r in ratings %}<p>{{ r.target_role }}: {{ r.stars }} ★ {{ r.note }}</p>{% endfor %}</div>{% endif %}
+<div class="card"><h2>Timeline</h2>{{ timeline(o) }}</div>
+{% endblock %}

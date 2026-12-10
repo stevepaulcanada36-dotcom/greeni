@@ -1,0 +1,46 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, stars, timeline, status, photo %}
+{% block title %}{{ o.code }} · Greeni{% endblock %}
+{% block head %}{% if o.status in ('placed','accepted','ready','rider','picked') %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block content %}
+<div class="card">
+<div class="row"><h1 style="margin:0">{{ status_label[o.status] }}</h1><span class="sp mute">{{ o.code }}</span></div>
+{% if now_step >= 0 %}<div class="steps" aria-hidden="true">{% for s in steps %}<i class="{{ 'on' if loop.index0 <= now_step }}"></i>{% endfor %}</div>{% endif %}
+{% if o.status in ('placed','accepted','ready','rider','picked') %}
+<p>Give this code to the rider when your order arrives:</p>
+<div class="otp" aria-label="Delivery code">{{ o.delivery_otp }}</div>
+{% endif %}
+{% if o.rider %}<p class="mute">Rider: {{ o.rider.display_name }}{% set rr = o.rider.rating('rider') %}{% if rr[0] %}, {{ rr[0] }} ★{% endif %}</p>{% endif %}
+{% if can_cancel %}<form method="post">{{ csrf() }}<button class="warn" name="action" value="cancel">Cancel order (full refund)</button></form>{% endif %}
+</div>
+<div class="card">
+<h2>What you're getting</h2>
+<table>{% for it in o.items %}<tr><td>{{ it.item }}<div class="mute">{{ it.qty|qty }} {{ it.unit }} ordered{% if it.weighed_qty is not none %}, {{ it.weighed_qty|qty }} weighed{% endif %}</div></td><td class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</td></tr>{% endfor %}
+<tr><td>Delivery</td><td class="n">{{ rupees(o.delivery_fee_paise) }}</td></tr>
+{% if o.refunded_paise %}<tr><td>Refunded</td><td class="n">{{ rupees(-o.refunded_paise) }}</td></tr>{% endif %}
+<tr><td><b>You paid</b></td><td class="n"><b>{{ rupees(o.paid_paise - o.refunded_paise) }}</b></td></tr></table>
+{% if o.pickup_photo %}<p class="mute" style="margin-top:8px">Scale photo from pickup:</p><div class="item" style="max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div>{% endif %}
+</div>
+{% if o.status == 'delivered' and not o.buyer_absent %}
+<form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
+<h2>Something wrong?</h2>
+<p class="mute">Report by {{ o.complaint_deadline|when }} with a photo.</p>
+<label for="kind">Problem</label>
+<select id="kind" name="kind"><option value="spoiled">Spoiled or not fresh</option><option value="wrong_item">Wrong item</option><option value="short_weight">Less than weighed</option><option value="damaged">Damaged on the way</option><option value="other">Something else</option></select>
+<label for="amount">Refund you're asking for (₹, up to {{ rupees(goods_left) }})</label>
+<input id="amount" name="amount" type="number" min="1" max="{{ goods_left / 100 }}" step="1" required>
+<label for="note">What happened</label><textarea id="note" name="note" rows="2"></textarea>
+<label for="photo">Photo</label><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
+<button class="warn" name="action" value="complain" style="margin-top:10px">Report problem</button>
+</form>
+{% endif %}
+{% for c in o.complaints %}<div class="card"><b>Your report:</b> {{ c.kind.replace('_',' ') }}. <span class="badge {{ 'r' if c.status == 'open' else '' }}">{{ {'open':'Being reviewed','refunded':'Refunded ' ~ rupees(c.refund_paise),'rejected':'Not refunded'}[c.status] }}</span></div>{% endfor %}
+{% if o.status in ('delivered','settled','disputed') and ('seller' not in rated or (o.rider_id and 'rider' not in rated)) %}
+<form method="post" class="card">{{ csrf() }}
+<h2>Rate this order</h2>
+{% if 'seller' not in rated %}<label>{{ o.seller.display_name }}: fresh, right weight, as in the photo?</label>{{ stars('seller') }}<input name="seller_note" placeholder="Optional comment" style="margin-top:6px">{% endif %}
+{% if o.rider_id and 'rider' not in rated %}<label>Rider {{ o.rider.display_name }}</label>{{ stars('rider') }}{% endif %}
+<button name="action" value="rate" style="margin-top:10px">Send rating</button>
+</form>
+{% endif %}
+<div class="card"><h2>Timeline</h2>{{ timeline(o) }}</div>
+{% endblock %}

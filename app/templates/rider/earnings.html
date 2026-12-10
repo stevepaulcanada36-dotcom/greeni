@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Earnings · Greeni{% endblock %}
+{% block content %}
+<h1>Earnings</h1>
+<div class="grid2">
+<div class="card stat"><span class="mute">Earned so far</span><b>{{ rupees(total) }}</b></div>
+<div class="card stat"><span class="mute">Deliveries paid</span><b>{{ rows|length }}</b></div>
+<div class="card stat"><span class="mute">Your rating</span><b>{{ rating[0] or '–' }}</b><span class="mute">{{ rating[1] }} ratings, {{ current_user.rider_strikes }} strikes</span></div>
+</div>
+<div class="card"><table>{% for p in rows %}<tr><td>Order GR{{ '%05d'|format(p.order_id) }}<div class="mute">{{ p.created_at|when }}</div></td><td class="n">{{ rupees(p.amount_paise) }}</td></tr>{% else %}<tr><td class="mute">No completed deliveries yet. Fees are paid when the buyer's check window ends.</td></tr>{% endfor %}</table></div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Pay · Greeni{% endblock %}
+{% block content %}
+<div class="card">
+<h1>Pay {{ rupees(o.paid_paise) }}</h1>
+<p>Order {{ o.code }} from {{ o.seller.display_name }}. We hold your money until 3 hours after delivery, and refund automatically if the weight is short.</p>
+{% if payment_is_test %}<div class="test">Test payments only: no real money moves. A real payment gateway is connected before launch.</div>{% endif %}
+<form method="post">{{ csrf() }}<button class="wide mango">Pay with UPI{% if payment_is_test %} (test){% endif %}</button></form>
+</div>
+{% endblock %}

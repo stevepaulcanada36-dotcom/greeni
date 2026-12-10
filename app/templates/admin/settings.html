@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Fees and timers · Admin{% endblock %}
+{% block content %}
+<h1>Fees and timers</h1>
+<form method="post" class="card">{{ csrf() }}
+<div class="grid2">{% for key, (label, unit) in labels.items() %}<div><label for="{{ key }}">{{ label }} ({{ unit }})</label><input id="{{ key }}" name="{{ key }}" type="number" min="0" step="1" value="{{ values[key] }}"></div>{% endfor %}</div>
+<p class="mute">Changes apply to new orders. Existing orders keep the commission they were placed with.</p>
+<button>Save</button>
+</form>
+{% endblock %}

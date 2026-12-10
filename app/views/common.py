@@ -1,0 +1,64 @@
+from functools import wraps
+
+from flask import abort, flash, redirect, request, url_for
+from flask_login import current_user, login_required
+
+from ..models import Order, db
+
+
+def needs_profile(view):
+    """Signed in, with a name and an area."""
+    @wraps(view)
+    @login_required
+    def wrapped(*a, **kw):
+        if not current_user.name or not current_user.area_key:
+            flash('Add your name and area first.')
+            return redirect(url_for('auth.profile', next=request.path))
+        return view(*a, **kw)
+    return wrapped
+
+
+def seller_required(view):
+    @wraps(view)
+    @needs_profile
+    def wrapped(*a, **kw):
+        if current_user.seller_status != 'active':
+            return redirect(url_for('seller.onboard'))
+        return view(*a, **kw)
+    return wrapped
+
+
+def rider_required(view):
+    @wraps(view)
+    @needs_profile
+    def wrapped(*a, **kw):
+        if current_user.rider_status != 'approved':
+            return redirect(url_for('rider.onboard'))
+        return view(*a, **kw)
+    return wrapped
+
+
+def admin_required(view):
+    @wraps(view)
+    @login_required
+    def wrapped(*a, **kw):
+        if not current_user.is_admin:
+            abort(403)
+        return view(*a, **kw)
+    return wrapped
+
+
+def get_order(order_id, *roles):
+    """The order, if the signed-in user plays one of these roles in it (or is admin)."""
+    order = db.session.get(Order, order_id) or abort(404)
+    ids = {'buyer': order.buyer_id, 'seller': order.seller_id, 'rider': order.rider_id}
+    if current_user.is_admin or any(ids[r] == current_user.id for r in roles):
+        return order
+    abort(403)
+
+
+def to_float(value, default=None):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default

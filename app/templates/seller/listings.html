@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, photo %}
+{% block title %}My produce · Greeni{% endblock %}
+{% block content %}
+<div class="row"><h1 style="margin:0">My produce</h1><a class="btn sp" href="{{ url_for('seller.edit') }}">Add produce</a></div>
+{% if waiting %}<a class="flash" style="display:block" href="{{ url_for('seller.orders') }}">{{ waiting }} new order{{ 's' if waiting > 1 }} waiting. Accept within 10 minutes.</a>{% endif %}
+{% if not current_user.home_checked %}<p class="mute">Your first pickup includes a quick garden photo by the rider.</p>{% endif %}
+{% for l in listings %}
+<div class="card row">
+<div class="item" style="width:90px;border:0">{{ photo(l.photo, l.item) }}</div>
+<div><b>{{ l.item }}</b> <span class="price">{{ rupees(l.price_paise) }}/{{ l.unit }}</span>
+<div class="mute">{{ l.qty_available|qty }} {{ l.unit }} left{% if l.expires_at %}, listed until {{ l.expires_at|when }}{% endif %}</div>
+{% if l.is_live %}<span class="badge">In stock</span>{% else %}<span class="badge r">{{ 'Sold out' if l.in_stock else 'Hidden' }}</span>{% endif %}</div>
+<div class="sp row">
+<form method="post" action="{{ url_for('seller.toggle', listing_id=l.id) }}">{{ csrf() }}<button class="ghost" style="min-height:40px">{{ 'Mark sold out' if l.in_stock else 'Back in stock' }}</button></form>
+<a class="btn ghost" style="min-height:40px" href="{{ url_for('seller.edit', listing_id=l.id) }}">Edit</a></div>
+</div>
+{% else %}<div class="empty card"><p>Nothing listed yet. Take a photo of today's harvest to start.</p></div>{% endfor %}
+{% endblock %}

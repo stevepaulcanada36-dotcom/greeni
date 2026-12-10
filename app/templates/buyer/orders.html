@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% from 'macros.html' import status %}
+{% block title %}Orders · Greeni{% endblock %}
+{% block content %}
+<h1>Your orders</h1>
+{% for o in orders %}<a class="card row" href="{{ url_for('buyer.order', order_id=o.id) if o.status != 'pending_payment' else url_for('buyer.pay', order_id=o.id) }}" style="text-decoration:none;color:inherit">
+<div><b>{{ o.items|map(attribute='item')|join(', ') }}</b><div class="mute">{{ o.code }}, {{ o.seller.display_name }}, {{ o.created_at|when }}</div></div>
+<div class="sp" style="text-align:right">{{ status(o) }}<div class="price">{{ rupees(o.paid_paise - o.refunded_paise) }}</div></div></a>
+{% else %}<div class="empty card"><p>No orders yet.</p></div>{% endfor %}
+{% endblock %}

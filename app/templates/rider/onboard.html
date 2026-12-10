@@ -1,0 +1,23 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Ride with Greeni{% endblock %}
+{% block content %}
+<h1>Earn per delivery</h1>
+<div class="card">
+<p>Pick up home-grown produce from a neighbour's gate and deliver it within 5 km. You keep the whole delivery fee on every order.</p>
+<ul>
+<li>We check your ID and driving licence, then a short training: weighing, handling food, behaving at people's homes.</li>
+<li>You get a Greeni jersey with a QR code to your rating, a stamped hanging scale and bags.</li>
+<li>Buyers and sellers rate you. Damage, no-shows or rudeness are strikes; three strikes and you're off the app.</li>
+<li>Riders never climb trees for Greeni.</li>
+</ul>
+</div>
+{% if current_user.rider_status == 'pending' %}<div class="card"><span class="badge m">Under review</span> We'll call {{ current_user.phone }} to arrange your ID check.</div>
+{% elif current_user.rider_status == 'suspended' %}<div class="card"><span class="badge r">Suspended</span> Contact support.</div>
+{% else %}
+<form method="post" class="card">{{ csrf() }}
+<label for="vehicle">Your vehicle</label>
+<input id="vehicle" name="vehicle" placeholder="Scooter, bike, cycle" required>
+<label class="check"><input type="checkbox" name="agree" value="yes"> I have a valid licence for my vehicle and agree to the rider rules.</label>
+<button class="wide" style="margin-top:10px">Apply to ride</button>
+</form>{% endif %}
+{% endblock %}

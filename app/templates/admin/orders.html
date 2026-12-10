@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% from 'macros.html' import status %}
+{% block title %}Orders · Admin{% endblock %}
+{% block content %}
+<h1>Orders</h1>
+<div class="chips"><a class="chip {{ 'on' if not status }}" href="{{ url_for('admin.orders') }}">All</a>{% for k, v in status_label.items() if k != 'pending_payment' %}<a class="chip {{ 'on' if status == k }}" href="{{ url_for('admin.orders', status=k) }}">{{ v }}</a>{% endfor %}</div>
+<div class="card"><table>{% for o in orders %}<tr><td><a href="{{ url_for('admin.order', order_id=o.id) }}">{{ o.code }}</a><div class="mute">{{ o.created_at|when }}</div></td><td>{{ o.seller.display_name }} to {{ o.buyer.display_name }}{% if o.rider %}<div class="mute">Rider {{ o.rider.display_name }}</div>{% endif %}</td><td>{{ status(o) }}</td><td class="n">{{ rupees(o.paid_paise) }}</td></tr>{% else %}<tr><td class="mute">No orders.</td></tr>{% endfor %}</table></div>
+{% endblock %}

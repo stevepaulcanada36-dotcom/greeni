@@ -1,0 +1,27 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Cart · Greeni{% endblock %}
+{% block content %}
+<h1>Your cart</h1>
+{% if lines %}
+<div class="card">
+<p class="mute">From {{ lines[0][0].seller.display_name }}, {{ area_name(lines[0][0].seller.area_key) }}</p>
+<table>
+{% for l, q in lines %}<tr><td>{{ l.item }}<div class="mute">{{ q|qty }} {{ l.unit }} × {{ rupees(l.price_paise) }}</div></td>
+<td class="n">{{ rupees((l.price_paise * q)|round|int) }}</td>
+<td class="n"><form method="post">{{ csrf() }}<button class="ghost" name="remove" value="{{ l.id }}" style="min-height:36px;padding:0 10px" aria-label="Remove {{ l.item }}">Remove</button></form></td></tr>{% endfor %}
+<tr><td>Delivery, paid to the rider</td><td class="n">{{ rupees(fee) }}</td><td></td></tr>
+<tr><td><b>Total</b></td><td class="n"><b>{{ rupees(subtotal + fee) }}</b></td><td></td></tr>
+</table>
+{% if subtotal < min_order %}<p class="badge r" style="margin-top:8px">Add {{ rupees(min_order - subtotal) }} more: minimum order is {{ rupees(min_order) }}.</p>{% endif %}
+</div>
+<form method="post" class="card">{{ csrf() }}
+<label>When</label>
+<label class="check"><input type="radio" name="slot" value="now" checked> As soon as possible</label>
+<label class="check"><input type="radio" name="slot" value="morning"> Tomorrow morning (7–10 am)</label>
+<label for="address_note">Door number and landmark (only your rider sees this)</label>
+<textarea id="address_note" name="address_note" rows="2" required placeholder="12, 3rd Cross, near the temple"></textarea>
+<p class="mute">Delivering to {{ area_name(current_user.area_key) }}. <a href="{{ url_for('auth.profile') }}">Change</a></p>
+<button class="wide mango" {{ 'disabled' if subtotal < min_order }}>Continue to pay {{ rupees(subtotal + fee) }}</button>
+</form>
+{% else %}<div class="empty card"><p>Your cart is empty.</p><a class="btn" href="{{ url_for('buyer.home') }}">See what's fresh</a></div>{% endif %}
+{% endblock %}

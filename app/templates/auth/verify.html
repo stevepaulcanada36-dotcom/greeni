@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Enter code · Greeni{% endblock %}
+{% block content %}
+<div class="card">
+<h1>Enter the code</h1>
+<p>Sent to {{ phone[:5] }} {{ phone[5:] }}. <a href="{{ url_for('auth.login') }}">Change number</a></p>
+{% if dev_code %}<div class="test">Test mode, no SMS sent. Your code is {{ dev_code }}.</div>{% endif %}
+<form method="post">{{ csrf() }}
+<label for="code">6-digit code</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+<button class="wide" style="margin-top:12px">Sign in</button>
+</form>
+</div>
+{% endblock %}

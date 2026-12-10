@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, photo %}
+{% block title %}{{ l.item }} · Greeni{% endblock %}
+{% block content %}
+<div class="card" style="padding:0;overflow:hidden">
+<div class="item" style="border:0">{{ photo(l.photo, l.item) }}</div>
+<div style="padding:14px">
+<div class="row"><h1 style="margin:0">{{ l.item }}</h1><span class="price sp" style="font-size:24px">{{ rupees(l.price_paise) }}<span class="mute">/{{ l.unit }}</span></span></div>
+<p class="mute">Home-grown{% if l.harvest_date %}, picked {{ l.harvest_date.strftime('%d %b') }}{% endif %}. {{ l.qty_available|qty }} {{ l.unit }} left.</p>
+{% if l.note %}<p>{{ l.note }}</p>{% endif %}
+<a href="{{ url_for('buyer.seller_page', user_id=l.seller_id) }}" class="row" style="text-decoration:none;color:inherit">
+<b>{{ l.seller.display_name }}</b><span class="badge">{{ l.seller.seller_badge() }}</span><span class="mute">{{ area_name(l.seller.area_key) }}{% if dist %}, {{ dist }} km{% endif %}</span></a>
+{% if l.is_live and l.seller_id != current_user.id %}
+<form method="post" class="row" style="margin-top:14px">{{ csrf() }}
+<label for="qty" style="margin:0">How many {{ l.unit }}</label>
+<input id="qty" name="qty" type="number" step="{{ '0.25' if l.unit == 'kg' else '1' }}" min="{{ '0.25' if l.unit == 'kg' else '1' }}" max="{{ l.qty_available }}" value="1" style="width:110px">
+<button class="mango">Add to cart</button>
+</form>
+<p class="mute" style="margin-top:8px">The rider weighs it at pickup. You only pay for what is actually there.</p>
+{% else %}<p class="badge r">Not available</p>{% endif %}
+</div></div>
+{% endblock %}

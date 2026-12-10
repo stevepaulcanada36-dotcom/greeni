@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Jobs · Greeni{% endblock %}
+{% block head %}{% if current_user.rider_online %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block content %}
+<div class="card row">
+<div><h1 style="margin:0">{{ "You're online" if current_user.rider_online else "You're offline" }}</h1><span class="mute">{{ area_name(current_user.area_key) }}</span></div>
+<form method="post" action="{{ url_for('rider.online') }}" class="sp">{{ csrf() }}<button class="{{ 'ghost' if current_user.rider_online }}">{{ 'Go offline' if current_user.rider_online else 'Go online' }}</button></form>
+</div>
+{% if current_user.rider_online %}
+{% for o, to_pickup, trip in jobs %}
+<form method="post" action="{{ url_for('rider.job', order_id=o.id) }}" class="card">{{ csrf() }}
+<div class="row"><b class="price">Earn {{ rupees(o.delivery_fee_paise) }}</b><span class="sp mute">{{ o.code }}</span></div>
+<p style="margin:6px 0">Pickup {{ area_name(o.seller.area_key) }}, {{ to_pickup }} km from you<br>Drop {{ area_name(o.drop_area) }}, {{ trip }} km trip</p>
+<p class="mute">{{ o.items|length }} item{{ 's' if o.items|length > 1 }}, about {{ o.items|sum(attribute='qty')|round(1) }} units{% if not o.seller.home_checked %}. First order from this seller: photograph their garden.{% endif %}</p>
+<button class="wide" name="action" value="take">Accept job</button>
+</form>
+{% else %}<div class="empty card"><p>No orders ready near you. This page refreshes on its own.</p></div>{% endfor %}
+{% endif %}
+{% endblock %}

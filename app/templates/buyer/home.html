@@ -1,0 +1,33 @@
+{% extends 'base.html' %}{% from 'macros.html' import photo %}
+{% block content %}
+<h1>Fresh near {{ area_name(current_user.area_key).split(',')[0] }}</h1>
+{% if sellers %}
+<div class="stories" aria-label="Growers near you">
+{% for s in sellers %}<a class="story {{ 'f' if s.id in following }}" href="{{ url_for('buyer.seller_page', user_id=s.id) }}"><i>{{ s.display_name[0] }}</i>{{ s.display_name.split()[0] }}</a>{% endfor %}
+</div>
+{% endif %}
+<div class="chips">
+<a class="chip {{ 'on' if feed == 'near' }}" href="{{ url_for('buyer.home', feed='near', cat=cat) }}">Nearby</a>
+<a class="chip {{ 'on' if feed == 'following' }}" href="{{ url_for('buyer.home', feed='following', cat=cat) }}">Following</a>
+<span aria-hidden="true" style="border-left:1px solid var(--line)"></span>
+{% for k, label in cats.items() %}<a class="chip {{ 'on' if cat == k }}" href="{{ url_for('buyer.home', cat=k, feed=feed) }}">{{ label }}</a>{% endfor %}
+</div>
+{% if items %}
+<div class="feed">
+{% for l, d in items %}
+<a class="item" href="{{ url_for('buyer.item', listing_id=l.id) }}">
+{{ photo(l.photo, l.item) }}
+<div class="b">
+<div class="row"><h3 style="margin:0">{{ l.item }}</h3><span class="price sp">{{ rupees(l.price_paise) }}<span class="mute">/{{ l.unit }}</span></span></div>
+<div class="mute">{{ l.seller.display_name }}, {{ d }} km</div>
+<div class="row" style="margin-top:4px"><span class="badge">{{ l.seller.seller_badge() }}</span>{% if l.harvest_date %}<span class="mute">Picked {{ l.harvest_date.strftime('%d %b') }}</span>{% endif %}</div>
+</div></a>
+{% endfor %}
+</div>
+{% else %}
+<div class="empty card">
+{% if feed == 'following' %}<p>Nobody you follow has produce right now. Follow growers to see their harvests here.</p>
+{% else %}<p>No home-grown produce within reach yet. Know someone with a mango tree or a kitchen garden? Ask them to sell on Greeni.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

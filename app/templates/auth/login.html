@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}Sign in · Greeni{% endblock %}
+{% block content %}
+<div class="card">
+<h1>Fresh from your neighbours' gardens</h1>
+<p>Home-grown fruit, vegetables and flowers within 5 km, delivered by a local rider. Sell what your own trees and garden grow, or ride and earn per delivery.</p>
+<form method="post">{{ csrf() }}
+<label for="phone">Mobile number</label>
+<input id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="98765 43210" required>
+<p class="mute">We send a 6-digit code. One account for buying, selling and riding.</p>
+<button class="wide">Send code</button>
+</form>
+</div>
+{% endblock %}

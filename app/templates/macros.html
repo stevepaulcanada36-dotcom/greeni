@@ -1,0 +1,5 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro photo(name, alt) %}{% if name %}<img src="{{ url_for('media', name=name) }}" alt="{{ alt }}" loading="lazy">{% else %}<div class="ph" role="img" aria-label="No photo"></div>{% endif %}{% endmacro %}
+{% macro stars(name) %}<div class="stars" role="radiogroup">{% for n in range(1,6) %}<label><input type="radio" name="{{ name }}" value="{{ n }}"><span>{{ n }} ★</span></label>{% endfor %}</div>{% endmacro %}
+{% macro timeline(o) %}<ul class="tl">{% for e in o.events %}<li>{{ e.text }} <span class="mute">{{ e.created_at|when }}</span></li>{% endfor %}</ul>{% endmacro %}
+{% macro status(o) %}<span class="badge {{ 'r' if o.status in ('cancelled','disputed') else ('m' if o.status in ('placed','ready') else '') }}">{{ status_label[o.status] }}</span>{% endmacro %}

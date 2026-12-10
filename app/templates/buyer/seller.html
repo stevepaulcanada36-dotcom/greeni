@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, photo %}
+{% block title %}{{ s.display_name }} · Greeni{% endblock %}
+{% block content %}
+<div class="card">
+<div class="row"><div class="story" style="width:auto"><i>{{ s.display_name[0] }}</i></div>
+<div><h1 style="margin:0">{{ s.display_name }}</h1><div class="mute">{{ area_name(s.area_key) }}{% if dist %}, {{ dist }} km away{% endif %}</div>
+<div class="row"><span class="badge">{{ s.seller_badge() }}</span><span class="mute">{{ followers }} following</span></div></div>
+{% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" class="sp">{{ csrf() }}<button class="{{ 'ghost' if followed }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ 'Following' if followed else 'Follow' }}</button></form>{% endif %}
+</div>
+{% if s.home_checked %}<p class="mute" style="margin-top:8px">A Greeni rider has seen this grower's garden.</p>{% endif %}
+</div>
+<h2>Available now</h2>
+{% if listings %}<div class="feed">{% for l in listings %}
+<a class="item" href="{{ url_for('buyer.item', listing_id=l.id) }}">{{ photo(l.photo, l.item) }}<div class="b"><div class="row"><h3 style="margin:0">{{ l.item }}</h3><span class="price sp">{{ rupees(l.price_paise) }}<span class="mute">/{{ l.unit }}</span></span></div></div></a>
+{% endfor %}</div>{% else %}<p class="empty card">Nothing ready right now. Follow to hear when the next harvest is up.</p>{% endif %}
+{% if reviews %}<h2 style="margin-top:16px">What buyers said</h2>
+{% for r in reviews %}<div class="card"><b>{{ r.stars }} ★</b> {{ r.note }}</div>{% endfor %}{% endif %}
+{% endblock %}

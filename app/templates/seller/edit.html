@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% block title %}{{ 'Edit' if l else 'Add' }} produce · Greeni{% endblock %}
+{% block content %}
+<h1>{{ 'Edit ' ~ l.item if l else 'Add produce' }}</h1>
+<form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
+<label for="photo">Photo of the actual produce</label>
+<input id="photo" name="photo" type="file" accept="image/*" capture="environment" {{ '' if l and l.photo else 'required' }}>
+<p class="mute">Use your camera, not an old picture. Location data is removed from photos.</p>
+<label for="item">What is it</label>
+<input id="item" name="item" value="{{ l.item if l else '' }}" placeholder="Drumstick, curry leaves, jasmine..." required>
+<div class="grid2">
+<div><label for="category">Type</label><select id="category" name="category">{% for k, v in [('veg','Vegetable'),('fruit','Fruit'),('flower','Flowers')] %}<option value="{{ k }}" {{ 'selected' if l and l.category == k }}>{{ v }}</option>{% endfor %}</select></div>
+<div><label for="unit">Sold per</label><select id="unit" name="unit">{% for u in units %}<option {{ 'selected' if l and l.unit == u }}>{{ u }}</option>{% endfor %}</select></div>
+<div><label for="price">Price per unit (₹)</label><input id="price" name="price" type="number" min="1" step="1" value="{{ (l.price_paise / 100)|int if l else '' }}" required></div>
+<div><label for="qty">How much you have</label><input id="qty" name="qty" type="number" min="0" step="0.25" value="{{ l.qty_available if l else '' }}" required></div>
+</div>
+<label for="harvest_date">Picked on</label>
+<input id="harvest_date" name="harvest_date" type="date" max="{{ today }}" value="{{ l.harvest_date.isoformat() if l and l.harvest_date else today }}">
+<label for="note">Anything buyers should know</label>
+<input id="note" name="note" value="{{ l.note if l else '' }}" placeholder="No sprays used. Pick up after 7 am.">
+<p class="mute">Say home-grown, not organic, unless you have organic certification.</p>
+<button class="wide" style="margin-top:10px">Save</button>
+</form>
+{% endblock %}
