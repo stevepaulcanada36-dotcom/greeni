@@ -42,6 +42,7 @@ class Config:
     DEFAULT_SETTINGS = {
         'commission_pct': 20,       # taken from the seller's price
         'delivery_fee': 38,         # rupees, all to the rider
+        'delivery_per_km': 0,       # extra rupees per km beyond 2 km (0 = flat fee)
         'min_order': 150,           # rupees, goods only
         'radius_km': 5,
         'accept_minutes': 10,       # seller must accept within

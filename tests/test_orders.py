@@ -21,8 +21,8 @@ def test_happy_path_with_short_weight(people):
     flow.mark_ready(o, p['seller'])
     flow.rider_accept(o, p['rider'])
     with pytest.raises(flow.FlowError):  # first order needs the garden photo
-        flow.pickup(o, p['rider'], {o.items[0].id: 2.5}, 'scale.jpg')
-    flow.pickup(o, p['rider'], {o.items[0].id: 2.5}, 'scale.jpg', 'garden.jpg')
+        flow.pickup(o, p['rider'], {o.items[0].id: 2.5}, 'scale.jpg', code=o.pickup_otp)
+    flow.pickup(o, p['rider'], {o.items[0].id: 2.5}, 'scale.jpg', 'garden.jpg', code=o.pickup_otp)
     assert o.final_subtotal_paise == 15000 and o.refunded_paise == 3000
     assert p['seller'].home_checked
     with pytest.raises(flow.FlowError):
@@ -40,7 +40,7 @@ def test_weight_never_raises_the_bill(people):
     p = people
     o = make_paid(p)
     flow.accept(o, p['seller']); flow.mark_ready(o, p['seller']); flow.rider_accept(o, p['rider'])
-    flow.pickup(o, p['rider'], {o.items[0].id: 9}, 's.jpg', 'g.jpg')
+    flow.pickup(o, p['rider'], {o.items[0].id: 9}, 's.jpg', 'g.jpg', code=o.pickup_otp)
     assert o.final_subtotal_paise == o.subtotal_paise and o.refunded_paise == 0
 
 
@@ -83,7 +83,7 @@ def test_wrong_people_cannot_act(people):
 def _delivered(p):
     o = make_paid(p)
     flow.accept(o, p['seller']); flow.mark_ready(o, p['seller']); flow.rider_accept(o, p['rider'])
-    flow.pickup(o, p['rider'], {o.items[0].id: 3}, 's.jpg', 'g.jpg')
+    flow.pickup(o, p['rider'], {o.items[0].id: 3}, 's.jpg', 'g.jpg', code=o.pickup_otp)
     flow.deliver(o, p['rider'], o.delivery_otp)
     return o
 

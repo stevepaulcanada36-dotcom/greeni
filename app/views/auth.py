@@ -3,7 +3,7 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 from flask_login import current_user, login_required, login_user, logout_user
 
 from ..areas import AREAS
-from ..models import User, db
+from ..models import Notification, User, db
 from ..services import otp
 
 bp = Blueprint('auth', __name__)
@@ -95,3 +95,15 @@ def switch_mode(mode):
     current_user.mode = mode
     db.session.commit()
     return redirect(url_for(targets[mode]))
+
+
+@bp.route('/notifications')
+@login_required
+def notifications():
+    rows = Notification.query.filter_by(user_id=current_user.id).order_by(Notification.id.desc()).limit(60).all()
+    unread = [n.id for n in rows if not n.read]
+    page = render_template('auth/notifications.html', rows=rows, unread=set(unread))
+    if unread:
+        Notification.query.filter(Notification.id.in_(unread)).update({'read': True}, synchronize_session=False)
+        db.session.commit()
+    return page

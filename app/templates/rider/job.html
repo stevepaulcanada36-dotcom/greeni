@@ -17,6 +17,8 @@
 <input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
 {% if not o.seller.home_checked %}<label for="home_photo">{{ icon('camera') }} First order from this grower: photo of the garden or tree</label>
 <input id="home_photo" name="home_photo" type="file" accept="image/*" capture="environment" required>{% endif %}
+<label for="pickup_code">Pickup code from the seller's app</label>
+<input id="pickup_code" name="pickup_code" inputmode="numeric" maxlength="4" required placeholder="4 digits" style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
 <button class="btn wide" name="action" value="pickup" style="margin-top:14px">Seller agreed · Picked up</button>
 </form>
 <details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Produce not as listed?</summary>

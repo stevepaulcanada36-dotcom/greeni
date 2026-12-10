@@ -72,7 +72,7 @@ def job(order_id):
                 weighed = {it.id: to_float(request.form.get(f'w{it.id}')) for it in o.items}
                 photo = photos.save(request.files.get('photo'))
                 home = photos.save(request.files.get('home_photo'))
-                flow.pickup(o, current_user, weighed, photo, home)
+                flow.pickup(o, current_user, weighed, photo, home, code=request.form.get('pickup_code'))
             elif action == 'refuse':
                 flow.refuse_pickup(o, current_user, (request.form.get('reason') or 'produce not as listed')[:80])
                 return redirect(url_for('rider.jobs'))

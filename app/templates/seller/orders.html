@@ -12,8 +12,8 @@
 <form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<button class="btn warn" name="action" value="decline">Reject</button><button class="btn" name="action" value="accept" style="flex:1">Accept order</button></form>
 {% elif o.status == 'accepted' %}
 <form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" style="margin-top:12px">{{ csrf() }}<p class="mute">Wash and pack in a paper or cloth bag.</p><button class="btn wide" name="action" value="ready">Packed, call a rider</button></form>
+{% elif o.status == 'rider' %}<div class="otp" style="margin-top:12px">{{ icon('bike') }}<div style="flex:1"><b>{{ o.rider.display_name }} is coming</b><div class="mute">Give the bag only after they tell you this code</div></div><span class="code">{{ o.pickup_otp }}</span></div>
 {% elif o.status == 'ready' %}<p class="mute" style="margin-top:8px">{{ icon('bike') }} Finding a rider near you...</p>
-{% elif o.status == 'rider' %}<p class="mute" style="margin-top:8px">{{ icon('bike') }} {{ o.rider.display_name }} is coming. They'll weigh the bag with you.</p>
 {% endif %}
 {% if o.status in ('delivered','settled','disputed') and not o.buyer_absent %}
 <form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" style="margin-top:10px">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button class="btn sm ghost" name="action" value="rate" style="margin-top:8px">Send</button></form>

@@ -11,7 +11,8 @@ from datetime import timedelta
 
 from ..areas import area_name, distance_km
 from ..models import Complaint, Event, Order, OrderItem, Payout, Rating, db, utcnow
-from . import money, payments
+from . import money, payments, strategies
+from .notify import notify
 from . import settings as cfg
 
 ACTIVE = ('placed', 'accepted', 'ready', 'rider', 'picked')
@@ -64,7 +65,7 @@ def create(buyer, lines, slot, drop_area, address_note):
     order = Order(buyer=buyer, seller=seller, slot=slot if slot in ('now', 'morning') else 'now',
                   drop_area=drop_area, address_note=(address_note or '').strip()[:200],
                   commission_pct=cfg.get('commission_pct'), gateway_pct=cfg.get('gateway_pct'),
-                  delivery_fee_paise=cfg.get('delivery_fee') * 100)
+                  delivery_fee_paise=strategies.delivery_fee_paise(seller.area_key, drop_area))
     total = 0
     for listing, qty in lines:
         if not listing.is_live:
@@ -95,7 +96,10 @@ def confirm_payment(order, buyer):
         it.listing.qty_available = round(it.listing.qty_available - it.qty, 3)
     order.status, order.paid_at = 'placed', utcnow()
     order.delivery_otp = f'{secrets.randbelow(10**4):04d}'
+    order.pickup_otp = f'{secrets.randbelow(10**4):04d}'
     _log(order, buyer, f'Paid {money.rupees(order.paid_paise)}; money held until the check window ends')
+    notify(order.seller, f"New order {order.code} from {buyer.display_name}. Accept within {cfg.get('accept_minutes')} minutes.",
+           '/sell/orders', channels=('app', 'sms'))
     db.session.commit()
 
 
@@ -114,6 +118,9 @@ def cancel(order, actor, reason):
         payments.provider().refund(order, refund, reason)
         order.refunded_paise += refund
         _log(order, actor, f'Cancelled: {reason}. {money.rupees(refund)} refunded')
+        notify(order.buyer, f'Order {order.code} cancelled: {reason}. {money.rupees(refund)} refunded.', f'/order/{order.id}')
+        if actor is None or actor.id != order.seller_id:
+            notify(order.seller, f'Order {order.code} cancelled: {reason}.', '/sell/orders')
     else:
         _log(order, actor, f'Cancelled: {reason}')
     order.status, order.cancelled_at, order.cancel_reason = 'cancelled', utcnow(), reason
@@ -133,6 +140,7 @@ def accept(order, seller):
     _need(order, 'placed')
     order.status, order.accepted_at = 'accepted', utcnow()
     _log(order, seller, 'Seller accepted')
+    notify(order.buyer, f'{seller.display_name} accepted your order and is packing it.', f'/order/{order.id}')
     db.session.commit()
 
 
@@ -144,6 +152,8 @@ def mark_ready(order, seller):
     _need(order, 'accepted')
     order.status, order.ready_at = 'ready', utcnow()
     _log(order, seller, 'Packed and ready; looking for a rider')
+    for r in strategies.match_riders(order):
+        notify(r, f'New job near you: earn {money.rupees(order.delivery_fee_paise)}.', '/ride/')
     db.session.commit()
 
 
@@ -162,14 +172,19 @@ def rider_accept(order, rider):
         raise FlowError('Finish your current delivery first.')
     order.rider, order.status, order.rider_at = rider, 'rider', utcnow()
     _log(order, rider, f'{rider.display_name} is coming to pick up')
+    notify(order.buyer, f'{rider.display_name} is on the way to collect your order.', f'/order/{order.id}')
+    notify(order.seller, f'{rider.display_name} is coming for {order.code}. Your pickup code is {order.pickup_otp}.',
+           '/sell/orders', channels=('app', 'sms'))
     db.session.commit()
 
 
 # 7. Weigh at pickup: the bill follows the rider's scale, never above what was ordered
-def pickup(order, rider, weighed, photo, home_photo=None):
+def pickup(order, rider, weighed, photo, home_photo=None, code=None):
     _need(order, 'rider')
     if order.rider_id != rider.id:
         raise FlowError('This is not your pickup.')
+    if (code or '').strip() != order.pickup_otp:
+        raise FlowError("Pickup code doesn't match. Ask the seller for the code in their app.")
     if not photo:
         raise FlowError('Take a photo of the scale reading.')
     first_check = not order.seller.home_checked
@@ -195,6 +210,7 @@ def pickup(order, rider, weighed, photo, home_photo=None):
     if first_check:
         order.seller.home_checked = True
         _log(order, rider, "Seller's garden checked on first pickup")
+    notify(order.buyer, f'Out for delivery with {rider.display_name}. Your code is {order.delivery_otp}.', f'/order/{order.id}')
     db.session.commit()
 
 
@@ -228,6 +244,7 @@ def _delivered(order, actor, text):
     order.status, order.delivered_at = 'delivered', utcnow()
     order.complaint_deadline = order.delivered_at + timedelta(hours=cfg.get('complaint_hours'))
     _log(order, actor, text)
+    notify(order.buyer, f'Order {order.code} delivered. How was it? Rate {order.seller.display_name}.', f'/order/{order.id}')
     db.session.commit()
 
 
@@ -277,6 +294,8 @@ def resolve(complaint, admin, refund_paise):
     amount = max(0, min(int(refund_paise), goods_left(order)))
     _refund_complaint(order, complaint, amount, admin,
                       'Admin refunded the complaint' if amount else 'Admin rejected the complaint')
+    notify(order.buyer, f'Your report on {order.code}: ' + (f'{money.rupees(amount)} refunded.' if amount else 'not refunded after review.'),
+           f'/order/{order.id}')
     if not any(c.status == 'open' for c in order.complaints):
         order.status = 'delivered'
         if utcnow() > order.complaint_deadline:
@@ -296,6 +315,8 @@ def settle(order, commit=True):
         db.session.add(Payout(order_id=order.id, user_id=user_id, kind=kind, amount_paise=s[kind]))
     order.status, order.settled_at = 'settled', utcnow()
     _log(order, None, f"Paid out: seller {money.rupees(s['seller'])}, rider {money.rupees(s['rider'])}")
+    notify(order.seller, f"{money.rupees(s['seller'])} for {order.code} is on its way to your UPI.", '/sell/earnings')
+    notify(order.rider, f"{money.rupees(s['rider'])} delivery fee for {order.code} paid.", '/ride/earnings')
     if commit:
         db.session.commit()
     return s

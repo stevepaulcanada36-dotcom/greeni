@@ -52,7 +52,7 @@ def test_full_order_through_the_screens(app, people):
     assert b'Accept job' in rider.get('/ride/').data
     rider.post(f'/ride/job/{o.id}', data={'action': 'take'})
     item_id = o.items[0].id
-    rider.post(f'/ride/job/{o.id}', data={'action': 'pickup', f'w{item_id}': '3',
+    rider.post(f'/ride/job/{o.id}', data={'action': 'pickup', f'w{item_id}': '3', 'pickup_code': o.pickup_otp,
                                           'photo': (jpeg(), 's.jpg'), 'home_photo': (jpeg(), 'g.jpg')},
                content_type='multipart/form-data')
     assert o.status == 'picked'
