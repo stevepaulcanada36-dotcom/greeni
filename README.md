@@ -62,3 +62,16 @@ Tests: `.venv\Scripts\python -m pytest -q`
 ## Deploy on Render
 
 `render.yaml` creates the web service and a free Postgres database. Set `ADMIN_PHONE` in the dashboard. Uploaded photos are stored on local disk, which Render's free tier wipes on every deploy, so move uploads to object storage before a real launch.
+
+## Live demo and videos
+
+- Live demo: https://greeni-demo.onrender.com (Render free plan, Singapore). Sign-in codes are shown on screen and payments are simulated. The sample data is rebuilt on every deploy and restart, so testers can't break it for long. The first visit after a quiet spell takes about a minute while the free server wakes.
+  Sign in as buyer 9000000005, growers 9000000001-4, rider 9000000009, admin 9000000000.
+- Videos: `demo/record.py` drives the app in a phone frame and adds an Indian English voiceover (Microsoft Edge neural voice), then joins them with ffmpeg. It uses its own fresh database under `demo/out`.
+
+      pip install edge-tts playwright && playwright install chromium
+      python demo/record.py intro   # about 75 s
+      python demo/record.py demo    # about 4 min walkthrough: buyer, grower, rider, admin
+
+  Each video comes with an `.srt` caption file.
+

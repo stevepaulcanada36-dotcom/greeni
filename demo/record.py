@@ -1,0 +1,575 @@
+"""Record Greeni's demo videos: the app runs in a phone frame on a 1920x1080 stage,
+each scene gets an Indian English voiceover, and ffmpeg joins frames and voice.
+
+    .venv/Scripts/python demo/record.py demo     # full walkthrough, about 4 minutes
+    .venv/Scripts/python demo/record.py intro    # short intro, about 1 minute
+
+Needs: pip install edge-tts playwright; playwright install chromium; ffmpeg on PATH.
+Uses its own fresh database under demo/out, so your local data is untouched.
+"""
+import asyncio
+import base64
+import functools
+import http.server
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(HERE, 'out')
+VOICE = 'en-IN-NeerjaNeural'
+APP_PORT, STAGE_PORT = 5055, 5056
+APP = f'http://localhost:{APP_PORT}'
+PUBLIC_URL = 'greeni-demo.onrender.com'
+PY = os.path.join(ROOT, '.venv', 'Scripts', 'python.exe')
+
+
+# ---------- voice ----------------------------------------------------------
+
+def tts(text, path):
+    import edge_tts
+    asyncio.run(edge_tts.Communicate(text, VOICE, rate='+4%').save(path))
+
+
+def duration(path):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path],
+                         capture_output=True, text=True).stdout
+    return float(out.strip())
+
+
+# ---------- app and stage servers -----------------------------------------
+
+def start_app(work):
+    db = os.path.join(work, 'demo.db')
+    env = dict(os.environ, DATABASE_URL='sqlite:///' + db.replace('\\', '/'),
+               UPLOAD_FOLDER=os.path.join(work, 'uploads'), FLASK_ENV='development',
+               OTP_DEV_MODE='true', PYTHONIOENCODING='utf-8')
+    subprocess.run([PY, '-m', 'flask', '--app', 'run', 'seed-demo'], cwd=ROOT, env=env, check=True,
+                   capture_output=True)
+    proc = subprocess.Popen([PY, '-m', 'flask', '--app', 'run', 'run', '--port', str(APP_PORT), '--no-reload'],
+                            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    import urllib.request
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(APP + '/login', timeout=1)
+            break
+        except Exception:
+            time.sleep(0.5)
+    return proc, db
+
+
+def start_stage():
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=HERE)
+    handler.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(('localhost', STAGE_PORT), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+# ---------- recorder -------------------------------------------------------
+
+class Rec:
+    def __init__(self, page, cdp, frames_dir, db):
+        self.page, self.cdp, self.frames_dir, self.db = page, cdp, frames_dir, db
+        self.frames = []          # (timestamp, file)
+        self.clips = []           # (start, audio file, text)
+        cdp.on('Page.screencastFrame', self._frame)
+        cdp.send('Page.startScreencast', {'format': 'jpeg', 'quality': 90, 'maxWidth': 1920, 'maxHeight': 1080})
+        self.t0 = time.time()
+
+    def _frame(self, e):
+        f = os.path.join(self.frames_dir, f'{len(self.frames):06d}.jpg')
+        with open(f, 'wb') as fh:
+            fh.write(base64.b64decode(e['data']))
+        self.frames.append((e['metadata']['timestamp'], f))
+        try:
+            self.cdp.send('Page.screencastFrameAck', {'sessionId': e['sessionId']})
+        except Exception:
+            pass
+
+    @property
+    def app(self):
+        return self.page.frame_locator('#app')
+
+    def wait(self, s):
+        self.page.wait_for_timeout(int(s * 1000))
+
+    def scene(self, audio, text, chip, head, sub, step, total):
+        """Start a scene: change the side text and start its voice line now."""
+        self.page.evaluate('([c,h,s,i,n]) => setScene(c,h,s,i,n)', [chip, head, sub, step, total])
+        start = time.time()
+        self.clips.append((start, audio, text))
+        return start + duration(audio)
+
+    def until(self, end, pad=0.7):
+        left = end + pad - time.time()
+        if left > 0:
+            self.wait(left)
+
+    def go(self, path):
+        self.page.evaluate('u => setUrl(u)', PUBLIC_URL + path.split('?')[0])
+        self.page.frame('app').goto(APP + path)
+        self.wait(0.8)
+
+    def tap(self, loc, pause=0.9):
+        loc.scroll_into_view_if_needed()
+        self.wait(0.25)
+        b = loc.bounding_box()
+        if b:
+            self.page.evaluate('([x,y]) => tap(x,y)', [b['x'] + b['width'] / 2, b['y'] + b['height'] / 2])
+        self.wait(0.3)
+        loc.click()
+        self.wait(pause)
+
+    def type(self, loc, text):
+        self.tap(loc, 0.2)
+        loc.press_sequentially(text, delay=110)
+        self.wait(0.4)
+
+    def scroll(self, dy, steps=12, each=0.05):
+        fr = self.page.frame('app')
+        for _ in range(steps):
+            fr.evaluate(f'window.scrollBy(0, {dy / steps})')
+            self.wait(each)
+
+    def scroll_top(self):
+        self.page.frame('app').evaluate('window.scrollTo({top:0, behavior:"smooth"})')
+        self.wait(0.6)
+
+    def login(self, phone):
+        """Switch accounts off-screen: the sign-in flow is shown once, in the demo's own scene."""
+        import re
+        req = self.page.context.request
+        self.page.context.clear_cookies()
+        tok = lambda html: re.search(r'name="csrf_token"[^>]*value="([^"]+)"', html).group(1)
+        r = req.get(APP + '/login')
+        r = req.post(APP + '/login', form={'csrf_token': tok(r.text()), 'phone': phone})
+        html = r.text()
+        code = re.search(r'Your code is (\d{6})', html).group(1)
+        req.post(r.url, form={'csrf_token': tok(html), 'code': code})
+
+    def sql(self, q, *a):
+        con = sqlite3.connect(self.db)
+        try:
+            return con.execute(q, a).fetchone()
+        finally:
+            con.close()
+
+    def card(self, title, text, tag=''):
+        self.page.evaluate('([a,b,c]) => showCard(a,b,c)', [title, text, tag])
+
+    def uncard(self):
+        self.page.evaluate('hideCard()')
+
+
+# ---------- scripts --------------------------------------------------------
+
+def demo_scenes():
+    """(chip, headline, side text, narration, action)"""
+    def welcome(r):
+        r.page.context.clear_cookies()
+        r.go('/login')
+        r.page.frame('app').evaluate("localStorage.removeItem('introSeen')")
+        r.go('/login')
+        r.wait(2.5)
+        for _ in range(2):
+            r.tap(r.app.get_by_role('button', name='Next'), 2.2)
+
+    def signin(r):
+        r.tap(r.app.get_by_role('button', name='Get started'), 1.0)
+        r.type(r.app.locator('#phone'), '9000000005')
+        r.tap(r.app.get_by_role('button', name='Continue'), 1.4)
+        code = r.app.locator('.test').inner_text().split('is ')[-1].strip(' .')
+        r.type(r.app.locator('#code'), code)
+        r.tap(r.app.locator('form button').first, 1.5)
+
+    def home(r):
+        r.wait(2.5)
+        r.scroll(330, 16, 0.06)
+        r.wait(2.5)
+        r.scroll(500, 18, 0.06)
+        r.wait(2)
+        r.scroll_top()
+
+    def stories(r):
+        r.tap(r.app.locator('a.story').first, 4.5)
+        r.page.frame('app').evaluate("document.getElementById('story').close()")
+        r.wait(0.6)
+
+    def sort(r):
+        r.tap(r.app.get_by_role('button', name='Sort'), 1.5)
+        r.tap(r.app.locator('#sortsheet label', has_text='Price: low to high'), 1.0)
+        r.tap(r.app.locator('#sortsheet label', has_text='For pooja'), 1.0)
+        r.tap(r.app.locator('#sortsheet button', has_text='Show results'), 1.5)
+        r.scroll(350, 14, 0.06)
+        r.wait(1.5)
+
+    jas = {}
+
+    def item(r):
+        jas['id'] = r.sql("select id from listing where item like 'Jasmine%'")[0]
+        r.go(f"/item/{jas['id']}")
+        r.wait(1.5)
+        r.tap(r.app.locator('.fav button').first, 1.2)
+        r.scroll(300, 12, 0.06)
+        r.wait(1.5)
+        r.scroll_top()
+        r.tap(r.app.locator('.add.big .addbtn'), 1.0)
+        for _ in range(5):
+            r.tap(r.app.get_by_role('button', name='One more').first, 0.45)
+        r.wait(1)
+
+    def subscribe(r):
+        r.go(f"/subscribe/{jas['id']}")
+        r.wait(3)
+        r.scroll(350, 14, 0.06)
+        r.wait(3)
+
+    def cart(r):
+        r.go('/cart')
+        r.wait(1.5)
+        r.tap(r.app.locator('button.extra').first, 1.5)
+        r.tap(r.app.locator('a.coupon'), 1.6)
+        r.tap(r.app.locator('form', has=r.app.locator('input[value="FIRSTBLOOM"]')).get_by_role('button'), 1.5)
+        r.scroll(420, 16, 0.06)
+        r.wait(2.5)
+
+    def pay(r):
+        r.tap(r.app.get_by_role('button', name='Proceed to pay'), 1.6)
+        r.tap(r.app.locator('.paybar button'), 3.5)
+        r.page.frame('app').evaluate("document.querySelector('.placed') && document.querySelector('.placed').remove()")
+        r.wait(1)
+        r.scroll(250, 10, 0.06)
+        r.wait(2)
+
+    def grower(r):
+        r.login('9000000001')
+        r.go('/sell/orders')
+        r.wait(2)
+        r.tap(r.app.get_by_role('button', name='Accept order').first, 1.6)
+        r.tap(r.app.get_by_role('button', name='Packed, call a rider').first, 1.6)
+
+    def rider(r):
+        r.login('9000000009')
+        r.go('/ride/')
+        if r.app.get_by_role('button', name='Go online').count():
+            r.tap(r.app.get_by_role('button', name='Go online'), 1.2)
+        r.wait(1)
+        r.tap(r.app.get_by_role('button', name='Accept job').first, 1.6)
+        r.scroll(260, 10, 0.06)
+        photo = os.path.join(OUT, 'scale.jpg')
+        for inp in r.app.locator('input[type=file]').all():
+            inp.set_input_files(photo)
+        r.wait(0.6)
+        code = r.sql('select pickup_otp from "order" order by id desc limit 1')[0]
+        r.type(r.app.locator('#pickup_code'), code)
+        r.tap(r.app.get_by_role('button', name='Seller agreed · Picked up'), 1.8)
+
+    def deliver(r):
+        code = r.sql('select delivery_otp from "order" order by id desc limit 1')[0]
+        r.wait(1.5)
+        r.type(r.app.locator('#otp'), code)
+        r.tap(r.app.get_by_role('button', name='Complete delivery'), 2.5)
+
+    def earnings(r):
+        r.login('9000000001')
+        r.go('/sell/earnings')
+        r.wait(3)
+        r.scroll(300, 12, 0.06)
+        r.wait(2)
+        r.go('/sell/')
+        r.wait(3)
+
+    def admin(r):
+        r.login('9000000000')
+        r.go('/admin/')
+        r.wait(3)
+        r.scroll(400, 14, 0.06)
+        r.wait(2)
+        r.go('/admin/promos')
+        r.wait(3.5)
+        r.go('/admin/settings')
+        r.scroll(900, 20, 0.06)
+        r.wait(2.5)
+
+    def dark(r):
+        r.login('9000000005')
+        r.go('/profile')
+        r.wait(1)
+        r.tap(r.app.locator('.js-theme'), 1.0)
+        r.go('/')
+        r.wait(1.2)
+        r.scroll(500, 14, 0.05)
+
+    return [
+        ('Welcome', 'Three quick screens, then you are in',
+         'New users see what Greeni is about before they sign up.',
+         "New users see three short welcome screens. Flowers from the gardens next door, at your door in about "
+         "thirty minutes, and a way for growers to earn from what they pick.", welcome),
+        ('Sign in', 'Just a mobile number and a code',
+         'One account can buy, sell what you grow, or ride and earn.',
+         "Signing in takes a mobile number and a one-time code. The same account can buy, sell what you grow, "
+         "or ride and earn.", signin),
+        ('Buyer', "Today's flowers, picked this morning",
+         'Jasmine, marigold, roses and pooja leaves from neighbours within 5 km. Vegetables and fruit come after FSSAI.',
+         "Home is all about the products. Jasmine, marigold, roses and pooja leaves, picked this morning by "
+         "neighbours within five kilometres. Vegetables and fruit are marked coming soon, because they need "
+         "FSSAI approval. Flowers don't, so we launch with flowers.", home),
+        ('Buyer', 'Garden stories, right in the shop',
+         'Growers post a quick update. It pops up and links to the flower. No feed, no likes.',
+         "Growers can post a quick garden story. It pops up right in the shop and links to the flower. "
+         "There is no social feed: the products come first.", stories),
+        ('Buyer', 'Sort and filter in one sheet',
+         'Nearest, fastest, freshest or cheapest. Filter by use: pooja, hair, garlands, gifting.',
+         "One sheet sorts by nearest, fastest, freshest or price, and filters by what the flowers are for: "
+         "pooja, hair, garlands, decoration or gifting.", sort),
+        ('Buyer', 'Every flower, sold the local way',
+         'Jasmine by the mulam, roses by the piece. Listings expire at 9 pm, so it is always today\'s.',
+         "Every flower is sold the local way: jasmine by the mulam, roses by the piece. Listings expire at "
+         "nine at night, so everything is fresh that day. Tap the heart to save a favourite, then add to cart.", item),
+        ('Buyer', 'Daily pooja flowers on subscription',
+         'Pick the days and the amount. Delivered every morning, paid the night before.',
+         "Many homes need pooja flowers every single morning. Buyers can subscribe to daily flowers from a grower "
+         "they like, and they arrive in the morning slot.", subscribe),
+        ('Checkout', 'Garland extras, coupons, saved address',
+         'Growers can offer one paid extra. Coupons come out of Greeni\'s share, never the grower\'s.',
+         "In the cart, the grower offers an extra: tie the jasmine into a garland. Greeni suggests the best coupon, "
+         "and the saved home address makes checkout one tap. Coupons are paid from Greeni's commission, never the "
+         "grower's or the rider's share.", cart),
+        ('Checkout', 'Order placed, with a code for the door',
+         'Payment is simulated in this demo. The buyer shares the code only when the flowers are in hand.',
+         "Payment is simulated for this demo. The order is placed, and the buyer gets a four-digit code to share "
+         "with the rider only when the flowers are in their hands.", pay),
+        ('Grower', 'Accept, pack, call a rider',
+         'Lakshmi gets the order on her phone, accepts it and packs the flowers in a paper bag.',
+         "Now the grower's side. Lakshmi gets the order, accepts it, packs the jasmine in a paper bag, and "
+         "taps to call a rider.", grower),
+        ('Rider', 'Weigh or count at pickup',
+         'The rider checks the flowers, takes a photo and enters the grower\'s pickup code. The buyer pays only for what is there.',
+         "A nearby rider accepts the job. At pickup, they weigh or count the flowers, take a photo, and enter "
+         "the pickup code from the grower's app. The buyer pays only for what is actually there.", rider),
+        ('Rider', 'Delivered with the buyer\'s code',
+         'The rider keeps the whole delivery fee.',
+         "At the door, the buyer reads out their code and the delivery is complete. The rider keeps the "
+         "whole delivery fee.", deliver),
+        ('Grower', 'Paid to UPI after delivery',
+         'Growers see what they earn after Greeni\'s 20% commission, and manage today\'s flowers.',
+         "Growers see exactly what they earn after Greeni's twenty percent commission, paid to their UPI after "
+         "delivery. Listing today's flowers takes about a minute.", earnings),
+        ('Admin', 'Run the city from one screen',
+         'Orders, money, growers to approve, coupons and their cost, and the FSSAI switches for vegetables and fruit.',
+         "Admins run the city from one place: orders and money, growers and riders to approve, coupons and "
+         "what they cost, and the switches that turn on vegetables and fruit once FSSAI registration is done.", admin),
+        ('Everyone', 'And it works in dark mode',
+         'It follows the phone, or switch it on the Account page.',
+         "And for late evening orders, the whole app works in dark mode.", dark),
+    ]
+
+
+def intro_scenes():
+    def home(r):
+        r.wait(2)
+        r.scroll(330, 16, 0.06)
+        r.wait(2)
+        r.scroll(500, 18, 0.06)
+        r.wait(1.5)
+        r.scroll_top()
+
+    def buy(r):
+        jid = r.sql("select id from listing where item like 'Jasmine%'")[0]
+        r.go(f'/item/{jid}')
+        r.wait(1.2)
+        r.tap(r.app.locator('.add.big .addbtn'), 0.8)
+        for _ in range(4):
+            r.tap(r.app.get_by_role('button', name='One more').first, 0.35)
+        r.go('/cart')
+        r.wait(1.2)
+        r.tap(r.app.locator('button.extra').first, 1.0)
+        r.tap(r.app.get_by_role('button', name='Proceed to pay'), 1.2)
+        r.tap(r.app.locator('.paybar button'), 3.0)
+
+    def grower(r):
+        r.login('9000000001')
+        r.go('/sell/orders')
+        r.wait(1.5)
+        r.tap(r.app.get_by_role('button', name='Accept order').first, 1.2)
+        r.tap(r.app.get_by_role('button', name='Packed, call a rider').first, 1.2)
+        r.go('/sell/')
+        r.wait(2)
+
+    def rider(r):
+        r.login('9000000009')
+        r.go('/ride/')
+        if r.app.get_by_role('button', name='Go online').count():
+            r.tap(r.app.get_by_role('button', name='Go online'), 1.0)
+        r.tap(r.app.get_by_role('button', name='Accept job').first, 1.5)
+        r.scroll(260, 10, 0.06)
+        r.wait(2)
+
+    return [
+        ('The idea', 'Home gardens are full of flowers',
+         'Across Tamil Nadu, families grow jasmine, marigold and roses. Most of it never leaves the garden.',
+         "Across Tamil Nadu, families grow jasmine, marigold and roses at home. Most of it is never sold. "
+         "Meanwhile, their neighbours buy flowers for pooja every single morning.", home),
+        ('Buy', 'Picked this morning, at your door in 30 minutes',
+         'Buyers order from gardens within 5 km. Add a garland, pay, done.',
+         "Greeni connects them. Buyers order flowers picked this morning from gardens within five kilometres, "
+         "and get them in about thirty minutes.", buy),
+        ('Sell', 'Growers earn from what they pick',
+         'List in a minute. Greeni brings the rider and pays UPI after delivery.',
+         "Growers list what they picked in a minute. Greeni sends a rider and pays them by UPI after delivery.", grower),
+        ('Ride', 'Local riders, honest weights',
+         'Riders weigh or count at pickup, so buyers pay only for what is there.',
+         "Local riders earn the whole delivery fee, and weigh or count every order at pickup, so buyers pay only "
+         "for what is really there.", rider),
+    ]
+
+
+def run(kind):
+    work = os.path.join(OUT, kind)
+    shutil.rmtree(work, ignore_errors=True)
+    frames_dir = os.path.join(work, 'frames')
+    os.makedirs(frames_dir)
+    _scale_photo()
+
+    scenes = demo_scenes() if kind == 'demo' else intro_scenes()
+    if kind == 'demo':
+        open_text = ("This is Greeni. Families in Coimbatore grow jasmine, marigold and roses at home. Greeni lets "
+                     "them sell what they picked this morning to neighbours nearby, delivered by a local rider.")
+        open_card = ('Greeni', 'Home-grown flowers from the gardens next door, delivered in about 30 minutes.',
+                     'App walkthrough · Coimbatore pilot')
+        close_text = ("That's Greeni. Coimbatore first, then Chennai. Try the demo yourself at "
+                      "greeni demo dot on render dot com.")
+        close_card = ('Greeni', 'Coimbatore first, then Chennai.', PUBLIC_URL)
+    else:
+        open_text = "Meet Greeni. Fresh flowers from the gardens next door."
+        open_card = ('Greeni', 'Fresh flowers from the gardens next door.', 'Tamil Nadu · launching in Coimbatore')
+        close_text = ("Flowers first, because they need no FSSAI approval. Vegetables and fruit come next. "
+                      "Greeni. Coimbatore first, then Chennai.")
+        close_card = ('Greeni', 'Flowers first. Vegetables and fruit next.', 'Coimbatore first, then Chennai · ' + PUBLIC_URL)
+
+    print('voice...')
+    lines = [open_text] + [s[3] for s in scenes] + [close_text]
+    audio = []
+    for i, text in enumerate(lines):
+        p = os.path.join(work, f'v{i:02d}.mp3')
+        tts(text, p)
+        audio.append(p)
+
+    print('app...')
+    app_proc, db = start_app(work)
+    stage = start_stage()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            ctx = browser.new_context(viewport={'width': 1920, 'height': 1080}, device_scale_factor=1)
+            page = ctx.new_page()
+            page.goto(f'http://localhost:{STAGE_PORT}/stage.html')
+            page.evaluate('([a,b,c]) => showCard(a,b,c)', list(open_card))
+            page.wait_for_timeout(500)
+            cdp = ctx.new_cdp_session(page)
+            r = Rec(page, cdp, frames_dir, db)
+
+            # opening card
+            r.wait(0.8)
+            end = r.scene(audio[0], open_text, '', '', '', -1, len(scenes))
+            if kind == 'intro':
+                r.login('9000000005')
+                r.go('/')
+            else:
+                r.go('/login')
+            r.until(end, 0.8)
+            r.uncard()
+            r.wait(0.8)
+
+            for i, (chip, head, sub, text, act) in enumerate(scenes):
+                print(f'  scene {i + 1}/{len(scenes)}: {head}')
+                end = r.scene(audio[i + 1], text, chip, head, sub, i, len(scenes))
+                r.wait(0.4)
+                act(r)
+                r.until(end)
+
+            r.card(*close_card)
+            r.wait(0.6)
+            end = r.scene(audio[-1], close_text, '', '', '', len(scenes), len(scenes))
+            r.until(end, 1.8)
+            cdp.send('Page.stopScreencast')
+            r.wait(0.3)
+            t_end = time.time()
+            frames, clips, t0 = r.frames, r.clips, r.frames[0][0]
+            browser.close()
+    finally:
+        app_proc.terminate()
+        stage.shutdown()
+
+    print(f'{len(frames)} frames, assembling...')
+    _assemble(kind, work, frames, clips, t0, t_end)
+
+
+def _scale_photo():
+    p = os.path.join(OUT, 'scale.jpg')
+    if os.path.exists(p):
+        return
+    from PIL import Image, ImageDraw
+    os.makedirs(OUT, exist_ok=True)
+    im = Image.new('RGB', (640, 480), (235, 240, 232))
+    d = ImageDraw.Draw(im)
+    d.rectangle((120, 260, 520, 420), fill=(60, 60, 60))
+    d.rectangle((220, 300, 420, 360), fill=(150, 220, 150))
+    d.text((265, 320), '0.48 kg', fill=(10, 40, 10))
+    for x in range(180, 470, 36):
+        d.ellipse((x, 180, x + 30, 210), fill=(250, 250, 245), outline=(200, 200, 190))
+    im.save(p, quality=85)
+
+
+def _ts(s):
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f'{int(h):02d}:{int(m):02d}:{sec:06.3f}'.replace('.', ',')
+
+
+def _assemble(kind, work, frames, clips, t0, t_end):
+    # video: each frame shown until the next one arrives
+    lst = os.path.join(work, 'frames.txt')
+    with open(lst, 'w') as fh:
+        for i, (ts, f) in enumerate(frames):
+            nxt = frames[i + 1][0] if i + 1 < len(frames) else t_end
+            fh.write(f"file '{f.replace(os.sep, '/')}'\nduration {max(nxt - ts, 0.001):.4f}\n")
+        fh.write(f"file '{frames[-1][1].replace(os.sep, '/')}'\n")
+    total = t_end - t0
+
+    # voice: each line placed where its scene started
+    inputs, filters = [], []
+    for i, (start, path, _) in enumerate(clips):
+        inputs += ['-i', path]
+        ms = max(int((start - t0) * 1000), 0)
+        filters.append(f'[{i + 1}:a]adelay={ms}|{ms},aresample=48000[a{i}]')
+    mix = ''.join(f'[a{i}]' for i in range(len(clips)))
+    filters.insert(0, '[0:v]fps=30,format=yuv420p[vout]')
+    filters.append(f'{mix}amix=inputs={len(clips)}:normalize=0,apad,atrim=0:{total:.3f}[aout]')
+
+    out = os.path.join(OUT, f'greeni-{kind}.mp4')
+    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, *inputs,
+           '-filter_complex', ';'.join(filters), '-map', '[vout]', '-map', '[aout]',
+           '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',
+           '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-t', f'{total:.3f}', out]
+    subprocess.run(cmd, check=True)
+
+    # captions file to upload alongside the video
+    with open(os.path.join(OUT, f'greeni-{kind}.srt'), 'w', encoding='utf-8') as fh:
+        for i, (start, path, text) in enumerate(clips):
+            a = start - t0
+            fh.write(f'{i + 1}\n{_ts(a)} --> {_ts(a + duration(path))}\n{text}\n\n')
+    print('wrote', out, f'({total:.0f} s)')
+
+
+if __name__ == '__main__':
+    run(sys.argv[1] if len(sys.argv) > 1 else 'demo')

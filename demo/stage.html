@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Greeni demo stage</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1920px;height:1080px;overflow:hidden}
+  body{font-family:"Segoe UI",system-ui,sans-serif;color:#fff;
+    background:radial-gradient(1200px 800px at 78% 50%,#1f7a4d 0%,#0f4a30 45%,#0a2f1f 100%)}
+  .dots{position:absolute;inset:0;opacity:.09;
+    background-image:radial-gradient(#fff 1.5px,transparent 1.6px);background-size:34px 34px}
+  .left{position:absolute;left:150px;top:0;bottom:0;width:820px;display:flex;flex-direction:column;justify-content:center}
+  .brand{display:flex;align-items:center;gap:16px;font-size:34px;font-weight:800;letter-spacing:.5px;position:absolute;top:70px;left:150px}
+  .brand i{width:46px;height:46px;border-radius:14px;background:#fff;display:grid;place-items:center;font-style:normal;font-size:28px}
+  .brand small{font-size:20px;font-weight:600;opacity:.7;margin-left:6px}
+  .chip{align-self:flex-start;background:#ffd84d;color:#2b2100;font-weight:800;font-size:20px;letter-spacing:2px;
+    padding:9px 18px;border-radius:999px;margin-bottom:26px;text-transform:uppercase}
+  h1{font-size:68px;line-height:1.08;font-weight:800;letter-spacing:-1px;margin-bottom:26px}
+  p.sub{font-size:31px;line-height:1.4;opacity:.88;max-width:780px}
+  .swap{transition:opacity .35s ease,transform .35s ease}
+  .swap.out{opacity:0;transform:translateY(14px)}
+  .steps{position:absolute;left:150px;bottom:78px;display:flex;gap:10px}
+  .steps span{width:34px;height:6px;border-radius:4px;background:rgba(255,255,255,.25);transition:background .3s}
+  .steps span.on{background:#ffd84d}
+  .url{position:absolute;left:150px;bottom:28px;font-size:20px;opacity:.6}
+  .phone{position:absolute;left:1130px;top:50%;transform:translateY(-50%) scale(1.07);transform-origin:center;width:440px;height:920px;border-radius:62px;
+    background:#0b0b0b;padding:14px;box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 2px #2b2b2b inset}
+  .phone iframe{width:412px;height:892px;border:0;border-radius:48px;background:#fff;display:block}
+  .phone .notch{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:120px;height:30px;border-radius:20px;background:#0b0b0b;z-index:2}
+  .tap{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,216,77,.55);
+    border:3px solid #ffd84d;pointer-events:none;z-index:9;animation:tap .6s ease-out forwards}
+  @keyframes tap{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.4);opacity:0}}
+  .card{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    background:radial-gradient(1000px 700px at 50% 45%,#1f7a4d 0%,#0f4a30 55%,#0a2f1f 100%);transition:opacity .6s ease}
+  .card.hide{opacity:0;pointer-events:none}
+  .card .logo{width:150px;height:150px;border-radius:44px;background:#fff;display:grid;place-items:center;font-size:92px;margin-bottom:40px;
+    box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .card h2{font-size:96px;font-weight:800;letter-spacing:-2px}
+  .card p{font-size:38px;opacity:.88;margin-top:20px;max-width:1300px;line-height:1.35}
+  .card .tagline{margin-top:46px;font-size:26px;letter-spacing:3px;text-transform:uppercase;color:#ffd84d;font-weight:800}
+</style>
+</head>
+<body>
+<div class="dots"></div>
+<div class="brand"><i>🌼</i>Greeni<small>home-grown flowers, delivered</small></div>
+<div class="left swap" id="left">
+  <div class="chip" id="chip">Buyer</div>
+  <h1 id="head">Flowers from the gardens next door</h1>
+  <p class="sub" id="sub"></p>
+</div>
+<div class="steps" id="steps"></div>
+<div class="url" id="url"></div>
+<div class="phone"><iframe id="app" name="app" src="about:blank"></iframe></div>
+<div class="card" id="card"><div class="logo">🌼</div><h2 id="ctitle">Greeni</h2><p id="ctext"></p><div class="tagline" id="ctag"></div></div>
+<script>
+  window.setScene = function (chip, head, sub, step, total) {
+    const left = document.getElementById('left');
+    left.classList.add('out');
+    setTimeout(() => {
+      document.getElementById('chip').textContent = chip;
+      document.getElementById('chip').style.display = chip ? '' : 'none';
+      document.getElementById('head').textContent = head;
+      document.getElementById('sub').textContent = sub || '';
+      const s = document.getElementById('steps'); s.innerHTML = '';
+      for (let i = 0; i < total; i++) { const e = document.createElement('span'); if (i <= step) e.className = 'on'; s.appendChild(e); }
+      left.classList.remove('out');
+    }, 350);
+  };
+  window.showCard = function (title, text, tag) {
+    document.getElementById('ctitle').textContent = title;
+    document.getElementById('ctext').textContent = text || '';
+    document.getElementById('ctag').textContent = tag || '';
+    document.getElementById('card').classList.remove('hide');
+  };
+  window.hideCard = function () { document.getElementById('card').classList.add('hide'); };
+  window.setUrl = function (u) { document.getElementById('url').textContent = u; };
+  window.tap = function (x, y) {
+    const t = document.createElement('div'); t.className = 'tap'; t.style.left = x + 'px'; t.style.top = y + 'px';
+    document.body.appendChild(t); setTimeout(() => t.remove(), 700);
+  };
+</script>
+</body>
+</html>
