@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, empty with context %}
+{% block title %}Coupons · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.cart') %}{% set back_title = 'Apply coupon' %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<form method="post" class="card row" style="flex-wrap:nowrap">{{ csrf() }}<input name="code" placeholder="Enter coupon code" aria-label="Coupon code" style="text-transform:uppercase" required><button class="btn">Apply</button></form>
+<div class="sec pad"><h2>Offers for you</h2></div>
+{% for p, off, why in offers %}
+<div class="card offer {{ 'dim' if why }}">
+<div class="row" style="align-items:flex-start"><span class="code">{{ p.code }}</span><div style="flex:1"><b>{{ p.title }}</b>
+<div class="mute">{% if p.kind == 'delivery' %}Free delivery{% elif p.kind == 'flat' %}₹{{ p.value }} off{% else %}{{ p.value }}% off{% if p.max_off %}, up to ₹{{ p.max_off }}{% endif %}{% endif %}{% if p.min_order %} on orders above ₹{{ p.min_order }}{% endif %}{% if p.first_order_only %} · first order only{% endif %}</div>
+{% if why %}<div class="mute" style="color:#b25e00;margin-top:4px">{{ why }}</div>{% else %}<div style="color:var(--g);font-weight:700;margin-top:4px">You save {{ rupees(off) }}</div>{% endif %}</div>
+{% if not why %}<form method="post">{{ csrf() }}<input type="hidden" name="code" value="{{ p.code }}"><button class="btn sm ghost">Apply</button></form>{% endif %}</div>
+</div>
+{% else %}{% call empty('No offers right now', 'Check back soon.') %}{% endcall %}{% endfor %}
+<p class="mute pad">Coupons are paid for by Greeni. Growers and riders still get their full share.</p>
+{% endblock %}

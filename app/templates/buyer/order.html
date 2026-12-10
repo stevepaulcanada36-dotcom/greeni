@@ -3,6 +3,7 @@
 {% block head %}{% if o.status in ('placed','accepted','ready','rider','picked') %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block header %}{% endblock %}
 {% block content %}
+{% if request.args.get('placed') and o.status == 'placed' %}<div class="placed" role="status" onclick="this.remove()"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg></div><h2>Order placed</h2><p>{{ o.seller.display_name }} has {{ accept_minutes }} minutes to accept.<br>We'll tell you at every step.</p><span class="mute">Tap to see your order</span></div>{% endif %}
 {% set live = o.status in ('placed','accepted','ready','rider','picked') %}
 <section class="track">
 <div class="row"><a class="iconbtn" href="{{ url_for('buyer.orders') }}" aria-label="Back" style="background:rgba(255,255,255,.15);color:#fff">{{ icon('back') }}</a><span class="sp" style="color:#cdebd8;font-size:13px">{{ o.code }}</span></div>
@@ -23,6 +24,7 @@
 {% for it in o.items %}<div class="line"><span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ unit_short(it.unit) }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} (ordered {{ it.qty|qty }}){% endif %}</span></span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
 <div class="line"><span>Delivery fee</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div>
 {% if o.refunded_paise %}<div class="line save"><span>Refunded to you</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
+{% if o.discount_paise %}<div class="line" style="color:var(--g)"><span>Coupon {{ o.promo_code }}</span><span class="n">−{{ rupees(o.discount_paise) }}</span></div>{% endif %}
 <div class="line total"><span>Paid</span><span class="n">{{ rupees(o.paid_paise - o.refunded_paise) }}</span></div>
 {% if o.pickup_photo %}<details style="margin-top:8px"><summary class="mute" style="cursor:pointer">See the scale photo from pickup</summary><div style="margin-top:8px;border-radius:12px;overflow:hidden;max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div></details>{% endif %}
 </div>

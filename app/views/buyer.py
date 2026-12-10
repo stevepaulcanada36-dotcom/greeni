@@ -5,7 +5,7 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 from flask_login import current_user
 
 from ..areas import distance_km
-from ..models import Follow, Listing, Order, Post, Rating, Subscription, User, db
+from ..models import Address, Favourite, Follow, Listing, Order, Post, Promo, Rating, Subscription, User, db
 from ..services import money
 from ..services import orders as flow
 from ..services import photos
@@ -72,10 +72,20 @@ def _cart_lines():
     return lines
 
 
+def _extras():
+    return set(_cart().get('extras') or [])
+
+
+def line_price(l, extras=None):
+    extras = _extras() if extras is None else extras
+    return l.price_paise + ((l.extra_paise or 0) if l.extra_name and str(l.id) in extras else 0)
+
+
 def cart_info():
     """For the sticky cart bar and the ADD steppers on every buyer page."""
     lines = _cart_lines()
-    total = sum(round(l.price_paise * q) for l, q in lines)
+    ex = _extras()
+    total = sum(round(line_price(l, ex) * q) for l, q in lines)
     return {'count': len(lines), 'total': total, 'total_text': money.rupees(total),
             'seller': lines[0][0].seller.display_name if lines else '',
             'qty': {l.id: q for l, q in lines}}
@@ -124,6 +134,8 @@ def cart_add():
         new, msg = 0, 'Not available'
     if new <= 0:
         lines.pop(key, None)
+        if key in cart.get('extras', []):
+            cart['extras'].remove(key)
     else:
         lines[key] = round(new, 2)
         cart['seller_id'] = l.seller_id
@@ -138,6 +150,51 @@ def cart_add():
 
 
 # ---- browsing ----
+
+SORTS = [('near', 'Nearest'), ('fast', 'Fastest delivery'), ('fresh', 'Freshest'), ('price', 'Price: low to high'),
+         ('price_desc', 'Price: high to low'), ('rated', 'Top rated'), ('popular', 'Most ordered')]
+
+
+def _sold_counts():
+    from sqlalchemy import func
+    from ..models import OrderItem
+    return dict(db.session.query(OrderItem.listing_id, func.count(OrderItem.id)).join(Order)
+                .filter(Order.status.in_(('delivered', 'settled'))).group_by(OrderItem.listing_id).all())
+
+
+def sort_items(items, how):
+    """Sort options from the filter sheet (like the Grub/Uber Eats filter screen)."""
+    fresh = lambda l: -(l.harvest_date.toordinal() if l.harvest_date else 0)
+    if how == 'fast':
+        key = lambda x: (eta_minutes(x[1]), fresh(x[0]))
+    elif how == 'fresh':
+        key = lambda x: (fresh(x[0]), x[1])
+    elif how == 'price':
+        key = lambda x: (x[0].price_paise, x[1])
+    elif how == 'price_desc':
+        key = lambda x: (-x[0].price_paise, x[1])
+    elif how == 'rated':
+        key = lambda x: (-(x[0].seller.rating('seller')[0] or 0), x[1])
+    elif how == 'popular':
+        sold = _sold_counts()
+        key = lambda x: (-sold.get(x[0].id, 0), x[1])
+    else:
+        key = lambda x: (x[1], fresh(x[0]))
+    return sorted(items, key=key)
+
+
+def again_items(nearby, limit=8):
+    """Flowers this buyer had delivered before that are on sale again near them."""
+    from ..models import OrderItem
+    seen = []
+    rows = OrderItem.query.join(Order).filter(Order.buyer_id == current_user.id,
+                                              Order.status.in_(('delivered', 'settled'))).order_by(Order.id.desc()).limit(40)
+    ids = [r.listing_id for r in rows]
+    live = {l.id: (l, d) for l, d in nearby}
+    for i in ids:
+        if i in live and live[i] not in seen:
+            seen.append(live[i])
+    return seen[:limit]
 
 @bp.route('/')
 @needs_profile
@@ -158,13 +215,17 @@ def home():
         items = [x for x in items if x[0].seller_id in following]
     elif flt in catalog.USE_LABEL:
         items = [x for x in items if flt in x[0].use_list]
-    items.sort(key=lambda x: (x[1], -(x[0].harvest_date.toordinal() if x[0].harvest_date else 0)))
+    sort = request.args.get('s', 'near')
+    items = sort_items(items, sort)
     stores = _stores(all_items, following)
+    again = again_items(all_items)
+    favs = {f.listing_id for f in Favourite.query.filter_by(user_id=current_user.id)}
     from .social import stories_for
     stories, _ = stories_for(current_user)
     subs = Subscription.query.filter_by(buyer_id=current_user.id, active=True).count()
     return render_template('buyer/home.html', items=items, cat=cat, cats=cats(), stores=stores, flt=flt,
                            stories=stories, soon=catalog.coming_soon(), uses=catalog.USES, subs=subs,
+                           sort=sort, sorts=SORTS, again=again, favs=favs,
                            followed_stores=[s for s in stores if s['followed']], eta=eta_minutes,
                            free_note=cfg.get('min_order') * 100)
 
@@ -191,7 +252,8 @@ def item(listing_id):
     l = db.session.get(Listing, listing_id) or abort(404)
     d = distance_km(l.seller.area_key, current_user.area_key)
     more = [x for x in Listing.query.filter(Listing.seller_id == l.seller_id, Listing.id != l.id) if x.is_live][:6]
-    return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more)
+    saved = Favourite.query.filter_by(user_id=current_user.id, listing_id=l.id).first() is not None
+    return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more, saved=saved)
 
 
 @bp.route('/seller/<int:user_id>')
@@ -233,23 +295,46 @@ def follow(user_id):
 @needs_profile
 def cart():
     lines = _cart_lines()
+    ex = _extras()
+    addresses = Address.query.filter_by(user_id=current_user.id).order_by(Address.is_default.desc(), Address.id).all()
     if request.method == 'POST':
+        addr = next((a for a in addresses if str(a.id) == request.form.get('address_id')), None)
+        note = addr.note if addr else request.form.get('address_note')
+        area = addr.area_key if addr else current_user.area_key
         try:
-            order = flow.create(current_user, lines, request.form.get('slot'), current_user.area_key,
-                                request.form.get('address_note'))
+            order = flow.create(current_user, [(l, q, str(l.id) in ex) for l, q in lines], request.form.get('slot'),
+                                area, note, promo_code=_cart().get('promo'))
         except flow.FlowError as e:
             flash(str(e))
         else:
+            if not addr and request.form.get('save_address') and note:
+                db.session.add(Address(user_id=current_user.id, label=(request.form.get('label') or 'Home')[:30],
+                                       area_key=area, note=note.strip()[:200], is_default=not addresses))
+                db.session.commit()
             session.pop('cart', None)
             return redirect(url_for('buyer.pay', order_id=order.id))
-    subtotal = sum(round(l.price_paise * q) for l, q in lines)
+    subtotal = sum(round(line_price(l, ex) * q) for l, q in lines)
     seller = lines[0][0].seller if lines else None
     d = distance_km(seller.area_key, current_user.area_key) if seller else None
+    fee = strategies.delivery_fee_paise(seller.area_key, current_user.area_key) if seller else cfg.get('delivery_fee') * 100
     last = Order.query.filter(Order.buyer_id == current_user.id, Order.address_note != '') \
         .order_by(Order.id.desc()).first()
+    promo, discount, promo_error = _cart().get('promo'), 0, None
+    if promo and lines:
+        from ..services import promos
+        try:
+            discount = promos.discount_for(promos.find(promo), current_user, subtotal, fee)
+        except promos.PromoError as e:
+            promo_error = str(e)
+    best = None
+    if lines and not promo:
+        from ..services import promos
+        offers = [o for o in promos.offers_for(current_user, subtotal, fee) if o[1]]
+        best = max(offers, key=lambda o: o[1]) if offers else None
     return render_template('buyer/cart.html', lines=lines, subtotal=subtotal, seller=seller, dist=d,
-                           eta=eta_minutes(d) if d is not None else None,
-                           fee=cfg.get('delivery_fee') * 100, min_order=cfg.get('min_order') * 100,
+                           eta=eta_minutes(d) if d is not None else None, extras=ex, line_price=line_price,
+                           fee=fee, min_order=cfg.get('min_order') * 100, addresses=addresses,
+                           promo=promo, discount=discount, promo_error=promo_error, best=best,
                            last_address=last.address_note if last else '')
 
 
@@ -265,7 +350,8 @@ def pay(order_id):
         except flow.FlowError as e:
             flash(str(e))
             flow.cancel(order, current_user, 'Item sold out')
-        return redirect(url_for('buyer.order', order_id=order.id))
+            return redirect(url_for('buyer.order', order_id=order.id))
+        return redirect(url_for('buyer.order', order_id=order.id, placed=1))
     return render_template('buyer/pay.html', o=order)
 
 
@@ -321,7 +407,7 @@ def order(order_id):
         return redirect(url_for('buyer.order', order_id=o.id))
     rated = {r.target_role for r in Rating.query.filter_by(order_id=o.id, from_id=current_user.id)}
     d = distance_km(o.seller.area_key, o.drop_area)
-    return render_template('buyer/order.html', o=o, rated=rated, can_cancel=flow.buyer_can_cancel(o),
+    return render_template('buyer/order.html', o=o, accept_minutes=cfg.get('accept_minutes'), rated=rated, can_cancel=flow.buyer_can_cancel(o),
                            steps=flow.STEPS[:6], now_step=flow.STEPS.index(o.status) if o.status in flow.STEPS else -1,
                            goods_left=flow.goods_left(o), eta=eta_minutes(d))
 
@@ -380,3 +466,110 @@ def subscriptions():
                              Order.status == 'pending_payment').all()
     return render_template('buyer/subscriptions.html', rows=rows, due=due, describe=subs.describe_days,
                            next_delivery=subs.next_delivery)
+
+
+# ---- extras, coupons, favourites, addresses (ideas from the Grub / Uber Eats clone) ----
+
+@bp.route('/cart/extra', methods=['POST'])
+@needs_profile
+def cart_extra():
+    """Turn a grower's add-on (say, tied into a garland) on or off for a cart line."""
+    cart = _cart()
+    key = request.form.get('listing_id', '')
+    if key in (cart.get('lines') or {}):
+        ex = set(cart.get('extras') or [])
+        ex.symmetric_difference_update({key})
+        cart['extras'] = sorted(ex)
+        session['cart'] = cart
+    return redirect(request.referrer or url_for('buyer.cart'))
+
+
+@bp.route('/cart/coupons', methods=['GET', 'POST'])
+@needs_profile
+def coupons():
+    from ..services import promos
+    lines = _cart_lines()
+    ex = _extras()
+    subtotal = sum(round(line_price(l, ex) * q) for l, q in lines)
+    seller = lines[0][0].seller if lines else None
+    fee = strategies.delivery_fee_paise(seller.area_key, current_user.area_key) if seller else cfg.get('delivery_fee') * 100
+    if request.method == 'POST':
+        cart = _cart()
+        if request.form.get('remove'):
+            cart.pop('promo', None)
+            session['cart'] = cart
+            return redirect(url_for('buyer.cart'))
+        p = promos.find(request.form.get('code'))
+        try:
+            off = promos.discount_for(p, current_user, subtotal, fee)
+        except promos.PromoError as e:
+            flash(str(e))
+        else:
+            if not cart.get('lines'):
+                flash('Add flowers to your cart first.')
+            else:
+                cart['promo'] = p.code
+                session['cart'] = cart
+                flash(f'{p.code} applied. You save {money.rupees(off)}.')
+                return redirect(url_for('buyer.cart'))
+    return render_template('buyer/coupons.html', offers=promos.offers_for(current_user, subtotal, fee))
+
+
+@bp.route('/favourite/<int:listing_id>', methods=['POST'])
+@needs_profile
+def favourite(listing_id):
+    l = db.session.get(Listing, listing_id) or abort(404)
+    row = Favourite.query.filter_by(user_id=current_user.id, listing_id=l.id).first()
+    if row:
+        db.session.delete(row)
+    else:
+        db.session.add(Favourite(user_id=current_user.id, listing_id=l.id))
+    db.session.commit()
+    if 'application/json' in request.headers.get('Accept', ''):
+        return jsonify(saved=row is None)
+    return redirect(request.referrer or url_for('buyer.item', listing_id=l.id))
+
+
+@bp.route('/favourites')
+@needs_profile
+def favourites():
+    rows = Favourite.query.filter_by(user_id=current_user.id).order_by(Favourite.id.desc()).all()
+    live, gone = [], []
+    for f in rows:
+        d = distance_km(f.listing.seller.area_key, current_user.area_key)
+        (live if f.listing.is_live and d is not None and d <= cfg.get('radius_km') else gone).append((f.listing, d))
+    gardens = [db.session.get(User, f.seller_id) for f in Follow.query.filter_by(follower_id=current_user.id)]
+    return render_template('buyer/favourites.html', live=live, gone=gone, gardens=[g for g in gardens if g],
+                           eta=eta_minutes, favs={f.listing_id for f in rows})
+
+
+@bp.route('/addresses', methods=['GET', 'POST'])
+@needs_profile
+def addresses():
+    from ..areas import AREAS
+    rows = Address.query.filter_by(user_id=current_user.id).order_by(Address.is_default.desc(), Address.id).all()
+    if request.method == 'POST':
+        action = request.form.get('action', 'add')
+        if action == 'add':
+            note, area = (request.form.get('note') or '').strip(), request.form.get('area_key')
+            if not note or area not in AREAS:
+                flash('Choose the area and write the house, street and landmark.')
+            elif len(rows) >= 8:
+                flash('You can save up to 8 addresses.')
+            else:
+                db.session.add(Address(user_id=current_user.id, label=(request.form.get('label') or 'Home').strip()[:30],
+                                       area_key=area, note=note[:200], is_default=not rows))
+                db.session.commit()
+        else:
+            a = db.session.get(Address, int(request.form.get('id', 0)))
+            if not a or a.user_id != current_user.id:
+                abort(404)
+            if action == 'delete':
+                db.session.delete(a)
+            elif action == 'default':
+                for r in rows:
+                    r.is_default = r.id == a.id
+                current_user.area_key = a.area_key
+            db.session.commit()
+        return redirect(request.args.get('next') or url_for('buyer.addresses'))
+    return render_template('buyer/addresses.html', rows=rows, areas=AREAS)

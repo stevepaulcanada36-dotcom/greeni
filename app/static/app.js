@@ -104,3 +104,72 @@
   // Pause while the buyer uses the ADD button
   dlg.addEventListener('pointerdown', function (e) { if (e.target.closest('.add')) clearTimeout(timer); });
 })();
+
+// Dark mode: Auto (follows the phone) -> Dark -> Light, remembered on this device
+(function () {
+  var names = {'': 'Auto', dark: 'On', light: 'Off'}, order = ['', 'dark', 'light'];
+  function label() {
+    var t = localStorage.getItem('theme') || '';
+    document.querySelectorAll('.js-theme-label').forEach(function (e) { e.textContent = names[t]; });
+  }
+  label();
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.js-theme');
+    if (!b) return;
+    var t = localStorage.getItem('theme') || '';
+    t = order[(order.indexOf(t) + 1) % order.length];
+    if (t) { localStorage.setItem('theme', t); document.documentElement.dataset.theme = t; }
+    else { localStorage.removeItem('theme'); delete document.documentElement.dataset.theme; }
+    label();
+  });
+})();
+
+// Saved flowers: heart without reloading
+document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (!f.classList || !f.classList.contains('js-fav')) return;
+  e.preventDefault();
+  fetch(f.action, {method: 'POST', body: new FormData(f), headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var b = f.querySelector('button');
+      b.classList.toggle('on', d.saved);
+      b.setAttribute('aria-pressed', d.saved ? 'true' : 'false');
+    })
+    .catch(function () { f.submit(); });
+});
+
+// Checkout: show the address box only for "Somewhere else"
+(function () {
+  var box = document.querySelector('.newaddr');
+  if (!box) return;
+  document.querySelectorAll('input[name="address_id"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var other = r.value === '' && r.checked;
+      if (other) box.removeAttribute('data-hide'); else box.setAttribute('data-hide', '');
+      document.getElementById('address_note').required = other;
+    });
+  });
+})();
+
+// Welcome screens: shown once, on the first visit
+(function () {
+  var intro = document.getElementById('intro');
+  if (!intro) return;
+  if (localStorage.getItem('introSeen')) return;
+  intro.hidden = false;
+  var track = intro.querySelector('.slides'), dots = [].slice.call(intro.querySelectorAll('.dots i'));
+  var next = intro.querySelector('.js-next');
+  function idx() { return Math.round(track.scrollLeft / track.clientWidth); }
+  function done() { localStorage.setItem('introSeen', '1'); intro.hidden = true; }
+  track.addEventListener('scroll', function () {
+    var i = idx();
+    dots.forEach(function (d, j) { d.classList.toggle('on', j === i); });
+    next.textContent = i === dots.length - 1 ? 'Get started' : 'Next';
+  });
+  next.addEventListener('click', function () {
+    var i = idx();
+    if (i >= dots.length - 1) done(); else track.scrollTo({left: (i + 1) * track.clientWidth, behavior: 'smooth'});
+  });
+  intro.querySelector('.js-skip').addEventListener('click', done);
+})();

@@ -5,9 +5,12 @@
 {% if lines %}
 <form method="post" id="checkout">{{ csrf() }}</form>
 <div class="card">
-{% for l, q in lines %}<div class="cartrow"><div class="t"><b>{{ l.item }}</b><div class="mute">{{ rupees(l.price_paise) }} / {{ unit_label(l.unit) }}</div></div>{{ add_button(l) }}<span class="price" style="min-width:58px;text-align:right">{{ rupees((l.price_paise * q)|round|int) }}</span></div>{% endfor %}
+{% for l, q in lines %}{% set on = (l.id|string) in extras %}<div class="cartrow"><div class="t"><b>{{ l.item }}</b><div class="mute">{{ rupees(line_price(l, extras)) }} / {{ unit_label(l.unit) }}</div>
+{% if l.extra_name %}<form method="post" action="{{ url_for('buyer.cart_extra') }}">{{ csrf() }}<input type="hidden" name="listing_id" value="{{ l.id }}"><button class="extra {{ 'on' if on }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ icon('plus') if not on else '✓' }} {{ l.extra_name }} <span>+{{ rupees(l.extra_paise) }}</span></button></form>{% endif %}</div>{{ add_button(l) }}<span class="price" style="min-width:58px;text-align:right">{{ rupees((line_price(l, extras) * q)|round|int) }}</span></div>{% endfor %}
 <a href="{{ url_for('buyer.seller_page', user_id=seller.id) }}" class="row" style="color:var(--g);font-weight:700;margin-top:10px">{{ icon('plus') }} Add more from {{ seller.display_name.split()[0] }}</a>
 </div>
+{% if promo %}<div class="card coupon on">{{ icon('tag') }}<div style="flex:1"><b>{{ promo }}</b>{% if promo_error %}<div class="mute" style="color:var(--red)">{{ promo_error }}</div>{% else %}<div class="mute">You save {{ rupees(discount) }} on this order</div>{% endif %}</div><form method="post" action="{{ url_for('buyer.coupons') }}">{{ csrf() }}<button class="lnkbtn" name="remove" value="1">Remove</button></form></div>
+{% else %}<a class="card coupon" href="{{ url_for('buyer.coupons') }}">{{ icon('tag') }}<div style="flex:1"><b>Apply coupon</b>{% if best %}<div class="mute" style="color:var(--g)">Save {{ rupees(best[1]) }} with {{ best[0].code }}</div>{% else %}<div class="mute">See offers for you</div>{% endif %}</div>{{ icon('chev') }}</a>{% endif %}
 {% if subtotal < min_order %}<div class="alert">{{ icon('alert') }} Add {{ rupees(min_order - subtotal) }} more. The minimum order is {{ rupees(min_order) }}.</div>{% endif %}
 
 <div class="card">
@@ -16,20 +19,29 @@
 <label><input type="radio" name="slot" value="now" form="checkout" checked><b>{{ icon('clock') }} Now</b><span>about {{ eta }} min</span></label>
 <label><input type="radio" name="slot" value="morning" form="checkout"><b>Tomorrow</b><span>7–10 am, after harvest</span></label>
 </div>
+{% if addresses %}<label>{{ icon('pin') }} Deliver to</label>
+<div class="addrs">{% for a in addresses %}<label class="addr"><input type="radio" name="address_id" value="{{ a.id }}" form="checkout" {{ 'checked' if loop.first }}><span><b>{{ a.label }}</b><span class="mute">{{ a.note }}, {{ area_name(a.area_key).split(',')[0] }}</span></span></label>{% endfor %}
+<label class="addr"><input type="radio" name="address_id" value="" form="checkout"><span><b>{{ icon('plus') }} Somewhere else</b><span class="mute">Type it below</span></span></label></div>{% endif %}
+<div class="newaddr" {{ 'data-hide' if addresses }}>
 <label for="address_note">{{ icon('pin') }} Door number and landmark</label>
-<textarea id="address_note" name="address_note" form="checkout" rows="2" required placeholder="14, 2nd Street, near the park">{{ last_address }}</textarea>
-<div class="mute" style="margin-top:6px">Delivering in {{ area_name(current_user.area_key) }}. Only your rider sees the address. <a href="{{ url_for('auth.profile') }}" style="color:var(--g);font-weight:600">Change area</a></div>
+<textarea id="address_note" name="address_note" form="checkout" rows="2" {{ '' if addresses else 'required' }} placeholder="14, 2nd Street, near the temple">{{ '' if addresses else last_address }}</textarea>
+<label class="row" style="font-weight:500;gap:8px;margin-top:8px"><input type="checkbox" name="save_address" value="1" form="checkout" style="width:auto" checked> Save as <input name="label" form="checkout" value="{{ 'Home' if not addresses else 'Work' }}" style="width:110px;padding:6px 10px" aria-label="Address name"></label>
+<div class="mute" style="margin-top:6px">Delivering in {{ area_name(current_user.area_key) }}. <a href="{{ url_for('buyer.addresses') }}" style="color:var(--g);font-weight:600">Manage addresses</a></div>
+</div>
+<div class="mute" style="margin-top:6px">Only your rider sees the address.</div>
 </div>
 
 <div class="card">
 <h2>Bill details</h2>
 <div class="line"><span>Item total</span><span class="n">{{ rupees(subtotal) }}</span></div>
 <div class="line"><span>Delivery fee <span class="mute">({{ dist }} km, all to the rider)</span></span><span class="n">{{ rupees(fee) }}</span></div>
-<div class="line total"><span>To pay</span><span class="n">{{ rupees(subtotal + fee) }}</span></div>
+{% if discount and not promo_error %}<div class="line" style="color:var(--g)"><span>Coupon {{ promo }}</span><span class="n">−{{ rupees(discount) }}</span></div>{% endif %}
+{% set topay = subtotal + fee - (discount if not promo_error else 0) %}
+<div class="line total"><span>To pay</span><span class="n">{{ rupees(topay) }}</span></div>
 <p class="mute" style="margin-top:8px">If the rider's scale shows less than you ordered, the difference comes back to you automatically.</p>
 </div>
 <div class="card row">{{ icon('shield') }}<div class="mute" style="flex:1">You can cancel for free until the grower accepts. Payment is held until 3 hours after delivery.</div></div>
-<div class="paybar"><div class="amt"><b>{{ rupees(subtotal + fee) }}</b><span class="mute">Total</span></div><button class="btn" form="checkout" {{ 'disabled' if subtotal < min_order }}>Proceed to pay {{ icon('chev') }}</button></div>
+<div class="paybar"><div class="amt"><b>{{ rupees(topay) }}</b><span class="mute">Total</span></div><button class="btn" form="checkout" {{ 'disabled' if subtotal < min_order }}>Proceed to pay {{ icon('chev') }}</button></div>
 {% else %}
 {% call empty('Your cart is empty', 'Flowers picked this morning by your neighbours are a tap away.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Browse flowers</a>{% endcall %}
 {% endif %}

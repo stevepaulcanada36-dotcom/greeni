@@ -1,11 +1,20 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon, catart with context %}
 {% block title %}Greeni: home-grown, delivered{% endblock %}
 {% block content %}
+<div class="intro" id="intro" hidden role="dialog" aria-label="Welcome to Greeni">
+<div class="slides">
+<div class="sl"><div class="art">{{ catart('flower') }}</div><h2>Flowers from the gardens next door</h2><p>Jasmine, roses, marigold and pooja leaves grown by neighbours within 5 km, picked this morning.</p></div>
+<div class="sl"><div class="art"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="11" cy="28" r="6" fill="none" stroke="#12823f" stroke-width="3"/><circle cx="31" cy="28" r="6" fill="none" stroke="#12823f" stroke-width="3"/><path d="M11 28l8-12h7l5 12M17 16h-5" stroke="#12823f" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="10" r="4" fill="#ff9f1c"/></svg></div><h2>At your door in about 30 minutes</h2><p>A local rider counts or weighs every order at pickup. You pay only for what's there.</p></div>
+<div class="sl"><div class="art"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 30c0-8 5-14 12-14s12 6 12 14z" fill="#e8f5ed" stroke="#12823f" stroke-width="2.5"/><path d="M20 16V6M20 6c-3 0-5 2-5 4M20 6c3 0 5 2 5 4" stroke="#12823f" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M14 24h12" stroke="#ff9f1c" stroke-width="3" stroke-linecap="round"/></svg></div><h2>Grow flowers? Sell them</h2><p>List what you picked today in a minute. Greeni brings the rider and pays your UPI after delivery.</p></div>
+</div>
+<div class="dots"><i class="on"></i><i></i><i></i></div>
+<div class="foot"><button type="button" class="btn ghost js-skip" style="flex:1">Skip</button><button type="button" class="btn js-next" style="flex:2">Next</button></div>
+</div>
 <section class="track" style="padding:36px 20px 70px;border-radius:0 0 28px 28px">
 <div class="row" style="gap:8px"><img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="40" height="40" style="border-radius:10px"><b style="font-size:24px">Greeni</b></div>
 <h1 style="font-size:30px;margin-top:26px;max-width:12em">Fresh from your neighbours' gardens</h1>
 <p style="color:#cdebd8;margin-top:8px">Home-grown jasmine, roses, marigold and pooja leaves from neighbours within 5 km, picked today and delivered by a local rider.</p>
-<div class="row" style="gap:12px;margin-top:18px">{% for k in ['veg','fruit','flower','all'] %}<span style="width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center"><span style="width:32px;height:32px;display:block">{{ catart(k) }}</span></span>{% endfor %}</div>
+<div class="row" style="gap:12px;margin-top:18px">{% for k in ['flower','leaf','flower','all'] %}<span style="width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center"><span style="width:32px;height:32px;display:block">{{ catart(k) }}</span></span>{% endfor %}</div>
 </section>
 <form method="post" class="card" style="margin-top:-44px;position:relative">{{ csrf() }}
 <h2>Log in or sign up</h2>

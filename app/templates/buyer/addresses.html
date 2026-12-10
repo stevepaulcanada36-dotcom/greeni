@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, empty with context %}
+{% block title %}Addresses · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = 'Saved addresses' %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+{% for a in rows %}<div class="card row" style="align-items:flex-start">{{ icon('pin') }}<div style="flex:1"><b>{{ a.label }}</b>{% if a.is_default %} <span class="tag g">Default</span>{% endif %}<div class="mute">{{ a.note }}</div><div class="mute">{{ area_name(a.area_key) }}</div>
+<form method="post" class="row" style="margin-top:8px;gap:6px">{{ csrf() }}<input type="hidden" name="id" value="{{ a.id }}">{% if not a.is_default %}<button class="btn sm ghost" name="action" value="default">Make default</button>{% endif %}<button class="btn sm warn" name="action" value="delete">Delete</button></form></div></div>
+{% else %}{% call empty('No saved addresses', 'Save Home, Work or the temple so checkout is one tap.') %}{% endcall %}{% endfor %}
+<form method="post" class="card">{{ csrf() }}<input type="hidden" name="action" value="add">
+<h2>Add an address</h2>
+<label for="label">Name</label>
+<div class="chips" style="padding:0;margin:0 0 6px;flex-wrap:wrap">{% for n in ['Home','Work','Temple','Parents'] %}<label class="chip check"><input type="radio" name="label" value="{{ n }}" {{ 'checked' if loop.first }}>{{ n }}</label>{% endfor %}</div>
+<label for="area_key">Area</label>
+<select id="area_key" name="area_key">{% for k, v in areas.items() %}<option value="{{ k }}" {{ 'selected' if k == current_user.area_key }}>{{ v[0] }}, {{ v[1] }}</option>{% endfor %}</select>
+<label for="note">House, street, landmark</label>
+<textarea id="note" name="note" rows="2" required placeholder="14, 2nd Street, near the temple"></textarea>
+<button class="btn wide" style="margin-top:12px">Save address</button>
+</form>
+{% endblock %}

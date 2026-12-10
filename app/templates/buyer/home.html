@@ -30,7 +30,21 @@
 </nav>
 
 {% set fl = [('','All')] + uses + [('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+')] %}
-<div class="chips" aria-label="Filters">{% for k, v in fl %}<a class="chip {{ 'on' if flt == k }}" href="{{ url_for('buyer.home', cat=cat, f=k) if k else url_for('buyer.home', cat=cat) }}">{{ v }}</a>{% endfor %}</div>
+<div class="chips" aria-label="Filters"><button type="button" class="chip sortchip {{ 'on' if sort != 'near' }}" onclick="document.getElementById('sortsheet').showModal()">{{ icon('sliders') }} {{ dict(sorts)[sort] if sort != 'near' else 'Sort' }}</button>{% for k, v in fl %}<a class="chip {{ 'on' if flt == k }}" href="{{ url_for('buyer.home', cat=cat, f=k) if k else url_for('buyer.home', cat=cat) }}">{{ v }}</a>{% endfor %}</div>
+
+<dialog id="sortsheet" class="bsheet" aria-label="Sort and filter">
+<form method="get" action="{{ url_for('buyer.home') }}"><input type="hidden" name="cat" value="{{ cat }}">
+<h2>Sort by</h2>
+<div class="radios">{% for k, v in sorts %}<label><input type="radio" name="s" value="{{ k }}" {{ 'checked' if sort == k }}> {{ v }}</label>{% endfor %}</div>
+<h2 style="margin-top:14px">Good for</h2>
+<div class="chips" style="padding:0;margin:0;flex-wrap:wrap"><label class="chip check"><input type="radio" name="f" value="" {{ 'checked' if not flt }}>Anything</label>{% for k, v in uses + [('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+'),('following','Gardens I follow')] %}<label class="chip check"><input type="radio" name="f" value="{{ k }}" {{ 'checked' if flt == k }}>{{ v }}</label>{% endfor %}</div>
+<div class="row" style="margin-top:16px;flex-wrap:nowrap"><a class="btn ghost" href="{{ url_for('buyer.home') }}" style="flex:1">Clear all</a><button class="btn" style="flex:2">Show results</button></div>
+</form></dialog>
+
+{% if again and cat == 'all' and not flt %}
+<div class="sec pad"><h2>Order again</h2></div>
+<div class="shelf">{% for l, d in again %}<div class="prod mini">{% set q = 0 %}<a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}</a><h3>{{ l.item }}</h3><span class="unit">{{ l.seller.display_name.split()[0] }}</span><div class="foot"><span class="price">{{ rupees(l.price_paise) }}</span>{{ add_button(l) }}</div></div>{% endfor %}</div>
+{% endif %}
 
 {% if items %}
 <div class="sec pad"><h2>{{ 'Fresh near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2><span class="mute">{{ items|length }} item{{ 's' if items|length != 1 }}</span></div>

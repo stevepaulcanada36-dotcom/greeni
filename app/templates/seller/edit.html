@@ -17,6 +17,11 @@
 </div>
 <label>Good for</label>
 <div class="chips" style="padding:0;margin:0;flex-wrap:wrap">{% for k, v in uses %}<label class="chip check"><input type="checkbox" name="uses" value="{{ k }}" {{ 'checked' if l and k in l.use_list }}>{{ v }}</label>{% endfor %}</div>
+<details style="margin-top:12px" {{ 'open' if l and l.extra_name }}><summary style="cursor:pointer;font-weight:700">{{ icon('plus') }} Offer an extra (optional)</summary>
+<p class="mute">Something you can do for a little more, like tying loose flowers into a string or a garland.</p>
+<div class="two"><div><label for="extra_name">Extra</label><input id="extra_name" name="extra_name" value="{{ l.extra_name if l and l.extra_name else '' }}" placeholder="Tied into a garland" list="extra-names"><datalist id="extra-names"><option value="Tied into a string"><option value="Tied into a garland"><option value="Wrapped in banana leaf"><option value="Gift wrapped"></datalist></div>
+<div><label for="extra_price">Extra price per unit (₹)</label><input id="extra_price" name="extra_price" type="number" min="1" step="1" value="{{ (l.extra_paise / 100)|int if l and l.extra_paise else '' }}"></div></div>
+</details>
 <label for="harvest_date">Picked on</label>
 <input id="harvest_date" name="harvest_date" type="date" max="{{ today }}" value="{{ l.harvest_date.isoformat() if l and l.harvest_date else today }}">
 <label for="note">Anything buyers should know</label>

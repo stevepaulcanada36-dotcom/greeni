@@ -110,6 +110,11 @@ def edit(listing_id=None):
             l.price_paise, l.qty_available, l.harvest_date = round(price * 100), qty, harvest
             l.note = (f.get('note') or '').strip()[:200]
             l.uses = ','.join(u for u in f.getlist('uses') if u in catalog.USE_LABEL)
+            extra_price = to_float(f.get('extra_price'))
+            if (f.get('extra_name') or '').strip() and extra_price and 0 < extra_price <= 2000:
+                l.extra_name, l.extra_paise = f['extra_name'].strip()[:40], round(extra_price * 100)
+            else:
+                l.extra_name, l.extra_paise = None, 0
             l.photo = photo or l.photo
             l.in_stock = qty > 0
             l.expires_at = expiry_for(l.category)

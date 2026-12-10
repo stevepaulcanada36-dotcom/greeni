@@ -27,6 +27,9 @@
  'logout': '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
  'x': '<path d="M6 6l12 12M18 6L6 18"/>',
  'repeat': '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
+ 'tag': '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+ 'moon': '<path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/>',
+ 'sliders': '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
  'bell': '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
  'chat': '<path d="M4 5h16v11H9l-5 4z"/>',
  'send': '<path d="M4 12l16-8-6 16-2-7z"/>',
@@ -54,6 +57,7 @@
 {% macro prod(l, d, eta) %}
 <div class="prod">
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">Picked today</span>{% endif %}</a>
+{% if favs is defined %}{{ fav_button(l, l.id in favs) }}{% endif %}
 <span class="eta">{{ icon('clock') }} {{ eta(d) }} min</span>
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}"><h3>{{ l.item }}</h3></a>
 <span class="unit">per {{ unit_label(l.unit) }} · {{ l.seller.display_name.split()[0] }}, {{ d }} km</span>
@@ -78,3 +82,5 @@
 
 {% macro post_kind(p) %}{% if p.kind == 'ready' %}<span class="tag g">Ready now</span>{% elif p.kind == 'growing' %}<span class="tag m">{% if p.ready_on %}{% set days = (p.ready_on - today()).days %}{{ 'Ready in ' ~ days ~ ' day' ~ ('s' if days != 1 else '') if days > 0 else 'Ready about now' }}{% else %}Growing{% endif %}</span>{% else %}<span class="tag">Garden tip</span>{% endif %}{% endmacro %}
 
+
+{% macro fav_button(l, saved) %}<form method="post" action="{{ url_for('buyer.favourite', listing_id=l.id) }}" class="fav js-fav">{{ csrf() }}<button class="{{ 'on' if saved }}" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="Save {{ l.item }}">{{ icon('heart') }}</button></form>{% endmacro %}

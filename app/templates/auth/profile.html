@@ -34,6 +34,11 @@
 </div>
 <div class="card acct">
 <a href="{{ url_for('buyer.orders') }}">{{ icon('receipt') }} Your orders {{ icon('chev', 'i chev') }}</a>
+<a href="{{ url_for('buyer.favourites') }}">{{ icon('heart') }} Favourites {{ icon('chev', 'i chev') }}</a>
+<a href="{{ url_for('buyer.subscriptions') }}">{{ icon('repeat') }} Daily flowers {{ icon('chev', 'i chev') }}</a>
+<a href="{{ url_for('buyer.addresses') }}">{{ icon('pin') }} Saved addresses {{ icon('chev', 'i chev') }}</a>
+<a href="{{ url_for('auth.notifications') }}">{{ icon('bell') }} Notifications {{ icon('chev', 'i chev') }}</a>
+<button type="button" class="js-theme">{{ icon('moon') }} <span>Dark mode</span> <span class="mute js-theme-label" style="margin-left:auto">Auto</span></button>
 <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button>{{ icon('logout') }} Log out</button></form>
 </div>
 {% endif %}
