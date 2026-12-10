@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, 'out')
-VOICE = 'en-IN-NeerjaNeural'
+MODEL = 'eleven_multilingual_v2'
 APP_PORT, STAGE_PORT = 5055, 5056
 APP = f'http://localhost:{APP_PORT}'
 PUBLIC_URL = 'greeni-demo.onrender.com'
@@ -34,9 +34,61 @@ PY = os.path.join(ROOT, '.venv', 'Scripts', 'python.exe')
 
 # ---------- voice ----------------------------------------------------------
 
-def tts(text, path):
-    import edge_tts
-    asyncio.run(edge_tts.Communicate(text, VOICE, rate='+4%').save(path))
+def _el_key():
+    from dotenv import dotenv_values
+    key = os.getenv('ELEVENLABS_API_KEY') or dotenv_values(os.path.join(ROOT, '.env')).get('ELEVENLABS_API_KEY')
+    if not key:
+        sys.exit('Set ELEVENLABS_API_KEY in greeni/.env (or pass --free for the free Microsoft voice).')
+    return key.strip()
+
+
+def _el(method, path, key, body=None, raw=False):
+    import urllib.request, urllib.error
+    req = urllib.request.Request('https://api.elevenlabs.io' + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'xi-api-key': key, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+    except urllib.error.HTTPError as e:
+        sys.exit(f'ElevenLabs {method} {path.split("?")[0]} failed ({e.code}): {e.read()[:400].decode(errors="replace")}')
+    return data if raw else json.loads(data)
+
+
+GEORGE = 'JBFqnCBsd6RMkjVDRZzb'  # ElevenLabs built-in voice: warm, clear male narrator
+
+
+def el_voice(key):
+    """GREENI_VOICE_ID if set, else ElevenLabs' built-in George voice (no voice permissions needed)."""
+    want = os.getenv('GREENI_VOICE_ID') or GEORGE
+    return want, 'George (ElevenLabs)' if want == GEORGE else want
+
+
+def make_voice(lines, paths, free=False):
+    if free:
+        import edge_tts
+        for text, path in zip(lines, paths):
+            asyncio.run(edge_tts.Communicate(text, 'en-IN-PrabhatNeural', rate='+4%').save(path))
+        return 'Microsoft Prabhat (free)'
+    import hashlib
+    key = _el_key()
+    vid, name = el_voice(key)
+    cache = os.path.join(OUT, 'voice-cache')
+    os.makedirs(cache, exist_ok=True)
+    for i, (text, path) in enumerate(zip(lines, paths)):
+        h = hashlib.sha1(f'{vid}|{MODEL}|{text}'.encode()).hexdigest()[:16]
+        hit = os.path.join(cache, h + '.mp3')
+        if not os.path.exists(hit):
+            body = {'text': text, 'model_id': MODEL,
+                    'voice_settings': {'stability': 0.45, 'similarity_boost': 0.8, 'style': 0.15,
+                                       'use_speaker_boost': True},
+                    'previous_text': lines[i - 1] if i else None,
+                    'next_text': lines[i + 1] if i + 1 < len(lines) else None}
+            audio = _el('POST', f'/v1/text-to-speech/{vid}?output_format=mp3_44100_128', key, body, raw=True)
+            with open(hit, 'wb') as fh:
+                fh.write(audio)
+        shutil.copy(hit, path)
+    return name
 
 
 def duration(path):
@@ -56,7 +108,7 @@ def start_app(work):
                    capture_output=True)
     proc = subprocess.Popen([PY, '-m', 'flask', '--app', 'run', 'run', '--port', str(APP_PORT), '--no-reload'],
                             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    import urllib.request
+    import urllib.request, urllib.error
     for _ in range(60):
         try:
             urllib.request.urlopen(APP + '/login', timeout=1)
@@ -199,7 +251,19 @@ def demo_scenes():
         r.wait(2)
         r.scroll_top()
 
+    def chennai(r):
+        r.login('9000000015')
+        r.go('/')
+        r.wait(2.5)
+        r.scroll(330, 14, 0.06)
+        r.wait(2)
+        r.scroll(520, 16, 0.06)
+        r.wait(2.5)
+
     def stories(r):
+        r.login('9000000005')
+        r.go('/')
+        r.wait(0.8)
         r.tap(r.app.locator('a.story').first, 4.5)
         r.page.frame('app').evaluate("document.getElementById('story').close()")
         r.wait(0.6)
@@ -323,6 +387,10 @@ def demo_scenes():
          "Home is all about the products. Jasmine, marigold, roses and pooja leaves, picked this morning by "
          "neighbours within five kilometres. Vegetables and fruit are marked coming soon, because they need "
          "FSSAI approval. Flowers don't, so we launch with flowers.", home),
+        ('Chennai', 'Chennai too: Mylapore, Adyar, Anna Nagar',
+         'The same app in both launch cities. Each buyer sees gardens within 5 km of home.',
+         "Greeni launches in Chennai and Coimbatore together. Here is Meena in Mylapore, Chennai. She sees "
+         "Madurai malli, arali and thulasi from her neighbours, and marigold from a garden in Adyar.", chennai),
         ('Buyer', 'Garden stories, right in the shop',
          'Growers post a quick update. It pops up and links to the flower. No feed, no likes.',
          "Growers can post a quick garden story. It pops up right in the shop and links to the flower. "
@@ -416,8 +484,8 @@ def intro_scenes():
 
     return [
         ('The idea', 'Home gardens are full of flowers',
-         'Across Tamil Nadu, families grow jasmine, marigold and roses. Most of it never leaves the garden.',
-         "Across Tamil Nadu, families grow jasmine, marigold and roses at home. Most of it is never sold. "
+         'In Chennai and Coimbatore, families grow jasmine, marigold and roses. Most of it never leaves the garden.',
+         "In Chennai and Coimbatore, families grow jasmine, marigold and roses at home. Most of it is never sold. "
          "Meanwhile, their neighbours buy flowers for pooja every single morning.", home),
         ('Buy', 'Picked this morning, at your door in 30 minutes',
          'Buyers order from gardens within 5 km. Add a garland, pay, done.',
@@ -442,27 +510,25 @@ def run(kind):
 
     scenes = demo_scenes() if kind == 'demo' else intro_scenes()
     if kind == 'demo':
-        open_text = ("This is Greeni. Families in Coimbatore grow jasmine, marigold and roses at home. Greeni lets "
-                     "them sell what they picked this morning to neighbours nearby, delivered by a local rider.")
+        open_text = ("This is Greeni. Families in Chennai and Coimbatore grow jasmine, marigold and roses at home. "
+                     "Greeni lets them sell what they picked this morning to neighbours nearby, delivered by a local "
+                     "rider.")
         open_card = ('Greeni', 'Home-grown flowers from the gardens next door, delivered in about 30 minutes.',
-                     'App walkthrough · Coimbatore pilot')
-        close_text = ("That's Greeni. Coimbatore first, then Chennai. Try the demo yourself at "
+                     'App walkthrough · Chennai and Coimbatore')
+        close_text = ("That's Greeni, launching in Chennai and Coimbatore. Try the demo yourself at "
                       "greeni demo dot on render dot com.")
-        close_card = ('Greeni', 'Coimbatore first, then Chennai.', PUBLIC_URL)
+        close_card = ('Greeni', 'Launching in Chennai and Coimbatore.', PUBLIC_URL)
     else:
         open_text = "Meet Greeni. Fresh flowers from the gardens next door."
-        open_card = ('Greeni', 'Fresh flowers from the gardens next door.', 'Tamil Nadu · launching in Coimbatore')
+        open_card = ('Greeni', 'Fresh flowers from the gardens next door.', 'Launching in Chennai and Coimbatore')
         close_text = ("Flowers first, because they need no FSSAI approval. Vegetables and fruit come next. "
-                      "Greeni. Coimbatore first, then Chennai.")
-        close_card = ('Greeni', 'Flowers first. Vegetables and fruit next.', 'Coimbatore first, then Chennai · ' + PUBLIC_URL)
+                      "Greeni. Now in Chennai and Coimbatore.")
+        close_card = ('Greeni', 'Flowers first. Vegetables and fruit next.', 'Chennai and Coimbatore · ' + PUBLIC_URL)
 
     print('voice...')
     lines = [open_text] + [s[3] for s in scenes] + [close_text]
-    audio = []
-    for i, text in enumerate(lines):
-        p = os.path.join(work, f'v{i:02d}.mp3')
-        tts(text, p)
-        audio.append(p)
+    audio = [os.path.join(work, f'v{i:02d}.mp3') for i in range(len(lines))]
+    print('  voice:', make_voice(lines, audio, free='--free' in sys.argv))
 
     print('app...')
     app_proc, db = start_app(work)
@@ -512,6 +578,11 @@ def run(kind):
 
     print(f'{len(frames)} frames, assembling...')
     _assemble(kind, work, frames, clips, t0, t_end)
+    meta = [('', open_card[0], open_card[1])] + [(c, h, d) for c, h, d, _, _ in scenes] + [('', 'Where Greeni goes next', close_card[1])]
+    chapters = [{'t': round(start - t0, 1), 'who': who, 'title': title, 'd': d}
+                for (start, _, _), (who, title, d) in zip(clips, meta)]
+    with open(os.path.join(OUT, f'greeni-{kind}.chapters.json'), 'w', encoding='utf-8') as fh:
+        json.dump(chapters, fh, ensure_ascii=False, indent=1)
 
 
 def _scale_photo():
