@@ -1,29 +1,40 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
-{% block title %}Profile · Greeni{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
+{% block title %}Account · Greeni{% endblock %}
+{% block header %}<header class="hdr"><div class="person"><span class="avatar">{{ current_user.display_name[0] }}</span><div><h1 style="font-size:20px">{{ current_user.name or 'Welcome' }}</h1><div class="mute">+91 {{ current_user.phone }}</div></div></div></header>{% endblock %}
 {% block content %}
-<h1>Your profile</h1>
 <form method="post" class="card">{{ csrf() }}
-<label for="name">Your name (as on your UPI, if you will sell)</label>
-<input id="name" name="name" value="{{ current_user.name or '' }}" required>
-<label for="area_key">Your area</label>
+<h2>{{ 'Your details' if current_user.name else 'Set up your account' }}</h2>
+<label for="name">Full name (as on your UPI, if you'll sell)</label>
+<input id="name" name="name" value="{{ current_user.name or '' }}" required autocomplete="name">
+<label for="area_key">{{ icon('pin') }} Your area</label>
 <select id="area_key" name="area_key" required>
 <option value="">Choose your area</option>
 {% for city, opts in area_groups %}<optgroup label="{{ city }}">{% for k, n in opts %}<option value="{{ k }}" {{ 'selected' if current_user.area_key == k }}>{{ n }}</option>{% endfor %}</optgroup>{% endfor %}
 </select>
-<p class="mute">Others only ever see your area, never your house address.</p>
-<button>Save</button>
+<p class="mute" style="margin-top:6px">Others only see your area, never your house address.</p>
+<button class="btn wide" style="margin-top:8px">Save</button>
 </form>
+
+{% if current_user.name %}
 <div class="card">
-<h2>Your ratings</h2>
-<div class="grid2">
-<div class="stat"><span class="mute">As buyer</span><b>{{ buyer_rating[0] or '–' }}</b><span class="mute">{{ buyer_rating[1] }} ratings</span></div>
-<div class="stat"><span class="mute">As seller</span><b>{{ seller_rating[0] or '–' }}</b><span class="mute">{{ seller_rating[1] }} ratings</span></div>
-<div class="stat"><span class="mute">As rider</span><b>{{ rider_rating[0] or '–' }}</b><span class="mute">{{ rider_rating[1] }} ratings</span></div>
+<h2>Use Greeni to</h2>
+{% set modes = [('buy','bag','Buy','Order from growers near you', true),
+                ('sell','store','Sell what you grow', 'Active' if current_user.is_seller else 'Keep 80% of your price, paid by UPI', current_user.is_seller),
+                ('ride','bike','Ride and earn', {'approved':'Approved rider','pending':'Application under review','suspended':'Suspended'}.get(current_user.rider_status, 'Earn the delivery fee on every order'), current_user.is_rider)] %}
+{% for m, ic, title, sub, ready in modes %}
+{% if ready %}<form method="post" action="{{ url_for('auth.switch_mode', mode=m) }}">{{ csrf() }}<button class="modecard {{ 'on' if current_user.mode == m }}" aria-pressed="{{ 'true' if current_user.mode == m else 'false' }}"><i>{{ icon(ic) }}</i><span style="flex:1"><b>{{ title }}</b><span class="mute">{{ sub }}</span></span>{% if current_user.mode == m %}<span class="tag g">Current</span>{% else %}{{ icon('chev') }}{% endif %}</button></form>
+{% else %}<a class="modecard" href="{{ url_for('seller.onboard') if m == 'sell' else url_for('rider.onboard') }}"><i>{{ icon(ic) }}</i><span style="flex:1"><b>{{ title }}</b><span class="mute">{{ sub }}</span></span>{{ icon('chev') }}</a>{% endif %}
+{% endfor %}
 </div>
+
+<div class="stats">
+<div class="stat"><span>As buyer</span><b>{{ buyer_rating[0] or '–' }}</b><span>{{ buyer_rating[1] }} ratings</span></div>
+{% if current_user.seller_status != 'none' %}<div class="stat"><span>As grower</span><b>{{ seller_rating[0] or '–' }}</b><span>{{ seller_rating[1] }} ratings</span></div>{% endif %}
+{% if current_user.rider_status not in (None, 'none') %}<div class="stat"><span>As rider</span><b>{{ rider_rating[0] or '–' }}</b><span>{{ rider_rating[1] }} ratings</span></div>{% endif %}
 </div>
-<div class="card row">
-{% if current_user.seller_status == 'none' %}<a class="btn ghost" href="{{ url_for('seller.onboard') }}">Start selling</a>{% endif %}
-{% if current_user.rider_status in (None, 'none') %}<a class="btn ghost" href="{{ url_for('rider.onboard') }}">Become a rider</a>{% elif current_user.rider_status == 'pending' %}<span class="badge m">Rider application under review</span>{% endif %}
-<form method="post" action="{{ url_for('auth.logout') }}" class="sp">{{ csrf() }}<button class="ghost">Sign out</button></form>
+<div class="card acct">
+<a href="{{ url_for('buyer.orders') }}">{{ icon('receipt') }} Your orders {{ icon('chev', 'i chev') }}</a>
+<form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button>{{ icon('logout') }} Log out</button></form>
 </div>
+{% endif %}
 {% endblock %}

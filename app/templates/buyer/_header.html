@@ -1,0 +1,8 @@
+{% from 'macros.html' import icon with context %}
+<header class="hdr">
+<div class="row1">
+<a class="loc" href="{{ url_for('auth.profile') }}"><b>{{ icon('pin') }}{{ area_name(current_user.area_key).split(',')[0] }} {{ icon('down') }}</b><span>{{ area_name(current_user.area_key) }}</span></a>
+<a class="avatar" href="{{ url_for('auth.profile') }}" aria-label="Account">{{ current_user.display_name[0] }}</a>
+</div>
+<form class="search" action="{{ url_for('buyer.search') }}" role="search">{{ icon('search') }}<input name="q" value="{{ q or '' }}" placeholder="Search drumstick, jasmine, mango..." aria-label="Search" {{ 'autofocus' if autofocus }}></form>
+</header>

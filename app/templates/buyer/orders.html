@@ -1,9 +1,15 @@
-{% extends 'base.html' %}{% from 'macros.html' import status %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, status, photo, empty with context %}
 {% block title %}Orders · Greeni{% endblock %}
+{% block header %}<header class="hdr"><h1>Your orders</h1></header>{% endblock %}
 {% block content %}
-<h1>Your orders</h1>
-{% for o in orders %}<a class="card row" href="{{ url_for('buyer.order', order_id=o.id) if o.status != 'pending_payment' else url_for('buyer.pay', order_id=o.id) }}" style="text-decoration:none;color:inherit">
-<div><b>{{ o.items|map(attribute='item')|join(', ') }}</b><div class="mute">{{ o.code }}, {{ o.seller.display_name }}, {{ o.created_at|when }}</div></div>
-<div class="sp" style="text-align:right">{{ status(o) }}<div class="price">{{ rupees(o.paid_paise - o.refunded_paise) }}</div></div></a>
-{% else %}<div class="empty card"><p>No orders yet.</p></div>{% endfor %}
+{% for o in orders %}
+<div class="ocard">
+<a class="top" href="{{ url_for('buyer.order', order_id=o.id) }}"><span class="thumb">{% if o.items and o.items[0].listing %}{{ photo(o.items[0].listing.photo, o.items[0].item) }}{% endif %}</span>
+<div style="flex:1"><b>{{ o.seller.display_name }}</b><div class="mute">{{ area_name(o.seller.area_key).split(',')[0] }} · {{ o.created_at|when }}</div></div>{{ status(o) }}</a>
+<div class="sub" style="padding-top:10px">{% for it in o.items %}{{ it.item }} × {{ it.qty|qty }}{{ ', ' if not loop.last }}{% endfor %}</div>
+<div class="bot"><b>{{ rupees(o.paid_paise - o.refunded_paise) }}</b>
+{% if o.status in ('placed','accepted','ready','rider','picked') %}<a class="btn sm sp" href="{{ url_for('buyer.order', order_id=o.id) }}">Track order</a>
+{% else %}<form method="post" action="{{ url_for('buyer.order_again', order_id=o.id) }}" class="sp">{{ csrf() }}<button class="btn sm ghost">Order again</button></form>{% endif %}</div>
+</div>
+{% else %}{% call empty('No orders yet', 'Your first order from a neighbour will show up here.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Start shopping</a>{% endcall %}{% endfor %}
 {% endblock %}

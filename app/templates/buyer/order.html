@@ -1,46 +1,57 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf, stars, timeline, status, photo %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, stars, timeline, photo with context %}
 {% block title %}{{ o.code }} · Greeni{% endblock %}
 {% block head %}{% if o.status in ('placed','accepted','ready','rider','picked') %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block header %}{% endblock %}
 {% block content %}
-<div class="card">
-<div class="row"><h1 style="margin:0">{{ status_label[o.status] }}</h1><span class="sp mute">{{ o.code }}</span></div>
-{% if now_step >= 0 %}<div class="steps" aria-hidden="true">{% for s in steps %}<i class="{{ 'on' if loop.index0 <= now_step }}"></i>{% endfor %}</div>{% endif %}
-{% if o.status in ('placed','accepted','ready','rider','picked') %}
-<p>Give this code to the rider when your order arrives:</p>
-<div class="otp" aria-label="Delivery code">{{ o.delivery_otp }}</div>
+{% set live = o.status in ('placed','accepted','ready','rider','picked') %}
+<section class="track">
+<div class="row"><a class="iconbtn" href="{{ url_for('buyer.orders') }}" aria-label="Back" style="background:rgba(255,255,255,.15);color:#fff">{{ icon('back') }}</a><span class="sp" style="color:#cdebd8;font-size:13px">{{ o.code }}</span></div>
+<h1 style="margin-top:12px">{{ status_label[o.status] }}</h1>
+<div class="eta">{% if live %}Arriving in about {{ eta }} min from {{ o.seller.display_name }}{% elif o.status == 'settled' %}Delivered {{ o.delivered_at|when }}{% elif o.status == 'delivered' %}Delivered. Check your items by {{ o.complaint_deadline|when }}{% elif o.status == 'cancelled' %}{{ o.cancel_reason }}{% else %}{{ o.seller.display_name }}{% endif %}</div>
+{% if now_step >= 0 %}<div class="bar" aria-hidden="true">{% for s in steps %}<i class="{{ 'on' if loop.index0 < now_step or (loop.index0 == now_step and not live) else ('now' if loop.index0 == now_step else '') }}"></i>{% endfor %}</div>
+<div class="stages"><span>Paid</span><span>Accepted</span><span>Packed</span><span>Rider</span><span>On way</span><span>Delivered</span></div>{% endif %}
+</section>
+
+{% if live %}
+<div class="card otp">{{ icon('shield') }}<div style="flex:1"><b>Share this code with your rider</b><div class="mute">Only when your order is in your hands</div></div><span class="code" aria-label="Delivery code">{{ o.delivery_otp }}</span></div>
 {% endif %}
-{% if o.rider %}<p class="mute">Rider: {{ o.rider.display_name }}{% set rr = o.rider.rating('rider') %}{% if rr[0] %}, {{ rr[0] }} ★{% endif %}</p>{% endif %}
-{% if can_cancel %}<form method="post">{{ csrf() }}<button class="warn" name="action" value="cancel">Cancel order (full refund)</button></form>{% endif %}
-</div>
+{% if o.rider %}<div class="card person"><span class="avatar">{{ o.rider.display_name[0] }}</span><div style="flex:1"><b>{{ o.rider.display_name }}</b>{% set rr = o.rider.rating('rider') %}<div class="mute">Your Greeni rider{% if rr[0] %} · {{ rr[0] }} ★{% endif %}</div></div><span class="iconbtn" title="Calls are routed through Greeni; not connected yet">{{ icon('phone') }}</span></div>{% endif %}
+<a class="card person" href="{{ url_for('buyer.seller_page', user_id=o.seller_id) }}"><span class="avatar">{{ o.seller.display_name[0] }}</span><div style="flex:1"><b>{{ o.seller.display_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>{{ icon('chev') }}</a>
+
 <div class="card">
-<h2>What you're getting</h2>
-<table>{% for it in o.items %}<tr><td>{{ it.item }}<div class="mute">{{ it.qty|qty }} {{ it.unit }} ordered{% if it.weighed_qty is not none %}, {{ it.weighed_qty|qty }} weighed{% endif %}</div></td><td class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</td></tr>{% endfor %}
-<tr><td>Delivery</td><td class="n">{{ rupees(o.delivery_fee_paise) }}</td></tr>
-{% if o.refunded_paise %}<tr><td>Refunded</td><td class="n">{{ rupees(-o.refunded_paise) }}</td></tr>{% endif %}
-<tr><td><b>You paid</b></td><td class="n"><b>{{ rupees(o.paid_paise - o.refunded_paise) }}</b></td></tr></table>
-{% if o.pickup_photo %}<p class="mute" style="margin-top:8px">Scale photo from pickup:</p><div class="item" style="max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div>{% endif %}
+<h2>Bill</h2>
+{% for it in o.items %}<div class="line"><span><span class="vegmark" aria-hidden="true"></span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ it.unit }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} (ordered {{ it.qty|qty }}){% endif %}</span></span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
+<div class="line"><span>Delivery fee</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div>
+{% if o.refunded_paise %}<div class="line save"><span>Refunded to you</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
+<div class="line total"><span>Paid</span><span class="n">{{ rupees(o.paid_paise - o.refunded_paise) }}</span></div>
+{% if o.pickup_photo %}<details style="margin-top:8px"><summary class="mute" style="cursor:pointer">See the scale photo from pickup</summary><div style="margin-top:8px;border-radius:12px;overflow:hidden;max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div></details>{% endif %}
 </div>
+
+{% if o.status in ('delivered','settled','disputed') and ('seller' not in rated or (o.rider_id and 'rider' not in rated)) %}
+<form method="post" class="card">{{ csrf() }}
+<h2>How was it?</h2>
+{% if 'seller' not in rated %}<label>{{ o.seller.display_name }}: fresh, right weight, as in the photo?</label>{{ stars('seller') }}<input name="seller_note" placeholder="Tell other neighbours (optional)" style="margin-top:8px">{% endif %}
+{% if o.rider_id and 'rider' not in rated %}<label>Rider {{ o.rider.display_name }}</label>{{ stars('rider') }}{% endif %}
+<button class="btn wide" name="action" value="rate" style="margin-top:12px">Submit rating</button>
+</form>
+{% endif %}
+
+{% for c in o.complaints %}<div class="card row">{{ icon('alert') }}<div style="flex:1"><b>You reported: {{ c.kind.replace('_',' ') }}</b><div class="mute">{{ {'open':'Being reviewed, within 24 hours','refunded':'Refunded ' ~ rupees(c.refund_paise),'rejected':'Not refunded after review'}[c.status] }}</div></div></div>{% endfor %}
+
 {% if o.status == 'delivered' and not o.buyer_absent %}
-<form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<h2>Something wrong?</h2>
-<p class="mute">Report by {{ o.complaint_deadline|when }} with a photo.</p>
-<label for="kind">Problem</label>
+<details class="card"><summary style="cursor:pointer;font-weight:700">{{ icon('alert') }} Something wrong with your order?</summary>
+<form method="post" enctype="multipart/form-data">{{ csrf() }}
+<p class="mute" style="margin-top:8px">Report by {{ o.complaint_deadline|when }} with a photo.</p>
+<label for="kind">What happened</label>
 <select id="kind" name="kind"><option value="spoiled">Spoiled or not fresh</option><option value="wrong_item">Wrong item</option><option value="short_weight">Less than weighed</option><option value="damaged">Damaged on the way</option><option value="other">Something else</option></select>
 <label for="amount">Refund you're asking for (₹, up to {{ rupees(goods_left) }})</label>
 <input id="amount" name="amount" type="number" min="1" max="{{ goods_left / 100 }}" step="1" required>
-<label for="note">What happened</label><textarea id="note" name="note" rows="2"></textarea>
-<label for="photo">Photo</label><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
-<button class="warn" name="action" value="complain" style="margin-top:10px">Report problem</button>
-</form>
+<label for="note">Details</label><textarea id="note" name="note" rows="2"></textarea>
+<label for="photo">{{ icon('camera') }} Photo</label><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
+<button class="btn warn wide" name="action" value="complain" style="margin-top:12px">Report problem</button>
+</form></details>
 {% endif %}
-{% for c in o.complaints %}<div class="card"><b>Your report:</b> {{ c.kind.replace('_',' ') }}. <span class="badge {{ 'r' if c.status == 'open' else '' }}">{{ {'open':'Being reviewed','refunded':'Refunded ' ~ rupees(c.refund_paise),'rejected':'Not refunded'}[c.status] }}</span></div>{% endfor %}
-{% if o.status in ('delivered','settled','disputed') and ('seller' not in rated or (o.rider_id and 'rider' not in rated)) %}
-<form method="post" class="card">{{ csrf() }}
-<h2>Rate this order</h2>
-{% if 'seller' not in rated %}<label>{{ o.seller.display_name }}: fresh, right weight, as in the photo?</label>{{ stars('seller') }}<input name="seller_note" placeholder="Optional comment" style="margin-top:6px">{% endif %}
-{% if o.rider_id and 'rider' not in rated %}<label>Rider {{ o.rider.display_name }}</label>{{ stars('rider') }}{% endif %}
-<button name="action" value="rate" style="margin-top:10px">Send rating</button>
-</form>
-{% endif %}
-<div class="card"><h2>Timeline</h2>{{ timeline(o) }}</div>
+
+{% if can_cancel %}<form method="post" class="card">{{ csrf() }}<button class="btn warn wide" name="action" value="cancel">Cancel order (full refund)</button></form>{% endif %}
+<details class="card"><summary style="cursor:pointer;font-weight:700">Order timeline</summary><div style="margin-top:12px">{{ timeline(o) }}</div></details>
 {% endblock %}

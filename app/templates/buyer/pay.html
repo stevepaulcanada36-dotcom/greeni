@@ -1,10 +1,17 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
-{% block title %}Pay · Greeni{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf with context %}
+{% block title %}Payment · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.orders') %}{% set back_title = 'Payment' %}{% set back_sub = o.code ~ ' · ' ~ rupees(o.paid_paise) %}{% include '_back.html' %}{% endblock %}
 {% block content %}
+{% if payment_is_test %}<div class="card test">Test payments only. No real money moves until a payment gateway is connected.</div>{% endif %}
+<form method="post">{{ csrf() }}
 <div class="card">
-<h1>Pay {{ rupees(o.paid_paise) }}</h1>
-<p>Order {{ o.code }} from {{ o.seller.display_name }}. We hold your money until 3 hours after delivery, and refund automatically if the weight is short.</p>
-{% if payment_is_test %}<div class="test">Test payments only: no real money moves. A real payment gateway is connected before launch.</div>{% endif %}
-<form method="post">{{ csrf() }}<button class="wide mango">Pay with UPI{% if payment_is_test %} (test){% endif %}</button></form>
+<h2>Pay by UPI</h2>
+{% for app, sub in [('Any UPI app','GPay, PhonePe, Paytm and others'),('UPI ID','Pay to Greeni from your UPI ID')] %}
+<label class="check" style="padding:12px 0;border-bottom:1px solid var(--line);margin:0"><input type="radio" name="method" value="upi{{ loop.index }}" {{ 'checked' if loop.first }}><span><b>{{ app }}</b><span class="mute" style="display:block">{{ sub }}</span></span></label>
+{% endfor %}
+<label class="check" style="padding:12px 0;margin:0"><input type="radio" name="method" value="card"><span><b>Debit or credit card</b><span class="mute" style="display:block">Visa, Mastercard, RuPay</span></span></label>
 </div>
+<div class="card"><div class="line"><span>Items</span><span class="n">{{ rupees(o.subtotal_paise) }}</span></div><div class="line"><span>Delivery</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div><div class="line total"><span>Total</span><span class="n">{{ rupees(o.paid_paise) }}</span></div></div>
+<div class="paybar"><div class="amt"><b>{{ rupees(o.paid_paise) }}</b><span class="mute">Held safely</span></div><button class="btn">Pay {{ rupees(o.paid_paise) }}{{ ' (test)' if payment_is_test }}</button></div>
+</form>
 {% endblock %}

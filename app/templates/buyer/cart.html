@@ -1,27 +1,36 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, add_button, empty with context %}
 {% block title %}Cart · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.seller_page', user_id=seller.id) if seller else url_for('buyer.home') %}{% set back_title = seller.display_name if seller else 'Cart' %}{% set back_sub = (eta ~ ' min to ' ~ area_name(current_user.area_key).split(',')[0]) if seller else '' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<h1>Your cart</h1>
 {% if lines %}
+<form method="post" id="checkout">{{ csrf() }}</form>
 <div class="card">
-<p class="mute">From {{ lines[0][0].seller.display_name }}, {{ area_name(lines[0][0].seller.area_key) }}</p>
-<table>
-{% for l, q in lines %}<tr><td>{{ l.item }}<div class="mute">{{ q|qty }} {{ l.unit }} × {{ rupees(l.price_paise) }}</div></td>
-<td class="n">{{ rupees((l.price_paise * q)|round|int) }}</td>
-<td class="n"><form method="post">{{ csrf() }}<button class="ghost" name="remove" value="{{ l.id }}" style="min-height:36px;padding:0 10px" aria-label="Remove {{ l.item }}">Remove</button></form></td></tr>{% endfor %}
-<tr><td>Delivery, paid to the rider</td><td class="n">{{ rupees(fee) }}</td><td></td></tr>
-<tr><td><b>Total</b></td><td class="n"><b>{{ rupees(subtotal + fee) }}</b></td><td></td></tr>
-</table>
-{% if subtotal < min_order %}<p class="badge r" style="margin-top:8px">Add {{ rupees(min_order - subtotal) }} more: minimum order is {{ rupees(min_order) }}.</p>{% endif %}
+{% for l, q in lines %}<div class="cartrow"><span class="vegmark" aria-hidden="true"></span><div class="t"><b>{{ l.item }}</b><div class="mute">{{ rupees(l.price_paise) }} / {{ l.unit }}</div></div>{{ add_button(l) }}<span class="price" style="min-width:58px;text-align:right">{{ rupees((l.price_paise * q)|round|int) }}</span></div>{% endfor %}
+<a href="{{ url_for('buyer.seller_page', user_id=seller.id) }}" class="row" style="color:var(--g);font-weight:700;margin-top:10px">{{ icon('plus') }} Add more from {{ seller.display_name.split()[0] }}</a>
 </div>
-<form method="post" class="card">{{ csrf() }}
-<label>When</label>
-<label class="check"><input type="radio" name="slot" value="now" checked> As soon as possible</label>
-<label class="check"><input type="radio" name="slot" value="morning"> Tomorrow morning (7–10 am)</label>
-<label for="address_note">Door number and landmark (only your rider sees this)</label>
-<textarea id="address_note" name="address_note" rows="2" required placeholder="12, 3rd Cross, near the temple"></textarea>
-<p class="mute">Delivering to {{ area_name(current_user.area_key) }}. <a href="{{ url_for('auth.profile') }}">Change</a></p>
-<button class="wide mango" {{ 'disabled' if subtotal < min_order }}>Continue to pay {{ rupees(subtotal + fee) }}</button>
-</form>
-{% else %}<div class="empty card"><p>Your cart is empty.</p><a class="btn" href="{{ url_for('buyer.home') }}">See what's fresh</a></div>{% endif %}
+{% if subtotal < min_order %}<div class="alert">{{ icon('alert') }} Add {{ rupees(min_order - subtotal) }} more. The minimum order is {{ rupees(min_order) }}.</div>{% endif %}
+
+<div class="card">
+<h2>Delivery</h2>
+<div class="seg">
+<label><input type="radio" name="slot" value="now" form="checkout" checked><b>{{ icon('clock') }} Now</b><span>about {{ eta }} min</span></label>
+<label><input type="radio" name="slot" value="morning" form="checkout"><b>Tomorrow</b><span>7–10 am, after harvest</span></label>
+</div>
+<label for="address_note">{{ icon('pin') }} Door number and landmark</label>
+<textarea id="address_note" name="address_note" form="checkout" rows="2" required placeholder="14, 2nd Street, near the park">{{ last_address }}</textarea>
+<div class="mute" style="margin-top:6px">Delivering in {{ area_name(current_user.area_key) }}. Only your rider sees the address. <a href="{{ url_for('auth.profile') }}" style="color:var(--g);font-weight:600">Change area</a></div>
+</div>
+
+<div class="card">
+<h2>Bill details</h2>
+<div class="line"><span>Item total</span><span class="n">{{ rupees(subtotal) }}</span></div>
+<div class="line"><span>Delivery fee <span class="mute">({{ dist }} km, all to the rider)</span></span><span class="n">{{ rupees(fee) }}</span></div>
+<div class="line total"><span>To pay</span><span class="n">{{ rupees(subtotal + fee) }}</span></div>
+<p class="mute" style="margin-top:8px">If the rider's scale shows less than you ordered, the difference comes back to you automatically.</p>
+</div>
+<div class="card row">{{ icon('shield') }}<div class="mute" style="flex:1">You can cancel for free until the grower accepts. Payment is held until 3 hours after delivery.</div></div>
+<div class="paybar"><div class="amt"><b>{{ rupees(subtotal + fee) }}</b><span class="mute">Total</span></div><button class="btn" form="checkout" {{ 'disabled' if subtotal < min_order }}>Proceed to pay {{ icon('chev') }}</button></div>
+{% else %}
+{% call empty('Your cart is empty', 'Fresh produce from your neighbours is a tap away.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Browse growers</a>{% endcall %}
+{% endif %}
 {% endblock %}

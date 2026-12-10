@@ -1,33 +1,30 @@
-{% extends 'base.html' %}{% from 'macros.html' import photo %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, catart, prod, store_card, empty with context %}
+{% block header %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
-<h1>Fresh near {{ area_name(current_user.area_key).split(',')[0] }}</h1>
-{% if sellers %}
-<div class="stories" aria-label="Growers near you">
-{% for s in sellers %}<a class="story {{ 'f' if s.id in following }}" href="{{ url_for('buyer.seller_page', user_id=s.id) }}"><i>{{ s.display_name[0] }}</i>{{ s.display_name.split()[0] }}</a>{% endfor %}
-</div>
+<section class="hero">
+<div><h2>Grown next door, at your door</h2><p>Home-grown produce from neighbours within 5 km. The rider weighs every bag, so you pay only for what's there.</p></div>
+<svg class="art" viewBox="0 0 96 96" aria-hidden="true"><path d="M12 44h72l-8 40H20z" fill="#0b5c2c"/><path d="M12 44h72" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".5"/><circle cx="34" cy="38" r="12" fill="#ff9f1c"/><circle cx="56" cy="34" r="13" fill="#e23744"/><path d="M66 42c0-14 8-22 20-24-2 12-8 20-20 24z" fill="#9be2b1"/><circle cx="52" cy="30" r="3" fill="#fff" opacity=".6"/></svg>
+</section>
+
+<nav class="cats" aria-label="Categories">
+{% for k, label in cats %}<a class="cat {{ 'on' if cat == k }}" href="{{ url_for('buyer.home', cat=k) }}" aria-current="{{ 'true' if cat == k else 'false' }}"><i>{{ catart(k) }}</i>{{ label }}</a>{% endfor %}
+</nav>
+
+{% if followed_stores and cat == 'all' %}
+<div class="sec pad"><h2>From growers you follow</h2></div>
+<div class="shelf">{% for st in followed_stores %}{{ store_card(st) }}{% endfor %}</div>
 {% endif %}
-<div class="chips">
-<a class="chip {{ 'on' if feed == 'near' }}" href="{{ url_for('buyer.home', feed='near', cat=cat) }}">Nearby</a>
-<a class="chip {{ 'on' if feed == 'following' }}" href="{{ url_for('buyer.home', feed='following', cat=cat) }}">Following</a>
-<span aria-hidden="true" style="border-left:1px solid var(--line)"></span>
-{% for k, label in cats.items() %}<a class="chip {{ 'on' if cat == k }}" href="{{ url_for('buyer.home', cat=k, feed=feed) }}">{{ label }}</a>{% endfor %}
-</div>
+
+{% if stores and cat == 'all' %}
+<div class="sec pad"><h2>Growers near you</h2><span class="mute">{{ stores|length }} open</span></div>
+<div class="shelf">{% for st in stores %}{{ store_card(st) }}{% endfor %}</div>
+{% endif %}
+
 {% if items %}
-<div class="feed">
-{% for l, d in items %}
-<a class="item" href="{{ url_for('buyer.item', listing_id=l.id) }}">
-{{ photo(l.photo, l.item) }}
-<div class="b">
-<div class="row"><h3 style="margin:0">{{ l.item }}</h3><span class="price sp">{{ rupees(l.price_paise) }}<span class="mute">/{{ l.unit }}</span></span></div>
-<div class="mute">{{ l.seller.display_name }}, {{ d }} km</div>
-<div class="row" style="margin-top:4px"><span class="badge">{{ l.seller.seller_badge() }}</span>{% if l.harvest_date %}<span class="mute">Picked {{ l.harvest_date.strftime('%d %b') }}</span>{% endif %}</div>
-</div></a>
-{% endfor %}
-</div>
+<div class="sec pad"><h2>{{ 'Fresh picks near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2></div>
+<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
+<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>Weighed at pickup, paid after you check</b><div class="mute">Short weight is refunded automatically. Report a problem with a photo within 3 hours of delivery.</div></div></div>
 {% else %}
-<div class="empty card">
-{% if feed == 'following' %}<p>Nobody you follow has produce right now. Follow growers to see their harvests here.</p>
-{% else %}<p>No home-grown produce within reach yet. Know someone with a mango tree or a kitchen garden? Ask them to sell on Greeni.</p>{% endif %}
-</div>
+{% call empty('Nothing fresh nearby yet', "No home-grown produce within reach right now. Know someone with a mango tree or a kitchen garden? Ask them to sell on Greeni.") %}{% endcall %}
 {% endif %}
 {% endblock %}

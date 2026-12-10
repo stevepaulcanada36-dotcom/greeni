@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, prod, empty with context %}
+{% block title %}Search · Greeni{% endblock %}
+{% block header %}{% set autofocus = not q %}{% include 'buyer/_header.html' %}{% endblock %}
+{% block content %}
+{% if q %}
+<div class="sec pad"><h2>{{ items|length }} result{{ 's' if items|length != 1 }} for "{{ q }}"</h2></div>
+{% if items %}<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
+{% else %}{% call empty('No match nearby', 'Try another name, like "keerai" or "banana", or check back after the morning harvest.') %}{% endcall %}{% endif %}
+{% endif %}
+{% if popular %}
+<div class="sec pad"><h2>Available near you</h2></div>
+<div class="chips" style="flex-wrap:wrap">{% for p in popular %}<a class="chip" href="{{ url_for('buyer.search', q=p) }}">{{ icon('search') }}{{ p }}</a>{% endfor %}</div>
+{% endif %}
+{% endblock %}

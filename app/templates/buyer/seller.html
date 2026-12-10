@@ -1,18 +1,23 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf, photo %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo, add_button, rating_pill, empty with context %}
 {% block title %}{{ s.display_name }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.home') %}{% set back_title = s.display_name %}{% set back_sub = area_name(s.area_key) %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<div class="card">
-<div class="row"><div class="story" style="width:auto"><i>{{ s.display_name[0] }}</i></div>
-<div><h1 style="margin:0">{{ s.display_name }}</h1><div class="mute">{{ area_name(s.area_key) }}{% if dist %}, {{ dist }} km away{% endif %}</div>
-<div class="row"><span class="badge">{{ s.seller_badge() }}</span><span class="mute">{{ followers }} following</span></div></div>
-{% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" class="sp">{{ csrf() }}<button class="{{ 'ghost' if followed }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ 'Following' if followed else 'Follow' }}</button></form>{% endif %}
-</div>
-{% if s.home_checked %}<p class="mute" style="margin-top:8px">A Greeni rider has seen this grower's garden.</p>{% endif %}
-</div>
-<h2>Available now</h2>
-{% if listings %}<div class="feed">{% for l in listings %}
-<a class="item" href="{{ url_for('buyer.item', listing_id=l.id) }}">{{ photo(l.photo, l.item) }}<div class="b"><div class="row"><h3 style="margin:0">{{ l.item }}</h3><span class="price sp">{{ rupees(l.price_paise) }}<span class="mute">/{{ l.unit }}</span></span></div></div></a>
-{% endfor %}</div>{% else %}<p class="empty card">Nothing ready right now. Follow to hear when the next harvest is up.</p>{% endif %}
-{% if reviews %}<h2 style="margin-top:16px">What buyers said</h2>
-{% for r in reviews %}<div class="card"><b>{{ r.stars }} ★</b> {{ r.note }}</div>{% endfor %}{% endif %}
+<section class="shead">
+<div class="row" style="align-items:flex-start"><div style="flex:1"><h1>{{ s.display_name }}</h1><div class="sub">Home garden · {{ area_name(s.area_key).split(',')[0] }}</div></div>
+{% if rating[0] and sales >= 5 %}<div style="text-align:center"><span class="rate" style="font-size:15px;padding:4px 8px">{{ icon('star') }} {{ rating[0] }}</span><div class="mute" style="font-size:12px;margin-top:3px">{{ rating[1] }} ratings</div></div>{% else %}<span class="tag g">{{ s.seller_badge() }}</span>{% endif %}</div>
+<div class="meta"><span class="nowrap">{{ icon('clock') }} {{ eta }} min</span><span class="dot nowrap">{{ dist }} km</span><span class="dot nowrap">{{ followers }} follower{{ 's' if followers != 1 }}</span></div>
+{% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" style="margin-top:12px">{{ csrf() }}<button class="btn sm {{ 'light' if followed else 'ghost' }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ icon('heart') }} {{ 'Following' if followed else 'Follow for harvest alerts' }}</button></form>{% endif %}
+<div class="trust">{{ icon('shield') }}<span>{% if s.home_checked %}A Greeni rider has seen this garden.{% else %}Garden check happens on the first pickup.{% endif %} Payouts go to a UPI name matching the profile.</span></div>
+</section>
+{% for group, ls in groups.items() %}
+<div class="sec pad"><h2>{{ group }} ({{ ls|length }})</h2></div>
+<div class="menu">{% for l in ls %}
+<div class="mi"><div class="txt"><span class="vegmark" aria-hidden="true"></span><h3 style="display:inline">{{ l.item }}</h3>
+<div class="price" style="margin-top:4px">{{ rupees(l.price_paise) }} <span class="mute" style="font-weight:500">/ {{ l.unit }}</span></div>
+<p>{{ l.note or 'Home-grown.' }}{% if l.harvest_date %} Picked {{ 'today' if l.harvest_date == today() else l.harvest_date.strftime('%d %b') }}.{% endif %}</p></div>
+<div class="pic"><a class="img" href="{{ url_for('buyer.item', listing_id=l.id) }}" style="display:block">{{ photo(l.photo, l.item) }}</a>{% if s.id != current_user.id %}{{ add_button(l) }}{% endif %}</div></div>
+{% endfor %}</div>
+{% else %}{% call empty('Nothing ready right now', 'Follow to hear when the next harvest is up.') %}{% endcall %}{% endfor %}
+{% if reviews %}<div class="sec pad"><h2>What buyers said</h2></div>
+<div class="card">{% for r in reviews %}<div class="cartrow"><span class="rate">{{ icon('star') }} {{ r.stars }}</span><div class="t">{{ r.note or 'No comment' }}</div><span class="mute">{{ r.created_at|when }}</span></div>{% endfor %}</div>{% endif %}
 {% endblock %}

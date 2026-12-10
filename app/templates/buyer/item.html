@@ -1,21 +1,17 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf, photo %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, photo, add_button, rating_pill with context %}
 {% block title %}{{ l.item }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.seller_page', user_id=l.seller_id) %}{% set back_title = l.item %}{% set back_sub = 'from ' ~ l.seller.display_name %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<div class="card" style="padding:0;overflow:hidden">
-<div class="item" style="border:0">{{ photo(l.photo, l.item) }}</div>
-<div style="padding:14px">
-<div class="row"><h1 style="margin:0">{{ l.item }}</h1><span class="price sp" style="font-size:24px">{{ rupees(l.price_paise) }}<span class="mute">/{{ l.unit }}</span></span></div>
-<p class="mute">Home-grown{% if l.harvest_date %}, picked {{ l.harvest_date.strftime('%d %b') }}{% endif %}. {{ l.qty_available|qty }} {{ l.unit }} left.</p>
-{% if l.note %}<p>{{ l.note }}</p>{% endif %}
-<a href="{{ url_for('buyer.seller_page', user_id=l.seller_id) }}" class="row" style="text-decoration:none;color:inherit">
-<b>{{ l.seller.display_name }}</b><span class="badge">{{ l.seller.seller_badge() }}</span><span class="mute">{{ area_name(l.seller.area_key) }}{% if dist %}, {{ dist }} km{% endif %}</span></a>
-{% if l.is_live and l.seller_id != current_user.id %}
-<form method="post" class="row" style="margin-top:14px">{{ csrf() }}
-<label for="qty" style="margin:0">How many {{ l.unit }}</label>
-<input id="qty" name="qty" type="number" step="{{ '0.25' if l.unit == 'kg' else '1' }}" min="{{ '0.25' if l.unit == 'kg' else '1' }}" max="{{ l.qty_available }}" value="1" style="width:110px">
-<button class="mango">Add to cart</button>
-</form>
-<p class="mute" style="margin-top:8px">The rider weighs it at pickup. You only pay for what is actually there.</p>
-{% else %}<p class="badge r">Not available</p>{% endif %}
-</div></div>
+<div style="margin:12px 16px;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:var(--gbg)">{% if l.photo %}<img src="{{ url_for('media', name=l.photo) }}" alt="{{ l.item }}" style="width:100%;height:100%;object-fit:cover;display:block">{% endif %}</div>
+<div class="card">
+<div class="row" style="align-items:flex-start"><div style="flex:1"><h1><span class="vegmark" aria-hidden="true"></span>{{ l.item }}</h1>
+<div class="mute" style="margin-top:4px">per {{ l.unit }} · {{ l.qty_available|qty }} {{ l.unit }} left{% if l.harvest_date %} · picked {{ 'today' if l.harvest_date == today() else l.harvest_date.strftime('%d %b') }}{% endif %}</div></div>
+<span class="price" style="font-size:22px">{{ rupees(l.price_paise) }}</span></div>
+{% if l.note %}<p class="sub" style="margin-top:10px">{{ l.note }}</p>{% endif %}
+<div class="row" style="margin-top:14px">{% if l.is_live and l.seller_id != current_user.id %}{{ add_button(l, big=True) }}{% else %}<span class="tag r">Not available</span>{% endif %}<span class="mute sp">{{ icon('clock') }} about {{ eta }} min</span></div>
+</div>
+<a class="card person" href="{{ url_for('buyer.seller_page', user_id=l.seller_id) }}"><span class="avatar">{{ l.seller.display_name[0] }}</span><div style="flex:1"><b>{{ l.seller.display_name }}</b><div class="mute">{{ area_name(l.seller.area_key) }}{% if dist %} · {{ dist }} km{% endif %}</div></div>{{ rating_pill(l.seller.rating('seller')) }}{{ icon('chev') }}</a>
+<div class="card"><div class="row">{{ icon('scale') }}<div style="flex:1"><b>Pay for the real weight</b><div class="mute">The rider weighs it on a stamped scale at pickup and photographs the reading. Short weight is refunded to you.</div></div></div></div>
+{% if more %}<div class="sec pad"><h2>More from {{ l.seller.display_name.split()[0] }}</h2></div>
+<div class="shelf">{% for m in more %}<div class="prod" style="width:150px;flex:none"><a href="{{ url_for('buyer.item', listing_id=m.id) }}" class="ph">{{ photo(m.photo, m.item) }}</a><h3>{{ m.item }}</h3><div class="foot"><span class="price">{{ rupees(m.price_paise) }}</span>{{ add_button(m) }}</div></div>{% endfor %}</div>{% endif %}
 {% endblock %}
