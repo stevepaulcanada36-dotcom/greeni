@@ -1,0 +1,78 @@
+"""Greeni configuration (same shape as tcp_platform's config)."""
+import os
+from datetime import timedelta
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+
+
+def _database_url():
+    url = os.getenv('DATABASE_URL') or 'sqlite:///' + os.path.join(BASE_DIR, 'instance', 'greeni.db')
+    # Render gives postgres://, SQLAlchemy 2 wants postgresql://
+    if url.startswith('postgres://'):
+        url = url.replace('postgres://', 'postgresql://', 1)
+    return url
+
+
+def _flag(name, default):
+    return os.getenv(name, default).strip().lower() == 'true'
+
+
+class Config:
+    SECRET_KEY = os.getenv('SECRET_KEY', 'dev-only-secret')
+    SQLALCHEMY_DATABASE_URI = _database_url()
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {'pool_pre_ping': True}
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    PERMANENT_SESSION_LIFETIME = timedelta(days=30)
+    MAX_CONTENT_LENGTH = 8 * 1024 * 1024
+    UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(BASE_DIR, 'instance', 'uploads'))
+
+    APP_NAME = 'Greeni'
+    ADMIN_PHONE = os.getenv('ADMIN_PHONE', '9000000000')
+    OTP_DEV_MODE = _flag('OTP_DEV_MODE', 'true')
+    PAYMENT_PROVIDER = os.getenv('PAYMENT_PROVIDER', 'simulated')
+
+    # Business rules from the workflow blueprint. Admins can change the
+    # money and time values on the Settings page; these are the defaults.
+    DEFAULT_SETTINGS = {
+        'commission_pct': 20,       # taken from the seller's price
+        'delivery_fee': 38,         # rupees, all to the rider
+        'min_order': 150,           # rupees, goods only
+        'radius_km': 5,
+        'accept_minutes': 10,       # seller must accept within
+        'ready_minutes': 40,        # buyer may cancel free after this
+        'rider_minutes': 10,        # no rider by then: cancel and refund
+        'complaint_hours': 3,       # buyer's check window after delivery
+        'gateway_pct': 2,           # payment gateway fee, paid by us
+        'auto_refund_limit': 100,   # first small complaints refunded automatically
+    }
+
+
+class DevelopmentConfig(Config):
+    DEBUG = True
+
+
+class TestingConfig(Config):
+    TESTING = True
+    SQLALCHEMY_DATABASE_URI = 'sqlite://'
+    WTF_CSRF_ENABLED = False
+    OTP_DEV_MODE = True
+    SECRET_KEY = 'test'
+
+
+class ProductionConfig(Config):
+    SESSION_COOKIE_SECURE = True
+    OTP_DEV_MODE = _flag('OTP_DEV_MODE', 'false')
+
+
+config_map = {
+    'development': DevelopmentConfig,
+    'testing': TestingConfig,
+    'production': ProductionConfig,
+    'default': DevelopmentConfig,
+}
