@@ -5,7 +5,8 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from flask_login import current_user
 from sqlalchemy import func
 
-from ..models import Complaint, Event, Order, Payout, Rating, User, db, utcnow
+from ..models import Comment, Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
+from ..areas import area_name
 from ..services import orders as flow
 from ..services import settings as cfg
 from .common import admin_required, to_float
@@ -117,6 +118,7 @@ def order(order_id):
 def settings():
     labels = {
         'commission_pct': ('Our commission', '%'), 'delivery_fee': ('Delivery fee, to the rider', '₹'),
+        'delivery_per_km': ('Extra delivery fee per km after 2 km (0 = flat)', '₹'),
         'min_order': ('Minimum order', '₹'), 'radius_km': ('Delivery radius', 'km'),
         'accept_minutes': ('Seller must accept within', 'min'),
         'ready_minutes': ('Buyer may cancel if not packed after', 'min'),
@@ -134,3 +136,82 @@ def settings():
         flash('Saved. New orders use these values.')
         return redirect(url_for('admin.settings'))
     return render_template('admin/settings.html', values=cfg.all_settings(), labels=labels)
+
+
+@bp.route('/insights')
+@admin_required
+def insights():
+    """Store-intelligence style metrics (after the Instamart Power BI dashboard):
+    sales, order value, cancellations, categories against ratings, growers and areas."""
+    days = int(request.args.get('days', 30)) if request.args.get('days', '30').isdigit() else 30
+    since = utcnow() - timedelta(days=days)
+    paid = Order.query.filter(Order.paid_at.isnot(None), Order.paid_at > since).all()
+    done = [o for o in paid if o.status == 'settled']
+    cancelled = [o for o in paid if o.status == 'cancelled']
+    goods = lambda o: (o.final_subtotal_paise if o.final_subtotal_paise is not None else o.subtotal_paise)
+    gmv = sum(goods(o) - sum(c.refund_paise for c in o.complaints) for o in done)
+    kept = db.session.query(func.coalesce(func.sum(Payout.amount_paise), 0)).join(Order).filter(
+        Payout.kind == 'platform', Order.paid_at > since).scalar()
+    mins = [(o.delivered_at - o.paid_at).total_seconds() / 60 for o in done if o.delivered_at]
+    # Orders per day
+    per_day = {}
+    for o in paid:
+        k = (o.paid_at + timedelta(hours=5, minutes=30)).date()
+        per_day.setdefault(k, [0, 0])
+        per_day[k][0] += 1
+        if o.status == 'cancelled':
+            per_day[k][1] += 1
+    start = (utcnow() + timedelta(hours=5, minutes=30)).date()
+    series = [(start - timedelta(days=i), *per_day.get(start - timedelta(days=i), [0, 0])) for i in range(min(days, 14) - 1, -1, -1)]
+    # Categories: sales against ratings of the growers who sell them
+    cats = {}
+    for o in done:
+        r = Rating.query.filter_by(order_id=o.id, target_role='seller').first()
+        for it in o.items:
+            cat = it.listing.category if it.listing else 'other'
+            c = cats.setdefault(cat, {'sales': 0, 'stars': [], 'orders': set()})
+            c['sales'] += round(it.price_paise * (it.weighed_qty if it.weighed_qty is not None else it.qty))
+            c['orders'].add(o.id)
+            if r:
+                c['stars'].append(r.stars)
+    cat_rows = sorted(((k, v['sales'], len(v['orders']), round(sum(v['stars']) / len(v['stars']), 1) if v['stars'] else None)
+                       for k, v in cats.items()), key=lambda x: -x[1])
+    # Growers and areas
+    growers, areas = {}, {}
+    for o in paid:
+        g = growers.setdefault(o.seller_id, {'u': o.seller, 'orders': 0, 'done': 0, 'sales': 0, 'cancel': 0})
+        g['orders'] += 1
+        a = areas.setdefault(o.drop_area, {'orders': 0, 'sales': 0})
+        a['orders'] += 1
+        if o.status == 'settled':
+            g['done'] += 1
+            g['sales'] += goods(o)
+            a['sales'] += goods(o)
+        if o.status == 'cancelled':
+            g['cancel'] += 1
+    top_items = db.session.query(OrderItem.item, func.count(OrderItem.id)).join(Order).filter(
+        Order.paid_at > since, Order.status == 'settled').group_by(OrderItem.item).order_by(func.count(OrderItem.id).desc()).limit(8).all()
+    return render_template('admin/insights.html', days=days, n_paid=len(paid), n_done=len(done),
+                           gmv=gmv, kept=kept, aov=(gmv // len(done)) if done else 0,
+                           cancel_rate=round(100 * len(cancelled) / len(paid)) if paid else 0,
+                           avg_min=round(sum(mins) / len(mins)) if mins else None, series=series,
+                           peak=max([s[1] for s in series] + [1]), cat_rows=cat_rows,
+                           growers=sorted(growers.values(), key=lambda g: -g['sales'])[:10],
+                           areas=sorted(((area_name(k), v) for k, v in areas.items()), key=lambda x: -x[1]['orders']),
+                           top_items=top_items, live=Listing.query.filter(Listing.in_stock.is_(True)).count())
+
+
+@bp.route('/moderation', methods=['GET', 'POST'])
+@admin_required
+def moderation():
+    if request.method == 'POST':
+        kind, oid = request.form.get('kind'), int(request.form.get('id', 0))
+        row = db.session.get(Post if kind == 'post' else Comment, oid) or abort(404)
+        row.hidden = not row.hidden
+        if kind == 'comment':
+            row.reported = False
+        db.session.commit()
+        return redirect(url_for('admin.moderation'))
+    return render_template('admin/moderation.html',
+                           reported=Comment.query.filter_by(reported=True, hidden=False).all(),
+                           posts=Post.query.order_by(Post.id.desc()).limit(30).all())

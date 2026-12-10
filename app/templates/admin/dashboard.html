@@ -2,7 +2,7 @@
 {% block title %}Admin · Greeni{% endblock %}
 {% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Admin" %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
-<div class="chips"><a class="chip" href="{{ url_for('admin.orders') }}">Orders</a><a class="chip" href="{{ url_for('admin.users') }}">People</a><a class="chip" href="{{ url_for('admin.settings') }}">Fees and timers</a></div>
+<div class="chips"><a class="chip" href="{{ url_for('admin.orders') }}">Orders</a><a class="chip" href="{{ url_for('admin.users') }}">People</a><a class="chip" href="{{ url_for('admin.insights') }}">Insights</a><a class="chip" href="{{ url_for('admin.moderation') }}">Posts and comments</a><a class="chip" href="{{ url_for('admin.settings') }}">Fees and timers</a></div>
 <div class="stats">{% for k, v in stats.items() %}<div class="stat"><span class="mute">{{ k }}</span><b>{{ v }}</b></div>{% endfor %}</div>
 <div class="card"><h2>Money, all completed orders</h2>
 <table><tr><td>Paid to sellers</td><td class="n">{{ rupees(sums.get('seller', 0)) }}</td></tr><tr><td>Paid to riders</td><td class="n">{{ rupees(sums.get('rider', 0)) }}</td></tr><tr><td>Gateway fees</td><td class="n">{{ rupees(sums.get('gateway', 0)) }}</td></tr><tr><td><b>We kept</b></td><td class="n"><b>{{ rupees(sums.get('platform', 0)) }}</b></td></tr></table></div>

@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Insights · Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Insights" %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+<div class="chips">{% for d in (7, 30, 90) %}<a class="chip {{ 'on' if days == d }}" href="{{ url_for('admin.insights', days=d) }}">Last {{ d }} days</a>{% endfor %}<a class="chip" href="{{ url_for('admin.dashboard') }}">Back to dashboard</a></div>
+<div class="stats">
+<div class="stat"><span class="mute">Produce sold</span><b>{{ rupees(gmv) }}</b></div>
+<div class="stat"><span class="mute">We kept</span><b>{{ rupees(kept) }}</b></div>
+<div class="stat"><span class="mute">Completed orders</span><b>{{ n_done }}</b></div>
+<div class="stat"><span class="mute">Average order</span><b>{{ rupees(aov) }}</b></div>
+<div class="stat"><span class="mute">Cancelled</span><b>{{ cancel_rate }}%</b></div>
+<div class="stat"><span class="mute">Pay to door</span><b>{{ avg_min ~ ' min' if avg_min else '–' }}</b></div>
+</div>
+<div class="card"><h2>Paid orders per day</h2><div class="mute">Green completed or in progress, red cancelled. Last {{ series|length }} days.</div>
+<div class="bars">{% for d, n, c in series %}<div title="{{ d.strftime('%d %b') }}: {{ n }} orders, {{ c }} cancelled">{% if n %}<b style="color:var(--ink)">{{ n }}</b>{% endif %}<i style="height:{{ ((n - c) / peak * 100)|round }}%"></i>{% if c %}<i class="c" style="height:{{ (c / peak * 100)|round }}%"></i>{% endif %}<span>{{ d.strftime('%d') }}</span></div>{% endfor %}</div></div>
+<div class="card"><h2>Categories: sales against grower ratings</h2><p class="mute">High sales with low stars means buyers want it but are not happy with it. Talk to those growers first.</p>
+<table><tr><th style="text-align:left">Category</th><th class="n">Orders</th><th class="n">Sales</th><th class="n">Stars</th></tr>
+{% for k, sales, n, stars in cat_rows %}<tr><td>{{ k|capitalize }}<div class="hbar"><i style="width:{{ (sales / cat_rows[0][1] * 100)|round if cat_rows[0][1] else 0 }}%"></i></div></td><td class="n">{{ n }}</td><td class="n">{{ rupees(sales) }}</td><td class="n">{% if stars %}<span class="{{ 'tag r' if stars < 4 else '' }}">{{ stars }}</span>{% else %}–{% endif %}</td></tr>
+{% else %}<tr><td class="mute">No completed orders yet.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Growers</h2><table><tr><th style="text-align:left">Grower</th><th class="n">Orders</th><th class="n">Done</th><th class="n">Cancelled</th><th class="n">Sales</th></tr>
+{% for g in growers %}<tr><td>{{ g.u.display_name }}<div class="mute">{{ area_name(g.u.area_key).split(',')[0] }}</div></td><td class="n">{{ g.orders }}</td><td class="n">{{ g.done }}</td><td class="n">{% if g.cancel %}<span class="{{ 'tag r' if g.cancel * 3 >= g.orders else '' }}">{{ g.cancel }}</span>{% else %}0{% endif %}</td><td class="n">{{ rupees(g.sales) }}</td></tr>
+{% else %}<tr><td class="mute">None yet.</td></tr>{% endfor %}</table></div>
+<div class="two">
+<div class="card"><h2>Areas</h2><table>{% for name, a in areas %}<tr><td>{{ name.split(',')[0] }}</td><td class="n">{{ a.orders }}</td><td class="n">{{ rupees(a.sales) }}</td></tr>{% else %}<tr><td class="mute">None yet.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Top items</h2><table>{% for item, n in top_items %}<tr><td>{{ item }}</td><td class="n">{{ n }}</td></tr>{% else %}<tr><td class="mute">None yet.</td></tr>{% endfor %}</table><p class="mute">{{ live }} listings in stock now.</p></div>
+</div>
+{% endblock %}
