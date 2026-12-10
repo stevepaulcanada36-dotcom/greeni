@@ -4,7 +4,7 @@
 <section class="track" style="padding:36px 20px 70px;border-radius:0 0 28px 28px">
 <div class="row" style="gap:8px"><img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="40" height="40" style="border-radius:10px"><b style="font-size:24px">Greeni</b></div>
 <h1 style="font-size:30px;margin-top:26px;max-width:12em">Fresh from your neighbours' gardens</h1>
-<p style="color:#cdebd8;margin-top:8px">Home-grown vegetables, fruit and flowers within 5 km, delivered by a local rider.</p>
+<p style="color:#cdebd8;margin-top:8px">Home-grown jasmine, roses, marigold and pooja leaves from neighbours within 5 km, picked today and delivered by a local rider.</p>
 <div class="row" style="gap:12px;margin-top:18px">{% for k in ['veg','fruit','flower','all'] %}<span style="width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center"><span style="width:32px;height:32px;display:block">{{ catart(k) }}</span></span>{% endfor %}</div>
 </section>
 <form method="post" class="card" style="margin-top:-44px;position:relative">{{ csrf() }}

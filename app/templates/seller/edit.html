@@ -1,24 +1,28 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
-{% block title %}{{ 'Edit' if l else 'Add' }} produce · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('seller.listings') %}{% set back_title = 'Edit ' ~ l.item if l else 'Add produce' %}{% include '_back.html' %}{% endblock %}
+{% block title %}{{ 'Edit' if l else 'Add' }} flowers · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('seller.listings') %}{% set back_title = 'Edit ' ~ l.item if l else 'Add flowers' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<label for="photo">{{ icon('camera') }} Photo of the actual produce</label>
+<label for="photo">{{ icon('camera') }} Photo of today's flowers</label>
 <input id="photo" name="photo" type="file" accept="image/*" capture="environment" {{ '' if l and l.photo else 'required' }}>
 <p class="mute">Use your camera, not an old picture. Location data is removed from photos.</p>
 <label for="item">What is it</label>
-<input id="item" name="item" value="{{ l.item if l else '' }}" placeholder="Drumstick, curry leaves, jasmine..." required>
+<input id="item" name="item" value="{{ l.item if l else '' }}" placeholder="Jasmine (malli), marigold, rose, tulsi..." required list="flower-names">
+<datalist id="flower-names">{% for n in ['Jasmine (malli)','Mullai','Jathi malli','Kanakambaram','Marigold (samanthi)','Chrysanthemum (sevanthi)','Rose','Nandiyavattai','Arali','Lotus','Hibiscus (sembaruthi)','Tulsi','Vilvam leaves','Arugampul','Maruthani (henna)'] %}<option value="{{ n }}">{% endfor %}</datalist>
 <div class="two">
-<div><label for="category">Type</label><select id="category" name="category">{% for k, v in [('veg','Vegetable'),('fruit','Fruit'),('flower','Flowers')] %}<option value="{{ k }}" {{ 'selected' if l and l.category == k }}>{{ v }}</option>{% endfor %}</select></div>
-<div><label for="unit">Sold per</label><select id="unit" name="unit">{% for u in units %}<option {{ 'selected' if l and l.unit == u }}>{{ u }}</option>{% endfor %}</select></div>
+<div><label for="category">Type</label><select id="category" name="category">{% for k, v in cats %}<option value="{{ k }}" {{ 'selected' if l and l.category == k }}>{{ v }}</option>{% endfor %}</select></div>
+<div><label for="unit">Sold per</label><select id="unit" name="unit">{% for k, v, _ in units %}<option value="{{ k }}" {{ 'selected' if (l and l.unit == k) or (not l and k == 'mulam') }}>{{ v }}</option>{% endfor %}</select></div>
 <div><label for="price">Price per unit (₹)</label><input id="price" name="price" type="number" min="1" step="1" value="{{ (l.price_paise / 100)|int if l else '' }}" required></div>
 <div><label for="qty">How much you have</label><input id="qty" name="qty" type="number" min="0" step="0.25" value="{{ l.qty_available if l else '' }}" required></div>
 </div>
+<label>Good for</label>
+<div class="chips" style="padding:0;margin:0;flex-wrap:wrap">{% for k, v in uses %}<label class="chip check"><input type="checkbox" name="uses" value="{{ k }}" {{ 'checked' if l and k in l.use_list }}>{{ v }}</label>{% endfor %}</div>
 <label for="harvest_date">Picked on</label>
 <input id="harvest_date" name="harvest_date" type="date" max="{{ today }}" value="{{ l.harvest_date.isoformat() if l and l.harvest_date else today }}">
 <label for="note">Anything buyers should know</label>
-<input id="note" name="note" value="{{ l.note if l else '' }}" placeholder="No sprays used. Pick up after 7 am.">
-<p class="mute">Say home-grown, not organic, unless you have organic certification.</p>
+<input id="note" name="note" value="{{ l.note if l else '' }}" placeholder="Picked at 6 am, buds open by evening. No sprays.">
+<p class="mute">Flowers come off sale at 9 pm on the day you list them, so buyers always get today's picking. Say home-grown, not organic, unless you have organic certification.</p>
+{% if soon %}<p class="mute">{{ soon|map(attribute=1)|join(' and ') }}: coming soon, once Greeni's food-safety (FSSAI) registration is done.</p>{% endif %}
 <button class="btn wide" style="margin-top:14px">Save and show to buyers</button>
 </form>
 {% endblock %}

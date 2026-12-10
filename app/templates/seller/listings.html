@@ -1,16 +1,16 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon, photo, empty with context %}
-{% block title %}My produce · Greeni Partner{% endblock %}
+{% block title %}My flowers · Greeni Partner{% endblock %}
 {% block header %}{% set partner_title = 'Greeni Partner' %}{% set partner_sub = current_user.display_name ~ ' · ' ~ current_user.seller_badge() %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 {% if waiting %}<a class="alert" href="{{ url_for('seller.orders') }}">{{ icon('alert') }} {{ waiting }} new order{{ 's' if waiting > 1 }}. Accept within 10 minutes {{ icon('chev') }}</a>{% endif %}
 {% set live = listings|selectattr('is_live')|list %}
 <div class="stats"><div class="stat"><span>Live now</span><b>{{ live|length }}</b></div><div class="stat"><span>Hidden or sold out</span><b>{{ listings|length - live|length }}</b></div></div>
-<div class="sec pad"><h2>My produce</h2><a href="{{ url_for('seller.edit') }}">+ Add</a></div>
+<div class="sec pad"><h2>My flowers</h2><a href="{{ url_for('seller.edit') }}">+ Add</a></div>
 {% for l in listings %}
 <div class="card" style="display:flex;gap:12px;align-items:center">
 <div style="width:72px;height:72px;border-radius:12px;overflow:hidden;background:var(--gbg);flex:none">{% if l.photo %}<img src="{{ url_for('media', name=l.photo) }}" alt="{{ l.item }}" style="width:100%;height:100%;object-fit:cover">{% endif %}</div>
 <div style="flex:1"><a href="{{ url_for('seller.edit', listing_id=l.id) }}"><b>{{ l.item }}</b></a>
-<div class="sub">{{ rupees(l.price_paise) }}/{{ l.unit }} · {{ l.qty_available|qty }} {{ l.unit }} left</div>
+<div class="sub">{{ rupees(l.price_paise) }}/{{ unit_label(l.unit) }} · {{ l.qty_available|qty }} {{ unit_short(l.unit) }} left</div>
 <div class="mute">{% if l.is_live %}Showing until {{ l.expires_at|when }}{% elif l.in_stock and l.qty_available <= 0 %}Sold out{% elif l.in_stock %}Listing expired{% else %}Hidden from buyers{% endif %}</div></div>
 <form method="post" action="{{ url_for('seller.toggle', listing_id=l.id) }}">{{ csrf() }}<button class="switch {{ 'on' if l.in_stock }}" style="background:none;border:0;font:600 12px Outfit,sans-serif;color:var(--mute);flex-direction:column;gap:4px" aria-pressed="{{ 'true' if l.in_stock else 'false' }}" aria-label="In stock: {{ l.item }}"><i></i>{{ 'In stock' if l.in_stock else 'Off' }}</button></form>
 </div>

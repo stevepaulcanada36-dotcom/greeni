@@ -5,15 +5,20 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 from flask_login import current_user
 
 from ..areas import distance_km
-from ..models import Follow, Listing, Order, Post, Rating, User, db
+from ..models import Follow, Listing, Order, Post, Rating, Subscription, User, db
 from ..services import money
 from ..services import orders as flow
 from ..services import photos
 from ..services import settings as cfg
+from ..services import strategies
 from .common import get_order, needs_profile, to_float
 
 bp = Blueprint('buyer', __name__)
-CATS = [('all', 'All'), ('veg', 'Vegetables'), ('fruit', 'Fruit'), ('flower', 'Flowers')]
+from .. import catalog
+
+
+def cats():
+    return [('all', 'All')] + catalog.live_categories()
 
 
 def eta_minutes(dist):
@@ -77,7 +82,7 @@ def cart_info():
 
 
 def step_for(listing):
-    return 0.5 if listing.unit == 'kg' else 1
+    return 0.25 if listing.unit == 'kg' else 1
 
 
 @bp.app_context_processor
@@ -151,11 +156,15 @@ def home():
         items = [x for x in items if (x[0].seller.rating('seller')[0] or 0) >= 4]
     elif flt == 'following':
         items = [x for x in items if x[0].seller_id in following]
+    elif flt in catalog.USE_LABEL:
+        items = [x for x in items if flt in x[0].use_list]
     items.sort(key=lambda x: (x[1], -(x[0].harvest_date.toordinal() if x[0].harvest_date else 0)))
     stores = _stores(all_items, following)
-    posts = [p for p in Post.query.filter(Post.hidden.is_(False)).order_by(Post.id.desc()).limit(40)
-             if p.author.is_seller and (distance_km(p.author.area_key, current_user.area_key) or 99) <= cfg.get('radius_km')][:8]
-    return render_template('buyer/home.html', items=items, cat=cat, cats=CATS, stores=stores, flt=flt, posts=posts,
+    from .social import stories_for
+    stories, _ = stories_for(current_user)
+    subs = Subscription.query.filter_by(buyer_id=current_user.id, active=True).count()
+    return render_template('buyer/home.html', items=items, cat=cat, cats=cats(), stores=stores, flt=flt,
+                           stories=stories, soon=catalog.coming_soon(), uses=catalog.USES, subs=subs,
                            followed_stores=[s for s in stores if s['followed']], eta=eta_minutes,
                            free_note=cfg.get('min_order') * 100)
 
@@ -167,7 +176,8 @@ def search():
     items = _nearby_listings()
     if q:
         items = [x for x in items if q in x[0].item.lower() or q in x[0].seller.display_name.lower()
-                 or q in (x[0].note or '').lower()]
+                 or q in (x[0].note or '').lower()
+                 or any(q in catalog.USE_LABEL[u].lower() for u in x[0].use_list)]
     else:
         items = []
     items.sort(key=lambda x: x[1])
@@ -193,7 +203,7 @@ def seller_page(user_id):
     listings = [l for l in Listing.query.filter_by(seller_id=s.id).order_by(Listing.category, Listing.item) if l.is_live]
     groups = {}
     for l in listings:
-        groups.setdefault(dict(CATS)[l.category], []).append(l)
+        groups.setdefault(catalog.LABEL.get(l.category, 'Other'), []).append(l)
     reviews = Rating.query.filter_by(to_id=s.id, target_role='seller').order_by(Rating.id.desc()).limit(10).all()
     followed = Follow.query.filter_by(follower_id=current_user.id, seller_id=s.id).first() is not None
     followers = Follow.query.filter_by(seller_id=s.id).count()
@@ -314,3 +324,59 @@ def order(order_id):
     return render_template('buyer/order.html', o=o, rated=rated, can_cancel=flow.buyer_can_cancel(o),
                            steps=flow.STEPS[:6], now_step=flow.STEPS.index(o.status) if o.status in flow.STEPS else -1,
                            goods_left=flow.goods_left(o), eta=eta_minutes(d))
+
+
+# ---- daily flowers ----
+
+@bp.route('/subscribe/<int:listing_id>', methods=['GET', 'POST'])
+@needs_profile
+def subscribe(listing_id):
+    from ..services import subscriptions as subs
+    l = db.session.get(Listing, listing_id)
+    if not l or not l.is_live or l.seller_id == current_user.id:
+        abort(404)
+    if request.method == 'POST':
+        qty = to_float(request.form.get('qty'))
+        days = sorted({int(d) for d in request.form.getlist('days') if d.isdigit() and 0 <= int(d) <= 6})
+        if not qty or qty <= 0 or qty > 20:
+            flash('Choose how much you want each time.')
+        elif not days:
+            flash('Pick at least one day.')
+        elif round(l.price_paise * qty) < subs.SUB_MIN_PAISE:
+            flash(f'Daily orders start at {money.rupees(subs.SUB_MIN_PAISE)}. Add a little more.')
+        else:
+            s = Subscription(buyer_id=current_user.id, listing_id=l.id, qty=qty, days=','.join(map(str, days)),
+                             address_note=(request.form.get('address_note') or '').strip()[:200])
+            db.session.add(s)
+            db.session.commit()
+            nd = subs.next_delivery(s)
+            flash(f"Done. First delivery {nd.strftime('%a %d %b')}, 7–10 am. We'll ask you to pay the evening before.")
+            return redirect(url_for('buyer.subscriptions'))
+    last = Order.query.filter_by(buyer_id=current_user.id).order_by(Order.id.desc()).first()
+    d = distance_km(l.seller.area_key, current_user.area_key)
+    from ..services.subscriptions import DAY_NAMES, SUB_MIN_PAISE
+    return render_template('buyer/subscribe.html', l=l, dist=d, day_names=DAY_NAMES, sub_min=SUB_MIN_PAISE,
+                           last_address=last.address_note if last else '',
+                           fee=strategies.delivery_fee_paise(l.seller.area_key, current_user.area_key))
+
+
+@bp.route('/subscriptions', methods=['GET', 'POST'])
+@needs_profile
+def subscriptions():
+    from ..services import subscriptions as subs
+    if request.method == 'POST':
+        s = db.session.get(Subscription, int(request.form.get('id', 0)))
+        if not s or s.buyer_id != current_user.id:
+            abort(404)
+        action = request.form.get('action')
+        if action == 'pause':
+            s.active = not s.active
+        elif action == 'stop':
+            db.session.delete(s)
+        db.session.commit()
+        return redirect(url_for('buyer.subscriptions'))
+    rows = Subscription.query.filter_by(buyer_id=current_user.id).order_by(Subscription.id.desc()).all()
+    due = Order.query.filter(Order.buyer_id == current_user.id, Order.subscription_id.isnot(None),
+                             Order.status == 'pending_payment').all()
+    return render_template('buyer/subscriptions.html', rows=rows, due=due, describe=subs.describe_days,
+                           next_delivery=subs.next_delivery)

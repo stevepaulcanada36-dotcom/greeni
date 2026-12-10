@@ -12,9 +12,22 @@ from ..services import photos
 from .common import get_order, needs_profile, seller_required, to_float
 
 bp = Blueprint('seller', __name__)
-UNITS = ('kg', 'bunch', 'piece')
+from .. import catalog
+
+UNITS = [k for k, _, _ in catalog.UNITS]
 # Leafy greens and flowers spoil fast; blueprint: 48 hours, fruit 4 days.
-SHORT_LIFE = ('veg', 'flower')
+SHORT_LIFE = ('veg',)
+
+
+def expiry_for(category):
+    """Flowers and leaves wilt: they come off sale at 9 pm on the day they are listed
+    (listed after 6 pm, the next day). Vegetables last 2 days, fruit 4."""
+    if category in ('flower', 'leaf'):
+        now = utcnow() + timedelta(hours=5, minutes=30)          # India time
+        day = now.date() + timedelta(days=1 if now.hour >= 18 else 0)
+        from datetime import datetime, time
+        return datetime.combine(day, time(21, 0)) - timedelta(hours=5, minutes=30)
+    return utcnow() + (timedelta(hours=48) if category in SHORT_LIFE else timedelta(days=4))
 
 
 def _names_match(a, b):
@@ -71,7 +84,7 @@ def edit(listing_id=None):
         errors = []
         if not (f.get('item') or '').strip():
             errors.append('Name the item.')
-        if f.get('category') not in ('veg', 'fruit', 'flower') or f.get('unit') not in UNITS:
+        if not catalog.is_on(f.get('category')) or f.get('unit') not in UNITS:
             errors.append('Choose a type and a unit.')
         if not price or price <= 0 or price > 5000:
             errors.append('Enter a price per unit.')
@@ -96,13 +109,15 @@ def edit(listing_id=None):
             l.item, l.category, l.unit = f['item'].strip()[:60], f['category'], f['unit']
             l.price_paise, l.qty_available, l.harvest_date = round(price * 100), qty, harvest
             l.note = (f.get('note') or '').strip()[:200]
+            l.uses = ','.join(u for u in f.getlist('uses') if u in catalog.USE_LABEL)
             l.photo = photo or l.photo
             l.in_stock = qty > 0
-            l.expires_at = utcnow() + (timedelta(hours=48) if l.category in SHORT_LIFE else timedelta(days=4))
+            l.expires_at = expiry_for(l.category)
             db.session.commit()
             flash('Listing saved.')
             return redirect(url_for('seller.listings'))
-    return render_template('seller/edit.html', l=l, units=UNITS, today=date.today().isoformat())
+    return render_template('seller/edit.html', l=l, units=catalog.UNITS, cats=catalog.live_categories(),
+                           soon=catalog.coming_soon(), uses=catalog.USES, today=date.today().isoformat())
 
 
 @bp.route('/toggle/<int:listing_id>', methods=['POST'])
@@ -113,7 +128,7 @@ def toggle(listing_id):
         abort(404)
     l.in_stock = not l.in_stock
     if l.in_stock:
-        l.expires_at = utcnow() + (timedelta(hours=48) if l.category in SHORT_LIFE else timedelta(days=4))
+        l.expires_at = expiry_for(l.category)
     db.session.commit()
     return redirect(url_for('seller.listings'))
 
@@ -194,13 +209,13 @@ def new_post():
                      photo=photo, listing_id=listing.id if listing else None, ready_on=ready_on)
             db.session.add(p)
             db.session.flush()
-            label = {'ready': 'has fresh', 'growing': 'shared what is growing', 'tip': 'shared a tip'}[kind]
+            label = {'ready': 'has fresh', 'growing': 'shared what is blooming', 'tip': 'shared a garden tip'}[kind]
             what = f' {listing.item}' if listing and kind == 'ready' else ''
             for fol in Follow.query.filter_by(seller_id=current_user.id):
                 notify(db.session.get(User, fol.follower_id),
                        f'{current_user.display_name} {label}{what}.', f'/post/{p.id}')
             db.session.commit()
-            flash('Posted. Your followers have been told.')
+            flash('Posted. It shows as a story in the shop for 24 hours.')
             return redirect(url_for('seller.posts'))
     return render_template('seller/post_form.html', listings=mine, kinds=POST_KINDS,
                            today=date.today().isoformat())

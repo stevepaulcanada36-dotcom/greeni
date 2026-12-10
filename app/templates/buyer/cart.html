@@ -5,7 +5,7 @@
 {% if lines %}
 <form method="post" id="checkout">{{ csrf() }}</form>
 <div class="card">
-{% for l, q in lines %}<div class="cartrow"><span class="vegmark" aria-hidden="true"></span><div class="t"><b>{{ l.item }}</b><div class="mute">{{ rupees(l.price_paise) }} / {{ l.unit }}</div></div>{{ add_button(l) }}<span class="price" style="min-width:58px;text-align:right">{{ rupees((l.price_paise * q)|round|int) }}</span></div>{% endfor %}
+{% for l, q in lines %}<div class="cartrow"><div class="t"><b>{{ l.item }}</b><div class="mute">{{ rupees(l.price_paise) }} / {{ unit_label(l.unit) }}</div></div>{{ add_button(l) }}<span class="price" style="min-width:58px;text-align:right">{{ rupees((l.price_paise * q)|round|int) }}</span></div>{% endfor %}
 <a href="{{ url_for('buyer.seller_page', user_id=seller.id) }}" class="row" style="color:var(--g);font-weight:700;margin-top:10px">{{ icon('plus') }} Add more from {{ seller.display_name.split()[0] }}</a>
 </div>
 {% if subtotal < min_order %}<div class="alert">{{ icon('alert') }} Add {{ rupees(min_order - subtotal) }} more. The minimum order is {{ rupees(min_order) }}.</div>{% endif %}
@@ -31,6 +31,6 @@
 <div class="card row">{{ icon('shield') }}<div class="mute" style="flex:1">You can cancel for free until the grower accepts. Payment is held until 3 hours after delivery.</div></div>
 <div class="paybar"><div class="amt"><b>{{ rupees(subtotal + fee) }}</b><span class="mute">Total</span></div><button class="btn" form="checkout" {{ 'disabled' if subtotal < min_order }}>Proceed to pay {{ icon('chev') }}</button></div>
 {% else %}
-{% call empty('Your cart is empty', 'Fresh produce from your neighbours is a tap away.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Browse growers</a>{% endcall %}
+{% call empty('Your cart is empty', 'Flowers picked this morning by your neighbours are a tap away.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Browse flowers</a>{% endcall %}
 {% endif %}
 {% endblock %}

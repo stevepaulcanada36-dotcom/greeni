@@ -20,7 +20,7 @@
 
 <div class="card">
 <h2>Bill</h2>
-{% for it in o.items %}<div class="line"><span><span class="vegmark" aria-hidden="true"></span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ it.unit }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} (ordered {{ it.qty|qty }}){% endif %}</span></span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
+{% for it in o.items %}<div class="line"><span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ unit_short(it.unit) }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} (ordered {{ it.qty|qty }}){% endif %}</span></span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
 <div class="line"><span>Delivery fee</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div>
 {% if o.refunded_paise %}<div class="line save"><span>Refunded to you</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
 <div class="line total"><span>Paid</span><span class="n">{{ rupees(o.paid_paise - o.refunded_paise) }}</span></div>

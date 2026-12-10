@@ -25,6 +25,8 @@
  'heart': '<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/>',
  'phone': '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
  'logout': '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+ 'x': '<path d="M6 6l12 12M18 6L6 18"/>',
+ 'repeat': '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
  'bell': '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
  'chat': '<path d="M4 5h16v11H9l-5 4z"/>',
  'send': '<path d="M4 12l16-8-6 16-2-7z"/>',
@@ -35,6 +37,7 @@
 {# Category artwork for the circles on the home screen #}
 {% macro catart(k) %}{% if k == 'veg' %}<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 36c-6-8-9-15-9-21a9 9 0 0 1 18 0c0 6-3 13-9 21z" fill="#f27d26"/><path d="M20 8c-2-4 0-6 3-6M20 8c2-3 6-3 7-1" stroke="#2f9e44" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
 {% elif k == 'fruit' %}<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="23" r="12" fill="#ffc533"/><circle cx="16" cy="19" r="3" fill="#ffe08a"/><path d="M20 11c0-4 2-6 5-7" stroke="#6b4b2a" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M22 9c4-2 8 0 8 3-4 1-7 0-8-3z" fill="#2f9e44"/></svg>
+{% elif k == 'leaf' %}<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 35C8 28 7 14 20 4c13 10 12 24 0 31z" fill="#2f9e44"/><path d="M20 8v26M20 16l-5-4M20 22l6-5M20 28l-6-4" stroke="#bfe8c9" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
 {% elif k == 'flower' %}<svg viewBox="0 0 40 40" aria-hidden="true">{% for a in range(0,360,60) %}<ellipse cx="20" cy="11" rx="5" ry="8" fill="#fff" stroke="#e7e2d6" stroke-width="1.5" transform="rotate({{ a }} 20 19)"/>{% endfor %}<circle cx="20" cy="19" r="4.5" fill="#ffc533"/></svg>
 {% else %}<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 16h26l-3 18H10z" fill="#c98a4b"/><path d="M7 16h26" stroke="#8f5a2b" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="13" r="5" fill="#e23744"/><circle cx="22" cy="11" r="5" fill="#ffc533"/><path d="M27 15c0-5 3-8 7-8-1 4-3 7-7 8z" fill="#2f9e44"/></svg>{% endif %}{% endmacro %}
 
@@ -42,9 +45,9 @@
 
 {# ADD button / stepper. JS (app.js) swaps it in place without a reload. #}
 {% macro add_button(l, big=False) %}{% set q = cart.qty.get(l.id, 0) %}
-<div class="add{{ ' big' if big }}" data-id="{{ l.id }}" data-unit="{{ l.unit }}">
+<div class="add{{ ' big' if big }}" data-id="{{ l.id }}" data-unit="{{ l.unit }}" data-short="{{ unit_short(l.unit) }}">
 {% if q %}<form method="post" action="{{ url_for('buyer.cart_add') }}" class="step js-add">{{ csrf() }}<input type="hidden" name="listing_id" value="{{ l.id }}">
-<button name="op" value="dec" aria-label="One less">−</button><span>{{ q|qty }}{{ ' kg' if l.unit == 'kg' }}</span><button name="op" value="inc" aria-label="One more">+</button></form>
+<button name="op" value="dec" aria-label="One less">−</button><span>{{ q|qty }} {{ unit_short(l.unit) }}</span><button name="op" value="inc" aria-label="One more">+</button></form>
 {% else %}<form method="post" action="{{ url_for('buyer.cart_add') }}" class="js-add">{{ csrf() }}<input type="hidden" name="listing_id" value="{{ l.id }}"><button class="addbtn" name="op" value="inc">ADD</button></form>{% endif %}
 </div>{% endmacro %}
 
@@ -53,7 +56,8 @@
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">Picked today</span>{% endif %}</a>
 <span class="eta">{{ icon('clock') }} {{ eta(d) }} min</span>
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}"><h3>{{ l.item }}</h3></a>
-<span class="unit">per {{ l.unit }} · {{ l.seller.display_name.split()[0] }}, {{ d }} km</span>
+<span class="unit">per {{ unit_label(l.unit) }} · {{ l.seller.display_name.split()[0] }}, {{ d }} km</span>
+{% if l.use_list %}<span class="uses">{% for u in l.use_list[:2] %}<i>{{ {'pooja':'Pooja','hair':'Hair','garland':'Garland','decor':'Decor','gift':'Gift'}[u] }}</i>{% endfor %}</span>{% endif %}
 <div class="foot"><span class="price">{{ rupees(l.price_paise) }}</span>{{ add_button(l) }}</div>
 </div>{% endmacro %}
 
@@ -73,4 +77,4 @@
 {% macro empty(title, text, art='bag') %}<div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="64" r="50" fill="#e8f5ed"/><path d="M30 52h60l-6 44H36z" fill="#12823f"/><path d="M44 52v-8a16 16 0 0 1 32 0v8" stroke="#12823f" stroke-width="6" fill="none"/><circle cx="48" cy="70" r="4" fill="#fff"/><circle cx="72" cy="70" r="4" fill="#fff"/><path d="M50 82q10 8 20 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg><h2>{{ title }}</h2><p>{{ text }}</p>{{ caller() if caller }}</div>{% endmacro %}
 
 {% macro post_kind(p) %}{% if p.kind == 'ready' %}<span class="tag g">Ready now</span>{% elif p.kind == 'growing' %}<span class="tag m">{% if p.ready_on %}{% set days = (p.ready_on - today()).days %}{{ 'Ready in ' ~ days ~ ' day' ~ ('s' if days != 1 else '') if days > 0 else 'Ready about now' }}{% else %}Growing{% endif %}</span>{% else %}<span class="tag">Garden tip</span>{% endif %}{% endmacro %}
-{% macro minipost(p) %}<a class="minipost" href="{{ url_for('social.post', post_id=p.id) }}"><div class="mm">{{ photo(p.photo, p.caption or p.author.display_name) }}{{ post_kind(p) }}<span class="who">{{ p.author.display_name }}</span></div><p>{{ p.caption or 'New from the garden' }}</p></a>{% endmacro %}
+

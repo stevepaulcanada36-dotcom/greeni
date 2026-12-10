@@ -8,21 +8,27 @@ from PIL import Image, ImageDraw
 
 from .models import Listing, User, db, utcnow
 
+# Launch is flowers and pooja leaves only (no FSSAI needed). Each item:
+# name, category, unit, price in rupees, quantity, colour, uses.
 SELLERS = [
     ('9000000001', 'Lakshmi R', 'cbe-rs-puram', [
-        ('Drumstick', 'veg', 'bunch', 40, 12, (86, 140, 60)),
-        ('Curry leaves', 'veg', 'bunch', 15, 30, (40, 110, 50)),
-        ('Banana (poovan)', 'fruit', 'kg', 60, 8, (230, 190, 50)),
+        ('Jasmine (malli)', 'flower', 'mulam', 30, 25, (250, 250, 240), 'hair,pooja'),
+        ('Marigold (samanthi)', 'flower', 'g100', 25, 40, (255, 160, 20), 'pooja,garland,decor'),
+        ('Tulsi', 'leaf', 'bunch', 10, 20, (60, 130, 60), 'pooja'),
     ]),
     ('9000000002', 'Murugan K', 'cbe-saibaba-colony', [
-        ('Papaya', 'fruit', 'kg', 45, 10, (240, 140, 50)),
-        ('Guava', 'fruit', 'kg', 80, 6, (150, 190, 70)),
-        ('Jasmine (malli)', 'flower', 'bunch', 60, 15, (245, 245, 235)),
+        ('Rose (nattu)', 'flower', 'piece', 8, 40, (210, 40, 70), 'pooja,gift,decor'),
+        ('Kanakambaram', 'flower', 'mulam', 40, 12, (255, 120, 60), 'hair'),
+        ('Hibiscus (sembaruthi)', 'flower', 'piece', 3, 50, (220, 30, 40), 'pooja'),
     ]),
-    ('9000000003', 'Fatima S', 'cbe-vadavalli', [
-        ('Tomato', 'veg', 'kg', 32, 9, (210, 50, 40)),
-        ('Brinjal', 'veg', 'kg', 40, 7, (90, 50, 120)),
-        ('Lemon', 'fruit', 'piece', 5, 60, (240, 220, 60)),
+    ('9000000003', 'Fatima S', 'cbe-gandhipuram', [
+        ('Chrysanthemum (sevanthi)', 'flower', 'g100', 30, 30, (250, 220, 60), 'garland,pooja'),
+        ('Nandiyavattai', 'flower', 'g100', 20, 15, (252, 252, 252), 'pooja'),
+        ('Vilvam leaves', 'leaf', 'bunch', 15, 10, (90, 150, 60), 'pooja'),
+    ]),
+    ('9000000004', 'Selvi P', 'cbe-ramanathapuram', [
+        ('Mullai', 'flower', 'mulam', 35, 18, (245, 245, 230), 'hair,pooja'),
+        ('Lotus', 'flower', 'piece', 15, 12, (240, 130, 170), 'pooja,decor'),
     ]),
 ]
 
@@ -30,36 +36,38 @@ SELLERS = [
 def _photo(color):
     folder = current_app.config['UPLOAD_FOLDER']
     os.makedirs(folder, exist_ok=True)
-    img = Image.new('RGB', (640, 480), (232, 240, 228))
+    import math
+    img = Image.new('RGB', (640, 640), (226, 238, 224))
     d = ImageDraw.Draw(img)
-    d.ellipse((170, 90, 470, 390), fill=color, outline=(60, 80, 60), width=6)
-    d.ellipse((250, 150, 310, 200), fill=tuple(min(255, c + 50) for c in color))
+    edge = tuple(max(0, c - 60) for c in color)
+    for cx, cy, r in ((220, 250, 110), (430, 300, 95), (300, 450, 100)):   # a small cluster of blooms
+        for k in range(8):
+            a = k * math.pi / 4
+            px, py = cx + math.cos(a) * r * .55, cy + math.sin(a) * r * .55
+            d.ellipse((px - r * .45, py - r * .45, px + r * .45, py + r * .45), fill=color, outline=edge, width=3)
+        d.ellipse((cx - r * .3, cy - r * .3, cx + r * .3, cy + r * .3), fill=(250, 200, 40), outline=edge, width=3)
     name = uuid.uuid4().hex + '.jpg'
     img.save(os.path.join(folder, name), 'JPEG', quality=80)
     return name
 
 
-POSTS = [
-    ('9000000001', 'ready', 'Banana bunch cut this morning. Poovan, very sweet. About 6 kg left.', 'Banana (poovan)', None, (240, 200, 60)),
-    ('9000000002', 'growing', 'Guava tree full of flowers this year. First fruit in about 10 days.', None, 10, (120, 180, 70)),
-    ('9000000003', 'tip', 'Tip: pinch the top of your tomato plants once they reach knee height. More side shoots, more fruit.', None, None, (220, 70, 60)),
-    ('9000000002', 'ready', 'Jasmine strings for the evening. Order before 5 pm.', 'Jasmine (malli)', None, (250, 250, 240)),
+POSTS = [  # phone, kind, caption, linked item, ready in days, colour
+    ('9000000001', 'ready', 'Jasmine buds picked at 6 am. 25 mulam ready, they open by evening.', 'Jasmine (malli)', None, (250, 250, 240)),
+    ('9000000002', 'growing', 'Kanakambaram plants full of buds. More strings in about 3 days.', None, 3, (255, 120, 60)),
+    ('9000000003', 'ready', 'Sevanthi for Friday pooja. Fresh and bright.', 'Chrysanthemum (sevanthi)', None, (250, 220, 60)),
+    ('9000000004', 'tip', 'Tip: keep jasmine strings in a damp cloth in a cool place, not the fridge door.', None, None, (245, 245, 230)),
 ]
 
 
 def _seed_posts(buyer):
-    from .models import Comment, Follow, Like, Post
+    from .models import Follow, Post
     for phone, kind, caption, item, days, color in POSTS:
         u = User.query.filter_by(phone=phone).one()
         l = Listing.query.filter_by(seller_id=u.id, item=item).first() if item else None
-        p = Post(author=u, kind=kind, caption=caption, photo=_photo(color), listing=l,
-                 ready_on=date.today() + timedelta(days=days) if days else None)
-        db.session.add(p)
-        db.session.flush()
-        db.session.add(Like(post_id=p.id, user_id=buyer.id))
-    first = Post.query.order_by(Post.id).first()
-    db.session.add(Comment(post=first, user_id=buyer.id, text='Can you keep 2 kg for me tomorrow?'))
-    db.session.add(Follow(follower_id=buyer.id, seller_id=first.author_id))
+        db.session.add(Post(author=u, kind=kind, caption=caption, photo=_photo(color), listing=l,
+                            ready_on=date.today() + timedelta(days=days) if days else None))
+    first = User.query.filter_by(phone='9000000001').one()
+    db.session.add(Follow(follower_id=buyer.id, seller_id=first.id))
 
 
 def seed():
@@ -69,10 +77,10 @@ def seed():
         u = User(phone=phone, name=name, area_key=area, seller_status='active', mode='sell',
                  upi_id=name.split()[0].lower() + '@okbank', upi_name=name, home_checked=True)
         db.session.add(u)
-        for i, (item, cat, unit, price, qty, color) in enumerate(items):
+        for i, (item, cat, unit, price, qty, color, uses) in enumerate(items):
             db.session.add(Listing(seller=u, item=item, category=cat, unit=unit, price_paise=price * 100,
                                    qty_available=qty, harvest_date=date.today() - timedelta(days=i % 2),
-                                   photo=_photo(color), note='Picked this morning. No pesticide sprays.',
+                                   photo=_photo(color), note='Picked at 6 am. No sprays.', uses=uses,
                                    expires_at=utcnow() + timedelta(days=2)))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))
@@ -81,5 +89,5 @@ def seed():
     db.session.flush()
     _seed_posts(buyer)
     db.session.commit()
-    return ('Sample data added. Sign in as buyer 9000000005, sellers 9000000001-3, rider 9000000009, '
+    return ('Sample data added. Sign in as buyer 9000000005, sellers 9000000001-4, rider 9000000009, '
             'admin = ADMIN_PHONE (default 9000000000).')

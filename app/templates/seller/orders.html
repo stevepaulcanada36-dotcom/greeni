@@ -6,7 +6,7 @@
 {% for o in orders %}
 <div class="job">
 <div class="row"><b>{{ o.code }}</b>{{ status(o) }}<span class="sp mute">{{ o.paid_at|when }}</span></div>
-<div style="margin:10px 0">{% for it in o.items %}<div class="line"><span><span class="vegmark" aria-hidden="true"></span>{{ it.item }}</span><span class="n"><b>{{ it.qty|qty }} {{ it.unit }}</b></span></div>{% endfor %}</div>
+<div style="margin:10px 0">{% for it in o.items %}<div class="line"><span>{{ it.item }}</span><span class="n"><b>{{ it.qty|qty }} {{ unit_short(it.unit) }}</b></span></div>{% endfor %}</div>
 <div class="line total" style="font-size:15px"><span>You get</span><span class="n">{{ rupees(((o.final_subtotal_paise if o.final_subtotal_paise is not none else o.subtotal_paise) * (100 - o.commission_pct) / 100)|round|int) }}</span></div>
 {% if o.status == 'placed' %}
 <form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<button class="btn warn" name="action" value="decline">Reject</button><button class="btn" name="action" value="accept" style="flex:1">Accept order</button></form>
@@ -19,5 +19,5 @@
 <form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" style="margin-top:10px">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button class="btn sm ghost" name="action" value="rate" style="margin-top:8px">Send</button></form>
 {% endif %}
 </div>
-{% else %}{% call empty('No orders yet', 'New orders appear here. Keep your produce in stock to get found.') %}{% endcall %}{% endfor %}
+{% else %}{% call empty('No orders yet', 'New orders appear here. List the flowers you picked today to get found.') %}{% endcall %}{% endfor %}
 {% endblock %}

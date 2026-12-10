@@ -45,7 +45,7 @@ def _need(order, *states):
 
 
 # 2. Browse and order
-def create(buyer, lines, slot, drop_area, address_note):
+def create(buyer, lines, slot, drop_area, address_note, min_paise=None):
     """lines: [(listing, qty)] from one seller."""
     if not lines:
         raise FlowError('Your cart is empty.')
@@ -76,8 +76,9 @@ def create(buyer, lines, slot, drop_area, address_note):
         total += line
         order.items.append(OrderItem(listing=listing, item=listing.item, unit=listing.unit,
                                      price_paise=listing.price_paise, qty=qty))
-    if total < cfg.get('min_order') * 100:
-        raise FlowError(f"Minimum order is {money.rupees(cfg.get('min_order') * 100)} before delivery.")
+    floor = cfg.get('min_order') * 100 if min_paise is None else min_paise
+    if total < floor:
+        raise FlowError(f"Minimum order is {money.rupees(floor)} before delivery.")
     order.subtotal_paise = total
     db.session.add(order)
     _log(order, buyer, 'Order created')
@@ -358,9 +359,14 @@ def sweep(now=None):
         cancel(o, None, 'No rider was free')
         done += 1
     stale = now - timedelta(hours=1)
+    stale_sub = now - timedelta(hours=3)   # daily-flower orders: until about 9 pm to pay
     for o in Order.query.filter(Order.status == 'pending_payment', Order.created_at < stale).all():
+        if o.subscription_id and o.created_at >= stale_sub:
+            continue
         cancel(o, None, 'Payment not completed')
         done += 1
+    from .subscriptions import make_due
+    done += make_due(now)
     for o in Order.query.filter(Order.status == 'delivered', Order.complaint_deadline < now).all():
         settle(o)
         done += 1

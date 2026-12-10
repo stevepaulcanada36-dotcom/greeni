@@ -31,7 +31,7 @@ def people(app):
     buyer = User(phone='9000000005', name='Priya', area_key='cbe-saibaba-colony')
     rider = User(phone='9000000009', name='Arun', area_key='cbe-rs-puram', rider_status='approved', rider_online=True)
     admin = User(phone='9000000000', name='Admin', area_key='cbe-rs-puram', is_admin=True)
-    listing = Listing(seller=seller, item='Drumstick', category='veg', unit='kg', price_paise=6000,
+    listing = Listing(seller=seller, item='Marigold', category='flower', unit='kg', price_paise=6000,
                       qty_available=10, photo='x.jpg', expires_at=utcnow() + timedelta(days=1))
     db.session.add_all([seller, buyer, rider, admin, listing])
     db.session.commit()

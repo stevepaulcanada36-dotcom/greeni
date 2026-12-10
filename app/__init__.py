@@ -93,6 +93,21 @@ def create_app(config_name=None):
         except (TypeError, ValueError):
             return x or ''
 
+    @app.template_filter('unit')
+    def unit_filter(code):
+        from .catalog import UNIT_LABEL
+        return UNIT_LABEL.get(code, code)
+
+    @app.template_global('unit_label')
+    def unit_label(code):
+        from .catalog import UNIT_LABEL
+        return UNIT_LABEL.get(code, code)
+
+    @app.template_global('unit_short')
+    def unit_short(code):
+        from .catalog import UNIT_SHORT
+        return UNIT_SHORT.get(code, code)
+
     @app.template_filter('ago')
     def ago(dt):
         from .models import utcnow

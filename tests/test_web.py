@@ -36,8 +36,8 @@ def test_full_order_through_the_screens(app, people):
     login(buyer, p['buyer'].phone); login(seller, p['seller'].phone); login(rider, p['rider'].phone)
 
     r = buyer.get('/')
-    assert b'Drumstick' in r.data
-    for _ in range(5):  # 1 kg, then +0.5 kg steps up to 3 kg
+    assert b'Marigold' in r.data
+    for _ in range(9):  # 1 kg, then +0.25 kg steps up to 3 kg
         r = buyer.post('/cart/add', data={'listing_id': p['listing'].id, 'op': 'inc'},
                        headers={'Accept': 'application/json'})
     assert r.get_json()['qty'] == 3 and r.get_json()['count'] == 1
@@ -76,7 +76,7 @@ def test_cart_stepper_and_one_grower_rule(app, people):
     from app.models import Listing, User, db
     other = User(phone='9000000002', name='Murugan K', area_key='cbe-rs-puram', seller_status='active')
     db.session.add(other)
-    papaya = Listing(seller=other, item='Papaya', category='fruit', unit='piece', price_paise=4000,
+    papaya = Listing(seller=other, item='Rose', category='flower', unit='piece', price_paise=4000,
                      qty_available=2, expires_at=people['listing'].expires_at)
     db.session.add(papaya)
     db.session.commit()
@@ -99,10 +99,10 @@ def test_cart_stepper_and_one_grower_rule(app, people):
 def test_pages_render(app, people):
     c = app.test_client()
     login(c, people['buyer'].phone)
-    for url in ['/', '/?cat=veg', '/search?q=drum', f"/item/{people['listing'].id}",
+    for url in ['/', '/?cat=flower', '/?f=pooja', '/subscriptions', '/search?q=mari', f"/item/{people['listing'].id}",
                 f"/seller/{people['seller'].id}", '/cart', '/orders', '/profile']:
         assert c.get(url).status_code == 200, url
-    assert b'Drumstick' in c.get('/search?q=drum').data
+    assert b'Marigold' in c.get('/search?q=mari').data
     s = app.test_client()
     login(s, people['seller'].phone)
     s.post('/mode/sell')

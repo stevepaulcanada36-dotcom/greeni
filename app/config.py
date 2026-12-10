@@ -50,7 +50,10 @@ class Config:
         'rider_minutes': 10,        # no rider by then: cancel and refund
         'complaint_hours': 3,       # buyer's check window after delivery
         'gateway_pct': 2,           # payment gateway fee, paid by us
-        'auto_refund_limit': 100,   # first small complaints refunded automatically
+        'auto_refund_limit': 100,
+        'sell_veg': 0,              # 1 once FSSAI registration is done
+        'sell_fruit': 0,            # 1 once FSSAI registration is done
+        'sub_cutoff_hour': 18,      # daily flower orders for tomorrow are made at this hour (IST)   # first small complaints refunded automatically
     }
 
 

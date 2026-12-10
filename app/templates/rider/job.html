@@ -9,11 +9,11 @@
 
 {% if o.status == 'rider' %}
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<h2>{{ icon('scale') }} Weigh at pickup</h2>
-<p class="mute">Hang the bag on your stamped scale and show the seller the reading. The buyer pays only for what you weigh.</p>
-{% for it in o.items %}<label for="w{{ it.id }}">{{ it.item }}: ordered {{ it.qty|qty }} {{ it.unit }}</label>
+<h2>{{ icon('scale') }} Count or weigh at pickup</h2>
+<p class="mute">Weigh loose flowers on your stamped scale; count strings, pieces and bunches. Show the seller, then enter what you found. The buyer pays only for that.</p>
+{% for it in o.items %}<label for="w{{ it.id }}">{{ it.item }}: ordered {{ it.qty|qty }} {{ unit_short(it.unit) }}</label>
 <input id="w{{ it.id }}" name="w{{ it.id }}" type="number" step="0.01" min="0" value="{{ it.qty|qty }}" required inputmode="decimal">{% endfor %}
-<label for="photo">{{ icon('camera') }} Photo of the scale reading</label>
+<label for="photo">{{ icon('camera') }} Photo of the scale reading or the counted flowers</label>
 <input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
 {% if not o.seller.home_checked %}<label for="home_photo">{{ icon('camera') }} First order from this grower: photo of the garden or tree</label>
 <input id="home_photo" name="home_photo" type="file" accept="image/*" capture="environment" required>{% endif %}
@@ -21,7 +21,7 @@
 <input id="pickup_code" name="pickup_code" inputmode="numeric" maxlength="4" required placeholder="4 digits" style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
 <button class="btn wide" name="action" value="pickup" style="margin-top:14px">Seller agreed · Picked up</button>
 </form>
-<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Produce not as listed?</summary>
+<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Flowers not as listed?</summary>
 <form method="post" style="margin-top:10px">{{ csrf() }}<input name="reason" placeholder="Spoiled, wrong item, far less than ordered" aria-label="Reason"><button class="btn warn wide" name="action" value="refuse" style="margin-top:10px">Refuse pickup (buyer refunded)</button></form></details>
 {% elif o.status == 'picked' %}
 <form method="post" class="card">{{ csrf() }}

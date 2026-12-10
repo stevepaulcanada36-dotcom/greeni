@@ -9,7 +9,7 @@
 {% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" style="margin-top:12px">{{ csrf() }}<button class="btn sm {{ 'light' if followed else 'ghost' }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ icon('heart') }} {{ 'Following' if followed else 'Follow for harvest alerts' }}</button></form>{% endif %}
 <div class="trust">{{ icon('shield') }}<span>{% if s.home_checked %}A Greeni rider has seen this garden.{% else %}Garden check happens on the first pickup.{% endif %} Payouts go to a UPI name matching the profile.</span></div>
 </section>
-<nav class="tabbar"><a class="{{ 'on' if tab != 'posts' }}" href="{{ url_for('buyer.seller_page', user_id=s.id) }}">Produce</a><a class="{{ 'on' if tab == 'posts' }}" href="{{ url_for('buyer.seller_page', user_id=s.id, tab='posts') }}">Garden posts ({{ posts|length }})</a></nav>
+<nav class="tabbar"><a class="{{ 'on' if tab != 'posts' }}" href="{{ url_for('buyer.seller_page', user_id=s.id) }}">Flowers</a><a class="{{ 'on' if tab == 'posts' }}" href="{{ url_for('buyer.seller_page', user_id=s.id, tab='posts') }}">Garden posts ({{ posts|length }})</a></nav>
 {% if tab == 'posts' %}
 {% if posts %}<div class="pgrid" style="margin-top:12px">{% for p in posts %}<a href="{{ url_for('social.post', post_id=p.id) }}">{{ photo(p.photo, p.caption or 'Garden post') }}<span class="k">{{ post_kind(p) }}</span></a>{% endfor %}</div>
 {% else %}{% call empty('No posts yet', 'This grower has not shared garden photos yet.') %}{% endcall %}{% endif %}
@@ -17,8 +17,8 @@
 {% for group, ls in groups.items() %}
 <div class="sec pad"><h2>{{ group }} ({{ ls|length }})</h2></div>
 <div class="menu">{% for l in ls %}
-<div class="mi"><div class="txt"><span class="vegmark" aria-hidden="true"></span><h3 style="display:inline">{{ l.item }}</h3>
-<div class="price" style="margin-top:4px">{{ rupees(l.price_paise) }} <span class="mute" style="font-weight:500">/ {{ l.unit }}</span></div>
+<div class="mi"><div class="txt"><h3 style="display:inline">{{ l.item }}</h3>
+<div class="price" style="margin-top:4px">{{ rupees(l.price_paise) }} <span class="mute" style="font-weight:500">/ {{ unit_label(l.unit) }}</span></div>
 <p>{{ l.note or 'Home-grown.' }}{% if l.harvest_date %} Picked {{ 'today' if l.harvest_date == today() else l.harvest_date.strftime('%d %b') }}.{% endif %}</p></div>
 <div class="pic"><a class="img" href="{{ url_for('buyer.item', listing_id=l.id) }}" style="display:block">{{ photo(l.photo, l.item) }}</a>{% if s.id != current_user.id %}{{ add_button(l) }}{% endif %}</div></div>
 {% endfor %}</div>

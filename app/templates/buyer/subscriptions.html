@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, catart, empty with context %}
+{% block title %}Daily flowers · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.home') %}{% set back_title = 'Daily flowers' %}{% set back_sub = 'Morning deliveries, 7–10 am' %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+{% for o in due %}<a class="card alert" href="{{ url_for('buyer.pay', order_id=o.id) }}">{{ icon('alert') }}<div style="flex:1"><b>Pay for tomorrow's {{ o.items[0].item }}</b><div class="mute">{{ rupees(o.paid_paise) }} · pay by 9 pm or it is skipped</div></div>{{ icon('chev') }}</a>{% endfor %}
+{% for s in rows %}
+<div class="card">
+<div class="row">{% if s.listing.photo %}<img src="{{ url_for('media', name=s.listing.photo) }}" alt="" style="width:56px;height:56px;border-radius:12px;object-fit:cover">{% endif %}
+<div style="flex:1"><b>{{ s.listing.item }}</b> <span class="mute">× {{ s.qty|qty }} {{ unit_short(s.listing.unit) }}</span><div class="mute">{{ s.listing.seller.display_name }} · {{ describe(s.day_list) }}</div>
+{% if s.active %}{% set nd = next_delivery(s) %}<div class="tag g" style="margin-top:6px">Next: {{ nd.strftime('%a %d %b') if nd else '–' }}</div>{% else %}<div class="tag" style="margin-top:6px">Paused</div>{% endif %}</div></div>
+<form method="post" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<input type="hidden" name="id" value="{{ s.id }}"><button class="btn sm ghost" name="action" value="pause" style="flex:1">{{ 'Resume' if not s.active else 'Pause' }}</button><button class="btn sm warn" name="action" value="stop" style="flex:1">Stop</button></form>
+</div>
+{% else %}{% call empty('No daily flowers yet', 'Open any flower or pooja leaf and tap "Get it daily". Jasmine every morning, or marigold on Fridays.') %}<a class="btn" href="{{ url_for('buyer.home', cat='flower') }}" style="margin-top:12px">Browse flowers</a>{% endcall %}{% endfor %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo with context %}
+{% block title %}Daily {{ l.item }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.item', listing_id=l.id) %}{% set back_title = 'Daily flowers' %}{% set back_sub = l.item ~ ' from ' ~ l.seller.display_name %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<div class="card row">{% if l.photo %}<img src="{{ url_for('media', name=l.photo) }}" alt="" style="width:64px;height:64px;border-radius:12px;object-fit:cover">{% endif %}<div style="flex:1"><b>{{ l.item }}</b><div class="mute">{{ rupees(l.price_paise) }} / {{ unit_label(l.unit) }} · {{ l.seller.display_name }}, {{ dist }} km</div></div></div>
+<form method="post" class="card">{{ csrf() }}
+<label for="qty">How much each time ({{ unit_label(l.unit) }})</label>
+<div class="row" style="flex-wrap:nowrap"><input id="qty" name="qty" type="number" min="1" max="20" step="{{ '0.25' if l.unit == 'kg' else '1' }}" value="{{ [((sub_min / l.price_paise)|round(0, 'ceil'))|int, 1]|max }}" required></div>
+<label>Which days</label>
+<div class="chips" style="padding:0;margin:0;flex-wrap:wrap">{% for d in day_names %}<label class="chip check"><input type="checkbox" name="days" value="{{ loop.index0 }}" checked>{{ d }}</label>{% endfor %}</div>
+<p class="mute">Only pooja days? Untick the rest, for example keep Tue and Fri.</p>
+<label for="address_note">House, street, landmark</label>
+<input id="address_note" name="address_note" value="{{ last_address }}" required>
+<div class="line" style="margin-top:14px"><span>Delivery each time</span><span class="n">{{ rupees(fee) }}</span></div>
+<p class="mute">Delivered 7–10 am. At 6 pm the evening before, we make the order and send you a payment link; pay by 9 pm to confirm. Pause or stop any time. Daily orders start at {{ rupees(sub_min) }}.</p>
+<button class="btn wide" style="margin-top:8px">{{ icon('repeat') }} Start daily flowers</button>
+</form>
+{% endblock %}
