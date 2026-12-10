@@ -1,6 +1,6 @@
 # Greeni
 
-Home-grown fruit, vegetables and flowers from neighbours' gardens, ordered like a food-delivery app and delivered by local riders. The pilot starts in Coimbatore, then Chennai.
+Home-grown fruit, vegetables and flowers from neighbours' gardens, ordered like a food-delivery app and delivered by local riders. Greeni launches in Chennai and Coimbatore, with flowers first.
 
 One account has three modes: **Buy**, **Sell** and **Ride**. Admins get an extra Admin tab.
 
@@ -66,7 +66,7 @@ Tests: `.venv\Scripts\python -m pytest -q`
 ## Live demo and videos
 
 - Live demo: https://greeni-demo.onrender.com (Render free plan, Singapore). Sign-in codes are shown on screen and payments are simulated. The sample data is rebuilt on every deploy and restart, so testers can't break it for long. The first visit after a quiet spell takes about a minute while the free server wakes.
-  Sign in as buyer 9000000005, growers 9000000001-4, rider 9000000009, admin 9000000000.
+  Coimbatore: buyer 9000000005, growers 9000000001-4, rider 9000000009. Chennai: buyer 9000000015, growers 9000000011-13, rider 9000000019. Admin 9000000000.
 - Videos: `demo/record.py` drives the app in a phone frame and adds an Indian English voiceover (Microsoft Edge neural voice), then joins them with ffmpeg. It uses its own fresh database under `demo/out`.
 
       pip install edge-tts playwright && playwright install chromium

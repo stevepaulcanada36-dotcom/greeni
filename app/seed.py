@@ -30,6 +30,20 @@ SELLERS = [
         ('Mullai', 'flower', 'mulam', 35, 18, (245, 245, 230), 'hair,pooja'),
         ('Lotus', 'flower', 'piece', 15, 12, (240, 130, 170), 'pooja,decor'),
     ]),
+    # Chennai
+    ('9000000011', 'Kamala V', 'che-mylapore', [
+        ('Jasmine (Madurai malli)', 'flower', 'mulam', 35, 30, (250, 250, 240), 'hair,pooja'),
+        ('Arali', 'flower', 'g100', 20, 20, (240, 110, 150), 'pooja,garland'),
+        ('Thulasi', 'leaf', 'bunch', 10, 25, (60, 130, 60), 'pooja'),
+    ]),
+    ('9000000012', 'Ravi S', 'che-adyar', [
+        ('Marigold (orange)', 'flower', 'g100', 22, 50, (255, 140, 0), 'pooja,garland,decor'),
+        ('Sampangi', 'flower', 'mulam', 45, 10, (250, 245, 200), 'hair,garland'),
+    ]),
+    ('9000000013', 'Banu A', 'che-anna-nagar', [
+        ('Rose (paneer)', 'flower', 'piece', 10, 35, (230, 60, 110), 'pooja,gift,decor'),
+        ('Lotus', 'flower', 'piece', 18, 10, (240, 130, 170), 'pooja,decor'),
+    ]),
 ]
 
 
@@ -55,6 +69,7 @@ POSTS = [  # phone, kind, caption, linked item, ready in days, colour
     ('9000000001', 'ready', 'Jasmine buds picked at 6 am. 25 mulam ready, they open by evening.', 'Jasmine (malli)', None, (250, 250, 240)),
     ('9000000002', 'growing', 'Kanakambaram plants full of buds. More strings in about 3 days.', None, 3, (255, 120, 60)),
     ('9000000003', 'ready', 'Sevanthi for Friday pooja. Fresh and bright.', 'Chrysanthemum (sevanthi)', None, (250, 220, 60)),
+    ('9000000011', 'ready', 'Madurai malli from our Mylapore terrace, picked at 5:30 am for temple mornings.', 'Jasmine (Madurai malli)', None, (250, 250, 240)),
     ('9000000004', 'tip', 'Tip: keep jasmine strings in a damp cloth in a cool place, not the fridge door.', None, None, (245, 245, 230)),
 ]
 
@@ -100,11 +115,18 @@ def seed():
                                    expires_at=utcnow() + timedelta(days=2)))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))
+    db.session.add(User(phone='9000000019', name='Karthik (rider)', area_key='che-mylapore', rider_status='approved',
+                        rider_online=True, vehicle_note='Scooter', mode='ride'))
     buyer = User(phone='9000000005', name='Priya (buyer)', area_key='cbe-rs-puram')
-    db.session.add(buyer)
+    chennai = User(phone='9000000015', name='Meena (buyer)', area_key='che-mylapore')
+    db.session.add_all([buyer, chennai])
     db.session.flush()
+    from .models import Address
+    db.session.add(Address(user_id=chennai.id, label='Home', area_key='che-mylapore',
+                           note='7, Kutchery Road, near Kapaleeshwarar temple', is_default=True))
     _seed_posts(buyer)
     _seed_extras(buyer)
     db.session.commit()
-    return ('Sample data added. Sign in as buyer 9000000005, sellers 9000000001-4, rider 9000000009, '
-            'admin = ADMIN_PHONE (default 9000000000).')
+    return ('Sample data added. Coimbatore: buyer 9000000005, growers 9000000001-4, rider 9000000009. '
+            'Chennai: buyer 9000000015, growers 9000000011-13, rider 9000000019. '
+            'Admin = ADMIN_PHONE (default 9000000000).')

@@ -3,7 +3,7 @@ homes stay private. Coordinates are approximate area centres."""
 from math import asin, cos, radians, sin, sqrt
 
 AREAS = {
-    # Coimbatore (opens first)
+    # Coimbatore (launch city)
     'cbe-rs-puram': ('RS Puram', 'Coimbatore', 11.0089, 76.9500),
     'cbe-saibaba-colony': ('Saibaba Colony', 'Coimbatore', 11.0247, 76.9420),
     'cbe-vadavalli': ('Vadavalli', 'Coimbatore', 11.0263, 76.9030),
@@ -14,7 +14,7 @@ AREAS = {
     'cbe-singanallur': ('Singanallur', 'Coimbatore', 10.9990, 77.0320),
     'cbe-kavundampalayam': ('Kavundampalayam', 'Coimbatore', 11.0460, 76.9450),
     'cbe-thudiyalur': ('Thudiyalur', 'Coimbatore', 11.0790, 76.9440),
-    # Chennai (second city)
+    # Chennai (launch city)
     'che-adyar': ('Adyar', 'Chennai', 13.0012, 80.2565),
     'che-besant-nagar': ('Besant Nagar', 'Chennai', 13.0002, 80.2668),
     'che-mylapore': ('Mylapore', 'Chennai', 13.0368, 80.2676),
