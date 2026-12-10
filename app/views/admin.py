@@ -5,7 +5,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from flask_login import current_user
 from sqlalchemy import func
 
-from ..models import Comment, Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
+from ..models import Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
 from ..areas import area_name
 from ..services import orders as flow
 from ..services import settings as cfg
@@ -119,6 +119,9 @@ def settings():
     labels = {
         'commission_pct': ('Our commission', '%'), 'delivery_fee': ('Delivery fee, to the rider', '₹'),
         'delivery_per_km': ('Extra delivery fee per km after 2 km (0 = flat)', '₹'),
+        'sell_veg': ('Sell vegetables (1 = on, only after FSSAI registration)', ''),
+        'sell_fruit': ('Sell fruit (1 = on, only after FSSAI registration)', ''),
+        'sub_cutoff_hour': ('Daily flowers: make tomorrow\'s orders at (hour, India time)', 'h'),
         'min_order': ('Minimum order', '₹'), 'radius_km': ('Delivery radius', 'km'),
         'accept_minutes': ('Seller must accept within', 'min'),
         'ready_minutes': ('Buyer may cancel if not packed after', 'min'),
@@ -205,13 +208,9 @@ def insights():
 @admin_required
 def moderation():
     if request.method == 'POST':
-        kind, oid = request.form.get('kind'), int(request.form.get('id', 0))
-        row = db.session.get(Post if kind == 'post' else Comment, oid) or abort(404)
+        row = db.session.get(Post, int(request.form.get('id', 0))) or abort(404)
         row.hidden = not row.hidden
-        if kind == 'comment':
-            row.reported = False
         db.session.commit()
         return redirect(url_for('admin.moderation'))
     return render_template('admin/moderation.html',
-                           reported=Comment.query.filter_by(reported=True, hidden=False).all(),
                            posts=Post.query.order_by(Post.id.desc()).limit(30).all())

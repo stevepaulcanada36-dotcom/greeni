@@ -1,16 +1,13 @@
-{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo, add_button, post_kind with context %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, photo, add_button, post_kind with context %}
 {% block title %}{{ p.author.display_name }} · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('social.feed') %}{% set back_title = p.author.display_name %}{% set back_sub = 'Post' %}{% include '_back.html' %}{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.seller_page', user_id=p.author_id, tab='posts') %}{% set back_title = p.author.display_name %}{% set back_sub = 'Garden update · ' ~ p.created_at|ago %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-{% set liked = [p.id] if liked else [] %}{% set following = [p.author_id] if followed else [] %}
-{% include 'social/_post.html' %}
-<section class="card" id="comments">
-<h2>Comments</h2>
-{% for c in comments %}<div class="comment"><span class="avatar">{{ c.user.display_name[0] }}</span><div style="flex:1"><b>{{ c.user.display_name }}</b> {{ c.text }}<div class="row" style="gap:4px"><span class="mute">{{ c.created_at|ago }}</span>
-{% if c.user_id == current_user.id or p.author_id == current_user.id or current_user.is_admin %}<form method="post" action="{{ url_for('social.comment_action', comment_id=c.id, action='delete') }}">{{ csrf() }}<button class="lnk">Delete</button></form>{% endif %}
-{% if c.user_id != current_user.id and not c.reported %}<form method="post" action="{{ url_for('social.comment_action', comment_id=c.id, action='report') }}">{{ csrf() }}<button class="lnk">Report</button></form>{% endif %}</div></div></div>
-{% else %}<p class="mute">No comments yet. Ask {{ p.author.display_name.split()[0] }} how they grow it.</p>{% endfor %}
-<form method="post" class="row" style="flex-wrap:nowrap;margin-top:12px">{{ csrf() }}<input name="text" maxlength="300" placeholder="Add a comment..." aria-label="Comment" required><button class="iconbtn" style="background:var(--g);color:#fff" aria-label="Send">{{ icon('send') }}</button></form>
-<p class="mute" style="margin-top:8px">Be kind. Comments can be reported and are removed if they break the rules.</p>
-</section>
+<div class="postview">{{ photo(p.photo, p.caption or 'Garden photo') }}{{ post_kind(p) }}</div>
+{% if p.caption %}<div class="pad" style="margin-top:12px;font-size:15.5px">{{ p.caption }}</div>{% endif %}
+{% if p.listing and p.listing.is_live and p.author_id != current_user.id %}
+<div class="card shopbar" style="margin-top:12px">{% if p.listing.photo %}<img src="{{ url_for('media', name=p.listing.photo) }}" alt="">{% endif %}<div style="flex:1"><b>{{ p.listing.item }}</b><div class="mute">{{ rupees(p.listing.price_paise) }} / {{ unit_label(p.listing.unit) }}</div></div>{{ add_button(p.listing) }}</div>
+{% endif %}
+<a class="card row" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}"><span class="avatar">{{ p.author.display_name[0] }}</span><div style="flex:1"><b>{{ p.author.display_name }}</b><div class="mute">{{ area_name(p.author.area_key).split(',')[0] }}{% if d is not none %} · {{ d }} km{% endif %}</div></div><span class="btn sm ghost">See flowers</span></a>
+{% if more %}<div class="sec pad"><h2>More from this garden</h2></div>
+<div class="pgrid">{% for m in more %}<a href="{{ url_for('social.post', post_id=m.id) }}">{{ photo(m.photo, m.caption or 'Garden post') }}</a>{% endfor %}</div>{% endif %}
 {% endblock %}

@@ -1,15 +1,11 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, post_kind with context %}
 {% block title %}Moderation · Admin{% endblock %}
-{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Posts and comments" %}{% include '_partner.html' %}{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Garden posts" %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="chips"><a class="chip" href="{{ url_for('admin.dashboard') }}">Back to dashboard</a></div>
-<div class="card"><h2>Reported comments ({{ reported|length }})</h2>
-{% for c in reported %}<div class="comment"><div style="flex:1"><b>{{ c.user.display_name }}</b> on <a href="{{ url_for('social.post', post_id=c.post_id) }}">{{ c.post.author.display_name }}'s post</a>: {{ c.text }}</div>
-<form method="post">{{ csrf() }}<input type="hidden" name="kind" value="comment"><input type="hidden" name="id" value="{{ c.id }}"><button class="btn sm warn">Hide</button></form></div>
-{% else %}<p class="mute">Nothing reported.</p>{% endfor %}</div>
 <div class="card"><h2>Latest posts</h2>
 {% for p in posts %}<div class="comment"><a href="{{ url_for('social.post', post_id=p.id) }}" style="width:56px;height:56px;border-radius:8px;overflow:hidden;flex:none;background:var(--gbg)"><img src="{{ url_for('media', name=p.photo) }}" alt="" style="width:100%;height:100%;object-fit:cover"></a>
 <div style="flex:1"><b>{{ p.author.display_name }}</b> {{ post_kind(p) }}{% if p.hidden %} <span class="tag r">Hidden</span>{% endif %}<div class="mute">{{ p.caption or 'No caption' }}</div></div>
-<form method="post">{{ csrf() }}<input type="hidden" name="kind" value="post"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm {{ 'ghost' if p.hidden else 'warn' }}">{{ 'Show' if p.hidden else 'Hide' }}</button></form></div>
+<form method="post">{{ csrf() }}<input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm {{ 'ghost' if p.hidden else 'warn' }}">{{ 'Show' if p.hidden else 'Hide' }}</button></form></div>
 {% else %}<p class="mute">No posts yet.</p>{% endfor %}</div>
 {% endblock %}

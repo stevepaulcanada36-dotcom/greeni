@@ -80,8 +80,9 @@ class Listing(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     item = db.Column(db.String(60), nullable=False)
-    category = db.Column(db.String(10), nullable=False)  # fruit | veg | flower
-    unit = db.Column(db.String(10), nullable=False)      # kg | bunch | piece
+    category = db.Column(db.String(10), nullable=False)  # flower | leaf | veg | fruit (see catalog.py)
+    unit = db.Column(db.String(10), nullable=False)      # mulam | g100 | bunch | piece | kg
+    uses = db.Column(db.String(60), default='')          # comma list: pooja,hair,garland,decor,gift
     price_paise = db.Column(db.Integer, nullable=False)  # per unit
     qty_available = db.Column(db.Float, nullable=False)
     harvest_date = db.Column(db.Date)
@@ -94,8 +95,13 @@ class Listing(db.Model):
     seller = db.relationship('User')
 
     @property
+    def use_list(self):
+        return [u for u in (self.uses or '').split(',') if u]
+
+    @property
     def is_live(self):
-        return self.in_stock and self.qty_available > 0 and (
+        from .catalog import is_on
+        return self.in_stock and self.qty_available > 0 and is_on(self.category) and (
             self.expires_at is None or self.expires_at > utcnow())
 
 
@@ -108,6 +114,7 @@ class Order(db.Model):
     drop_area = db.Column(db.String(40))
     address_note = db.Column(db.String(200))   # shown to the rider only after accepting
     slot = db.Column(db.String(10), default='now')
+    subscription_id = db.Column(db.Integer, db.ForeignKey('subscription.id'))
 
     subtotal_paise = db.Column(db.Integer, default=0)        # what the buyer ordered
     delivery_fee_paise = db.Column(db.Integer, default=0)
@@ -222,7 +229,8 @@ class Setting(db.Model):
 
 
 class Post(db.Model):
-    """A grower's update: what's ready now, what's growing, or a tip."""
+    """A grower's update: what's ready now, what's growing, or a tip.
+    Shown on the grower's profile; for 24 hours it is also a story in the shop."""
     id = db.Column(db.Integer, primary_key=True)
     author_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     kind = db.Column(db.String(8), default='ready')  # ready | growing | tip
@@ -235,27 +243,11 @@ class Post(db.Model):
 
     author = db.relationship('User')
     listing = db.relationship('Listing')
-    comments = db.relationship('Comment', backref='post', order_by='Comment.id', cascade='all, delete-orphan')
-    likes = db.relationship('Like', backref='post', cascade='all, delete-orphan')
 
-
-class Like(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    post_id = db.Column(db.Integer, db.ForeignKey('post.id'), nullable=False, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    __table_args__ = (db.UniqueConstraint('post_id', 'user_id'),)
-
-
-class Comment(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    post_id = db.Column(db.Integer, db.ForeignKey('post.id'), nullable=False, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    text = db.Column(db.String(300), nullable=False)
-    reported = db.Column(db.Boolean, default=False)
-    hidden = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=utcnow)
-
-    user = db.relationship('User')
+    @property
+    def is_story(self):
+        from datetime import timedelta
+        return self.created_at > utcnow() - timedelta(hours=24)
 
 
 class Notification(db.Model):
@@ -265,3 +257,25 @@ class Notification(db.Model):
     url = db.Column(db.String(120), default='/')
     read = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Subscription(db.Model):
+    """Daily flowers: e.g. 2 mulam of jasmine every Tuesday and Friday for pooja.
+    Each evening the next morning's order is made and the buyer is asked to pay
+    (UPI Autopay can replace that step once payments are connected)."""
+    id = db.Column(db.Integer, primary_key=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False)
+    qty = db.Column(db.Float, nullable=False)
+    days = db.Column(db.String(13), default='0,1,2,3,4,5,6')  # Monday = 0
+    address_note = db.Column(db.String(200), default='')
+    active = db.Column(db.Boolean, default=True)
+    last_made = db.Column(db.Date)        # the delivery date of the last order made
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    buyer = db.relationship('User')
+    listing = db.relationship('Listing')
+
+    @property
+    def day_list(self):
+        return [int(d) for d in (self.days or '').split(',') if d.strip().isdigit()]

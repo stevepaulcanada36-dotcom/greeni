@@ -1,38 +1,50 @@
-{% extends 'base.html' %}{% from 'macros.html' import icon, catart, prod, store_card, minipost, empty with context %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, catart, prod, store_card, photo, add_button, post_kind, empty with context %}
 {% block header %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
-<section class="hero">
-<div><h2>Grown next door, at your door</h2><p>Home-grown produce from neighbours within 5 km. The rider weighs every bag, so you pay only for what's there.</p></div>
-<svg class="art" viewBox="0 0 96 96" aria-hidden="true"><path d="M12 44h72l-8 40H20z" fill="#0b5c2c"/><path d="M12 44h72" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".5"/><circle cx="34" cy="38" r="12" fill="#ff9f1c"/><circle cx="56" cy="34" r="13" fill="#e23744"/><path d="M66 42c0-14 8-22 20-24-2 12-8 20-20 24z" fill="#9be2b1"/><circle cx="52" cy="30" r="3" fill="#fff" opacity=".6"/></svg>
+<section class="hero slim">
+<div><h2>Today's flowers, from home gardens</h2><p>Jasmine, marigold, roses and pooja leaves picked this morning by neighbours within 5 km.</p></div>
+<svg class="art" viewBox="0 0 96 96" aria-hidden="true">{% for a in range(0,360,45) %}<ellipse cx="48" cy="26" rx="9" ry="16" fill="#fff" opacity=".95" transform="rotate({{ a }} 48 44)"/>{% endfor %}<circle cx="48" cy="44" r="9" fill="#ffc533"/><path d="M48 62v28" stroke="#9be2b1" stroke-width="4" stroke-linecap="round"/></svg>
 </section>
+
+{% if stories %}
+<div class="stories" aria-label="Fresh in gardens today">
+{% for p in stories %}<a class="story" href="{{ url_for('social.post', post_id=p.id) }}" data-i="{{ loop.index0 }}"><div class="ring"><span>{{ photo(p.photo, p.author.display_name) }}</span></div>{{ p.author.display_name.split()[0] }}</a>{% endfor %}
+</div>
+<dialog id="story" class="storybox" aria-label="Garden stories">
+<div class="sbar">{% for p in stories %}<span><i></i></span>{% endfor %}</div>
+<button class="sclose iconbtn" aria-label="Close">{{ icon('x') }}</button>
+{% for p in stories %}<div class="slide" hidden>
+<div class="who"><span class="avatar">{{ p.author.display_name[0] }}</span><div><b>{{ p.author.display_name }}</b><div>{{ area_name(p.author.area_key).split(',')[0] }} · {{ p.created_at|ago }}</div></div></div>
+<div class="pic">{{ photo(p.photo, p.caption or 'Garden photo') }}{{ post_kind(p) }}</div>
+{% if p.caption %}<p class="cap">{{ p.caption }}</p>{% endif %}
+{% if p.listing and p.listing.is_live and p.author_id != current_user.id %}<div class="shopbar"><div style="flex:1"><b>{{ p.listing.item }}</b><div class="mute">{{ rupees(p.listing.price_paise) }} / {{ unit_label(p.listing.unit) }}</div></div>{{ add_button(p.listing) }}</div>
+{% else %}<a class="btn wide light" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}">See {{ p.author.display_name.split()[0] }}'s flowers</a>{% endif %}
+</div>{% endfor %}
+<button class="sprev" aria-label="Previous story"></button><button class="snext" aria-label="Next story"></button>
+</dialog>
+{% endif %}
 
 <nav class="cats" aria-label="Categories">
 {% for k, label in cats %}<a class="cat {{ 'on' if cat == k }}" href="{{ url_for('buyer.home', cat=k) }}" aria-current="{{ 'true' if cat == k else 'false' }}"><i>{{ catart(k) }}</i>{{ label }}</a>{% endfor %}
+{% for k, label in soon %}<span class="cat soon" title="Coming soon"><i>{{ catart(k) }}</i>{{ label }}<em>Soon</em></span>{% endfor %}
 </nav>
 
-{% set fl = [('','All'),('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+'),('following','Following')] %}
+{% set fl = [('','All')] + uses + [('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+')] %}
 <div class="chips" aria-label="Filters">{% for k, v in fl %}<a class="chip {{ 'on' if flt == k }}" href="{{ url_for('buyer.home', cat=cat, f=k) if k else url_for('buyer.home', cat=cat) }}">{{ v }}</a>{% endfor %}</div>
 
-{% if posts and cat == 'all' and not flt %}
-<div class="sec pad"><h2>From the gardens</h2><a class="mute" href="{{ url_for('social.feed') }}" style="color:var(--g);font-weight:700">See feed</a></div>
-<div class="shelf">{% for p in posts %}{{ minipost(p) }}{% endfor %}</div>
+{% if items %}
+<div class="sec pad"><h2>{{ 'Fresh near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2><span class="mute">{{ items|length }} item{{ 's' if items|length != 1 }}</span></div>
+<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
+{% else %}
+{% call empty('No flowers nearby right now', "Nothing listed within reach for this filter. Know someone with a jasmine creeper or a rose garden? Ask them to sell on Greeni.") %}{% endcall %}
 {% endif %}
 
-{% if followed_stores and cat == 'all' and not flt %}
-<div class="sec pad"><h2>From growers you follow</h2></div>
-<div class="shelf">{% for st in followed_stores %}{{ store_card(st) }}{% endfor %}</div>
-{% endif %}
+<a class="card daily" href="{{ url_for('buyer.subscriptions') }}">{{ catart('flower') }}<div style="flex:1"><b>Daily pooja flowers</b><div class="mute">{% if subs %}{{ subs }} active. Manage your deliveries.{% else %}Jasmine or marigold at your door every morning, or just on Tuesdays and Fridays. Tap "Daily" on any flower.{% endif %}</div></div>{{ icon('chev') }}</a>
 
 {% if stores and cat == 'all' and not flt %}
-<div class="sec pad"><h2>Growers near you</h2><span class="mute">{{ stores|length }} open</span></div>
+<div class="sec pad"><h2>Gardens near you</h2><span class="mute">{{ stores|length }} open</span></div>
 <div class="shelf">{% for st in stores %}{{ store_card(st) }}{% endfor %}</div>
 {% endif %}
 
-{% if items %}
-<div class="sec pad"><h2>{{ 'Fresh picks near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2></div>
-<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
-<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>Weighed at pickup, paid after you check</b><div class="mute">Short weight is refunded automatically. Report a problem with a photo within 3 hours of delivery.</div></div></div>
-{% else %}
-{% call empty('Nothing fresh nearby yet', "No home-grown produce within reach right now. Know someone with a mango tree or a kitchen garden? Ask them to sell on Greeni.") %}{% endcall %}
-{% endif %}
+<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>Picked today, checked at pickup</b><div class="mute">Flowers come off sale at 9 pm, so you always get today's picking. The rider checks the count or weight. Report a problem with a photo within 3 hours.</div></div></div>
 {% endblock %}

@@ -12,7 +12,7 @@
     const action = box.querySelector('form').getAttribute('action');
     const hidden = `<input type="hidden" name="csrf_token" value="${esc(token)}"><input type="hidden" name="listing_id" value="${esc(id)}">`;
     box.innerHTML = qty > 0
-      ? `<form method="post" action="${esc(action)}" class="step js-add">${hidden}<button name="op" value="dec" aria-label="One less">−</button><span>${fmt(qty)}${unit === 'kg' ? ' kg' : ''}</span><button name="op" value="inc" aria-label="One more">+</button></form>`
+      ? `<form method="post" action="${esc(action)}" class="step js-add">${hidden}<button name="op" value="dec" aria-label="One less">−</button><span>${fmt(qty)} ${esc(box.dataset.short || '')}</span><button name="op" value="inc" aria-label="One more">+</button></form>`
       : `<form method="post" action="${esc(action)}" class="js-add">${hidden}<button class="addbtn" name="op" value="inc">ADD</button></form>`;
   }
 
@@ -74,19 +74,33 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') sheet.classList.remove('open'); });
 })();
 
-// Likes without reloading
-document.addEventListener('submit', function (e) {
-  var f = e.target;
-  if (!f.classList || !f.classList.contains('js-like')) return;
-  e.preventDefault();
-  fetch(f.action, {method: 'POST', body: new FormData(f), headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      var b = f.querySelector('button');
-      b.classList.toggle('liked', d.liked);
-      b.setAttribute('aria-pressed', d.liked ? 'true' : 'false');
-      var post = f.closest('.post'), n = post && post.querySelector('.js-likes');
-      if (n) n.textContent = d.count + (d.count === 1 ? ' like' : ' likes');
-    })
-    .catch(function () { f.submit(); });
-});
+// Stories: bubbles in the shop open a small pop-up, one slide at a time.
+(function () {
+  var dlg = document.getElementById('story');
+  if (!dlg) return;
+  var slides = [].slice.call(dlg.querySelectorAll('.slide')), bars = [].slice.call(dlg.querySelectorAll('.sbar i'));
+  var cur = 0, timer = null, MS = 6000;
+  function show(i) {
+    if (i < 0) i = 0;
+    if (i >= slides.length) { close(); return; }
+    cur = i;
+    slides.forEach(function (s, j) { s.hidden = j !== i; });
+    bars.forEach(function (b, j) { b.style.transition = 'none'; b.style.width = j < i ? '100%' : '0'; });
+    var b = bars[i];
+    if (b) { void b.offsetWidth; b.style.transition = 'width ' + MS + 'ms linear'; b.style.width = '100%'; }
+    clearTimeout(timer);
+    timer = setTimeout(function () { show(cur + 1); }, MS);
+    var bub = document.querySelector('.story[data-i="' + i + '"]');
+    if (bub) bub.classList.add('seen');
+  }
+  function close() { clearTimeout(timer); if (dlg.open) dlg.close(); }
+  document.querySelectorAll('.story[data-i]').forEach(function (b) {
+    b.addEventListener('click', function (e) { e.preventDefault(); dlg.showModal(); show(+b.dataset.i); });
+  });
+  dlg.querySelector('.sprev').addEventListener('click', function () { show(cur - 1); });
+  dlg.querySelector('.snext').addEventListener('click', function () { show(cur + 1); });
+  dlg.querySelector('.sclose').addEventListener('click', close);
+  dlg.addEventListener('close', function () { clearTimeout(timer); });
+  // Pause while the buyer uses the ADD button
+  dlg.addEventListener('pointerdown', function (e) { if (e.target.closest('.add')) clearTimeout(timer); });
+})();

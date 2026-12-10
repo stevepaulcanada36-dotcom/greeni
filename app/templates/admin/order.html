@@ -4,7 +4,7 @@
 {% block content %}
 <div class="row pad" style="margin-top:12px"><b>{{ o.code }}</b>{{ status(o) }}</div>
 <div class="card"><p>Seller {{ o.seller.display_name }} ({{ o.seller.phone }}), {{ area_name(o.seller.area_key) }}<br>Buyer {{ o.buyer.display_name }} ({{ o.buyer.phone }}), {{ area_name(o.drop_area) }}<br>Rider {{ o.rider.display_name ~ ' (' ~ o.rider.phone ~ ')' if o.rider else 'none yet' }}</p>
-<table>{% for it in o.items %}<tr><td>{{ it.item }}</td><td class="n">{{ it.qty|qty }} ordered{% if it.weighed_qty is not none %}, {{ it.weighed_qty|qty }} weighed{% endif %} {{ it.unit }}</td><td class="n">{{ rupees(it.price_paise) }}/{{ it.unit }}</td></tr>{% endfor %}
+<table>{% for it in o.items %}<tr><td>{{ it.item }}</td><td class="n">{{ it.qty|qty }} ordered{% if it.weighed_qty is not none %}, {{ it.weighed_qty|qty }} weighed{% endif %} {{ unit_short(it.unit) }}</td><td class="n">{{ rupees(it.price_paise) }}/{{ unit_short(it.unit) }}</td></tr>{% endfor %}
 <tr><td>Paid</td><td></td><td class="n">{{ rupees(o.paid_paise) }}</td></tr><tr><td>Refunded</td><td></td><td class="n">{{ rupees(o.refunded_paise) }}</td></tr></table>
 {% if o.status in ('placed','accepted','ready','rider') %}<form method="post" style="margin-top:10px">{{ csrf() }}<button class="btn sm warn" name="action" value="cancel">Cancel and refund in full</button></form>{% endif %}
 </div>

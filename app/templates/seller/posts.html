@@ -1,13 +1,13 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon, csrf, photo, post_kind, empty with context %}
 {% block title %}Posts · Greeni Partner{% endblock %}
-{% block header %}{% set partner_title = 'Your posts' %}{% set partner_sub = 'Followers see these in their feed' %}{% include '_partner.html' %}{% endblock %}
+{% block header %}{% set partner_title = 'Your posts' %}{% set partner_sub = 'On your profile, and as a story for 24 hours' %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="pad" style="margin-top:12px"><a class="btn wide" href="{{ url_for('seller.new_post') }}">{{ icon('camera') }} New post</a></div>
-<div class="card row" style="font-size:14px">{{ icon('leaf') }}<div style="flex:1" class="sub">Post when something is flowering, when fruit is a week away, or when it's ready. Link a listing and buyers can order straight from the post.</div></div>
+<div class="card row" style="font-size:14px">{{ icon('leaf') }}<div style="flex:1" class="sub">Post a photo when buds are ready or the garden is in bloom. For 24 hours it shows as a story bubble in the shop; after that it stays on your profile. Link a listing and buyers can add it to their cart from the story.</div></div>
 {% for p in posts %}
 <div class="card" style="display:flex;gap:12px">
 <a href="{{ url_for('social.post', post_id=p.id) }}" style="width:84px;height:84px;border-radius:12px;overflow:hidden;flex:none;background:var(--gbg)">{% if p.photo %}<img src="{{ url_for('media', name=p.photo) }}" alt="" style="width:100%;height:100%;object-fit:cover">{% endif %}</a>
-<div style="flex:1">{{ post_kind(p) }}{% if p.hidden %} <span class="tag r">Hidden by admin</span>{% endif %}<p style="margin:6px 0 4px" class="sub">{{ p.caption or 'No caption' }}</p><span class="mute">{% set nl = p.likes|length %}{% set nc = p.comments|rejectattr('hidden')|list|length %}{{ nl }} like{{ 's' if nl != 1 }} · {{ nc }} comment{{ 's' if nc != 1 }} · {{ p.created_at|ago }}</span></div>
+<div style="flex:1">{{ post_kind(p) }}{% if p.hidden %} <span class="tag r">Hidden by admin</span>{% endif %}<p style="margin:6px 0 4px" class="sub">{{ p.caption or 'No caption' }}</p><span class="mute">{% if p.is_story %}Showing as a story in the shop · {% endif %}{{ p.created_at|ago }}</span></div>
 <form method="post" action="{{ url_for('seller.delete_post', post_id=p.id) }}">{{ csrf() }}<button class="btn sm warn" aria-label="Delete post">Delete</button></form>
 </div>
 {% else %}{% call empty('No posts yet', 'Show neighbours what your garden is growing.') %}{% endcall %}{% endfor %}

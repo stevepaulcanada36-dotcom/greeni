@@ -8,12 +8,12 @@
 <label>What kind of post</label>
 <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">{% for k, v in kinds.items() %}<label><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if loop.first }}><b>{{ v }}</b></label>{% endfor %}</div>
 <label for="caption">Caption</label>
-<textarea id="caption" name="caption" rows="3" maxlength="500" placeholder="First mangoes of the season! About 40 on the tree."></textarea>
+<textarea id="caption" name="caption" rows="3" maxlength="500" placeholder="Jasmine buds picked at 6 am. 20 mulam ready."></textarea>
 <label for="listing_id">Link something buyers can order (optional)</label>
-<select id="listing_id" name="listing_id"><option value="">Nothing to order yet</option>{% for l in listings %}<option value="{{ l.id }}">{{ l.item }}, {{ rupees(l.price_paise) }}/{{ l.unit }}</option>{% endfor %}</select>
+<select id="listing_id" name="listing_id"><option value="">Nothing to order yet</option>{% for l in listings %}<option value="{{ l.id }}">{{ l.item }}, {{ rupees(l.price_paise) }}/{{ unit_label(l.unit) }}</option>{% endfor %}</select>
 <label for="ready_on">If growing: when will it be ready?</label>
 <input id="ready_on" name="ready_on" type="date" min="{{ today }}">
-<p class="mute" style="margin-top:6px">Location data is removed from photos. Your followers get a notification.</p>
+<p class="mute" style="margin-top:6px">Location data is removed from photos. Shows as a story in the shop for 24 hours, then stays on your profile. Followers get a notification.</p>
 <button class="btn wide" style="margin-top:12px">Post</button>
 </form>
 {% endblock %}

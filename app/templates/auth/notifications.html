@@ -4,6 +4,6 @@
 {% block content %}
 <div style="margin-top:8px">
 {% for n in rows %}<a class="note {{ 'new' if n.id in unread }}" href="{{ n.url }}"><span class="avatar">{{ icon('bell') }}</span><div style="flex:1"><div>{{ n.text }}</div><div class="mute">{{ n.created_at|ago }}</div></div>{% if n.id in unread %}<span class="tag g">New</span>{% endif %}</a>
-{% else %}{% call empty('All caught up', 'Order updates, new posts from growers you follow and replies show up here.') %}{% endcall %}{% endfor %}
+{% else %}{% call empty('All caught up', 'Order updates, daily-flower payment reminders and new posts from gardens you follow show up here.') %}{% endcall %}{% endfor %}
 </div>
 {% endblock %}
