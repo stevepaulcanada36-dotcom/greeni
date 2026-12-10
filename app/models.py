@@ -1,0 +1,220 @@
+"""Database models. Money is stored in paise (integer) to avoid rounding errors."""
+from datetime import datetime, timezone
+
+from flask_login import UserMixin
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func
+
+db = SQLAlchemy()
+
+
+def utcnow():
+    # Stored naive in UTC so SQLite and Postgres behave the same.
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class User(UserMixin, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    phone = db.Column(db.String(15), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(80), default='')
+    area_key = db.Column(db.String(40))
+    mode = db.Column(db.String(8), default='buy')  # buy | sell | ride
+    is_admin = db.Column(db.Boolean, default=False)
+    is_banned = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    # Seller side: phone OTP -> UPI name match -> rider's first-pickup home check
+    seller_status = db.Column(db.String(10), default='none')  # none | active | suspended
+    upi_id = db.Column(db.String(80))
+    upi_name = db.Column(db.String(80))
+    home_checked = db.Column(db.Boolean, default=False)
+    seller_strikes = db.Column(db.Integer, default=0)
+
+    # Rider side: ID check by admin -> training -> kit
+    rider_status = db.Column(db.String(10), default='none')  # none | pending | approved | suspended
+    rider_online = db.Column(db.Boolean, default=False)
+    rider_strikes = db.Column(db.Integer, default=0)
+    vehicle_note = db.Column(db.String(80))
+
+    @property
+    def display_name(self):
+        return self.name or ('User ' + self.phone[-4:])
+
+    @property
+    def is_seller(self):
+        return self.seller_status == 'active'
+
+    @property
+    def is_rider(self):
+        return self.rider_status == 'approved'
+
+    def rating(self, role):
+        """(average stars, count) received in a role: seller, rider or buyer."""
+        avg, n = db.session.query(func.avg(Rating.stars), func.count(Rating.id)).filter(
+            Rating.to_id == self.id, Rating.target_role == role).one()
+        return (round(float(avg), 1) if avg else None, n)
+
+    def completed_sales(self):
+        return Order.query.filter_by(seller_id=self.id, status='settled').count()
+
+    def seller_badge(self):
+        """Blueprint rule: no stars until 5 completed orders."""
+        sales = self.completed_sales()
+        if sales < 5:
+            return 'New, home checked' if self.home_checked else 'New seller'
+        avg, n = self.rating('seller')
+        return f'{avg} stars ({n})' if avg else 'No ratings yet'
+
+
+class OtpCode(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    phone = db.Column(db.String(15), index=True, nullable=False)
+    code_hash = db.Column(db.String(64), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    attempts = db.Column(db.Integer, default=0)
+    used = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Listing(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    item = db.Column(db.String(60), nullable=False)
+    category = db.Column(db.String(10), nullable=False)  # fruit | veg | flower
+    unit = db.Column(db.String(10), nullable=False)      # kg | bunch | piece
+    price_paise = db.Column(db.Integer, nullable=False)  # per unit
+    qty_available = db.Column(db.Float, nullable=False)
+    harvest_date = db.Column(db.Date)
+    note = db.Column(db.String(200), default='')
+    photo = db.Column(db.String(60))
+    in_stock = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    expires_at = db.Column(db.DateTime)
+
+    seller = db.relationship('User')
+
+    @property
+    def is_live(self):
+        return self.in_stock and self.qty_available > 0 and (
+            self.expires_at is None or self.expires_at > utcnow())
+
+
+class Order(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    rider_id = db.Column(db.Integer, db.ForeignKey('user.id'), index=True)
+    status = db.Column(db.String(16), default='pending_payment', index=True)
+    drop_area = db.Column(db.String(40))
+    address_note = db.Column(db.String(200))   # shown to the rider only after accepting
+    slot = db.Column(db.String(10), default='now')
+
+    subtotal_paise = db.Column(db.Integer, default=0)        # what the buyer ordered
+    delivery_fee_paise = db.Column(db.Integer, default=0)
+    final_subtotal_paise = db.Column(db.Integer)              # after the rider weighs
+    refunded_paise = db.Column(db.Integer, default=0)
+    commission_pct = db.Column(db.Integer, default=20)
+    gateway_pct = db.Column(db.Integer, default=2)
+
+    payment_ref = db.Column(db.String(60))
+    delivery_otp = db.Column(db.String(4))
+    pickup_photo = db.Column(db.String(60))
+    home_photo = db.Column(db.String(60))
+    buyer_absent = db.Column(db.Boolean, default=False)
+    cancel_reason = db.Column(db.String(120))
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    paid_at = db.Column(db.DateTime)
+    accepted_at = db.Column(db.DateTime)
+    ready_at = db.Column(db.DateTime)
+    rider_at = db.Column(db.DateTime)
+    picked_at = db.Column(db.DateTime)
+    delivered_at = db.Column(db.DateTime)
+    complaint_deadline = db.Column(db.DateTime)
+    settled_at = db.Column(db.DateTime)
+    cancelled_at = db.Column(db.DateTime)
+
+    buyer = db.relationship('User', foreign_keys=[buyer_id])
+    seller = db.relationship('User', foreign_keys=[seller_id])
+    rider = db.relationship('User', foreign_keys=[rider_id])
+    items = db.relationship('OrderItem', backref='order', cascade='all, delete-orphan')
+    events = db.relationship('Event', backref='order', order_by='Event.id')
+    complaints = db.relationship('Complaint', backref='order')
+
+    @property
+    def code(self):
+        return f'GR{self.id:05d}'
+
+    @property
+    def paid_paise(self):
+        return self.subtotal_paise + self.delivery_fee_paise
+
+
+class OrderItem(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'))
+    item = db.Column(db.String(60))
+    unit = db.Column(db.String(10))
+    price_paise = db.Column(db.Integer)
+    qty = db.Column(db.Float)
+    weighed_qty = db.Column(db.Float)
+
+    listing = db.relationship('Listing')
+
+
+class Event(db.Model):
+    """Timeline of an order, also the audit log (who did what, when)."""
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), index=True)
+    actor_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    text = db.Column(db.String(240))
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Complaint(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    kind = db.Column(db.String(20))     # spoiled | wrong_item | short_weight | damaged | other
+    note = db.Column(db.String(300))
+    photo = db.Column(db.String(60))
+    requested_paise = db.Column(db.Integer, default=0)
+    refund_paise = db.Column(db.Integer, default=0)
+    status = db.Column(db.String(10), default='open')  # open | refunded | rejected
+    created_at = db.Column(db.DateTime, default=utcnow)
+    resolved_at = db.Column(db.DateTime)
+
+
+class Rating(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False)
+    from_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    to_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    target_role = db.Column(db.String(8), nullable=False)  # seller | rider | buyer
+    stars = db.Column(db.Integer, nullable=False)
+    note = db.Column(db.String(200), default='')
+    created_at = db.Column(db.DateTime, default=utcnow)
+    __table_args__ = (db.UniqueConstraint('order_id', 'from_id', 'target_role'),)
+
+
+class Payout(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))  # empty for our own share
+    kind = db.Column(db.String(10))  # seller | rider | platform | gateway
+    amount_paise = db.Column(db.Integer, nullable=False)
+    status = db.Column(db.String(10), default='pending')  # pending | paid
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Follow(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    follower_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    __table_args__ = (db.UniqueConstraint('follower_id', 'seller_id'),)
+
+
+class Setting(db.Model):
+    key = db.Column(db.String(40), primary_key=True)
+    value = db.Column(db.Integer, nullable=False)

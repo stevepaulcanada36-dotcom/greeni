@@ -1,0 +1,346 @@
+"""The order workflow from the blueprint, as a state machine.
+
+pending_payment -> placed -> accepted -> ready -> rider -> picked -> delivered -> settled
+Any step before pickup can end in 'cancelled' (full refund). A complaint
+during the check window moves 'delivered' to 'disputed' until an admin decides.
+Every change writes an Event row, which is both the buyer's tracking
+timeline and the audit log.
+"""
+import secrets
+from datetime import timedelta
+
+from ..areas import area_name, distance_km
+from ..models import Complaint, Event, Order, OrderItem, Payout, Rating, db, utcnow
+from . import money, payments
+from . import settings as cfg
+
+ACTIVE = ('placed', 'accepted', 'ready', 'rider', 'picked')
+LABELS = {
+    'pending_payment': 'Waiting for payment',
+    'placed': 'Waiting for the seller',
+    'accepted': 'Seller is packing',
+    'ready': 'Finding a rider',
+    'rider': 'Rider on the way to the seller',
+    'picked': 'Out for delivery',
+    'delivered': 'Delivered',
+    'disputed': 'Problem reported',
+    'settled': 'Completed',
+    'cancelled': 'Cancelled',
+}
+STEPS = ['placed', 'accepted', 'ready', 'rider', 'picked', 'delivered', 'settled']
+
+
+class FlowError(Exception):
+    """A step that is not allowed now; the message is shown to the user."""
+
+
+def _log(order, actor, text):
+    db.session.add(Event(order=order, actor_id=actor.id if actor else None, text=text))
+
+
+def _need(order, *states):
+    if order.status not in states:
+        raise FlowError(f'This order is {LABELS.get(order.status, order.status).lower()}.')
+
+
+# 2. Browse and order
+def create(buyer, lines, slot, drop_area, address_note):
+    """lines: [(listing, qty)] from one seller."""
+    if not lines:
+        raise FlowError('Your cart is empty.')
+    sellers = {l.seller_id for l, _ in lines}
+    if len(sellers) != 1:
+        raise FlowError('One seller per order for now.')
+    seller = lines[0][0].seller
+    if seller.id == buyer.id:
+        raise FlowError("You can't buy your own produce.")
+    if not seller.is_seller or seller.is_banned:
+        raise FlowError('This seller is not taking orders.')
+    if not drop_area:
+        raise FlowError('Choose your area first.')
+    dist = distance_km(seller.area_key, drop_area)
+    if dist is None or dist > cfg.get('radius_km'):
+        raise FlowError(f"This seller is outside {cfg.get('radius_km')} km of {area_name(drop_area)}.")
+    order = Order(buyer=buyer, seller=seller, slot=slot if slot in ('now', 'morning') else 'now',
+                  drop_area=drop_area, address_note=(address_note or '').strip()[:200],
+                  commission_pct=cfg.get('commission_pct'), gateway_pct=cfg.get('gateway_pct'),
+                  delivery_fee_paise=cfg.get('delivery_fee') * 100)
+    total = 0
+    for listing, qty in lines:
+        if not listing.is_live:
+            raise FlowError(f'{listing.item} is sold out.')
+        if qty <= 0 or qty > listing.qty_available:
+            raise FlowError(f'Only {listing.qty_available:g} {listing.unit} of {listing.item} left.')
+        line = round(listing.price_paise * qty)
+        total += line
+        order.items.append(OrderItem(listing=listing, item=listing.item, unit=listing.unit,
+                                     price_paise=listing.price_paise, qty=qty))
+    if total < cfg.get('min_order') * 100:
+        raise FlowError(f"Minimum order is {money.rupees(cfg.get('min_order') * 100)} before delivery.")
+    order.subtotal_paise = total
+    db.session.add(order)
+    _log(order, buyer, 'Order created')
+    db.session.commit()
+    return order
+
+
+# 3. Pay: the gateway holds the money
+def confirm_payment(order, buyer):
+    _need(order, 'pending_payment')
+    for it in order.items:
+        if not it.listing or not it.listing.is_live or it.qty > it.listing.qty_available:
+            raise FlowError(f'{it.item} sold out while you were paying.')
+    order.payment_ref = payments.provider().charge(order)
+    for it in order.items:
+        it.listing.qty_available = round(it.listing.qty_available - it.qty, 3)
+    order.status, order.paid_at = 'placed', utcnow()
+    order.delivery_otp = f'{secrets.randbelow(10**4):04d}'
+    _log(order, buyer, f'Paid {money.rupees(order.paid_paise)}; money held until the check window ends')
+    db.session.commit()
+
+
+def _restock(order):
+    for it in order.items:
+        if it.listing:
+            it.listing.qty_available = round(it.listing.qty_available + it.qty, 3)
+
+
+def cancel(order, actor, reason):
+    """Full refund of what was paid. Only before pickup."""
+    _need(order, 'pending_payment', *ACTIVE[:-1])
+    if order.status != 'pending_payment':
+        _restock(order)
+        refund = order.paid_paise - order.refunded_paise
+        payments.provider().refund(order, refund, reason)
+        order.refunded_paise += refund
+        _log(order, actor, f'Cancelled: {reason}. {money.rupees(refund)} refunded')
+    else:
+        _log(order, actor, f'Cancelled: {reason}')
+    order.status, order.cancelled_at, order.cancel_reason = 'cancelled', utcnow(), reason
+    db.session.commit()
+
+
+def buyer_can_cancel(order, now=None):
+    now = now or utcnow()
+    if order.status in ('pending_payment', 'placed'):
+        return True
+    return order.status == 'accepted' and order.accepted_at and \
+        now > order.accepted_at + timedelta(minutes=cfg.get('ready_minutes'))
+
+
+# 4. Seller accepts, 5. Pack
+def accept(order, seller):
+    _need(order, 'placed')
+    order.status, order.accepted_at = 'accepted', utcnow()
+    _log(order, seller, 'Seller accepted')
+    db.session.commit()
+
+
+def decline(order, seller):
+    cancel(order, seller, 'Seller could not take the order')
+
+
+def mark_ready(order, seller):
+    _need(order, 'accepted')
+    order.status, order.ready_at = 'ready', utcnow()
+    _log(order, seller, 'Packed and ready; looking for a rider')
+    db.session.commit()
+
+
+# 6. Rider accepts
+def rider_busy(rider):
+    return Order.query.filter(Order.rider_id == rider.id, Order.status.in_(('rider', 'picked'))).first()
+
+
+def rider_accept(order, rider):
+    _need(order, 'ready')
+    if not rider.is_rider or not rider.rider_online:
+        raise FlowError('Go online as a rider first.')
+    if rider.id in (order.buyer_id, order.seller_id):
+        raise FlowError("You can't deliver your own order.")
+    if rider_busy(rider):
+        raise FlowError('Finish your current delivery first.')
+    order.rider, order.status, order.rider_at = rider, 'rider', utcnow()
+    _log(order, rider, f'{rider.display_name} is coming to pick up')
+    db.session.commit()
+
+
+# 7. Weigh at pickup: the bill follows the rider's scale, never above what was ordered
+def pickup(order, rider, weighed, photo, home_photo=None):
+    _need(order, 'rider')
+    if order.rider_id != rider.id:
+        raise FlowError('This is not your pickup.')
+    if not photo:
+        raise FlowError('Take a photo of the scale reading.')
+    first_check = not order.seller.home_checked
+    if first_check and not home_photo:
+        raise FlowError("First order from this seller: also photograph their garden or tree.")
+    final = 0
+    for it in order.items:
+        w = weighed.get(it.id)
+        if w is None or w < 0:
+            raise FlowError(f'Enter the weight for {it.item}.')
+        it.weighed_qty = min(w, it.qty)
+        final += round(it.price_paise * it.weighed_qty)
+    order.final_subtotal_paise = final
+    order.pickup_photo, order.home_photo = photo, home_photo
+    order.status, order.picked_at = 'picked', utcnow()
+    short = order.subtotal_paise - final
+    if short > 0:
+        payments.provider().refund(order, short, 'short weight at pickup')
+        order.refunded_paise += short
+        _log(order, rider, f'Weighed at pickup: {money.rupees(short)} refunded for short weight')
+    else:
+        _log(order, rider, 'Weighed at pickup: weight matches the order')
+    if first_check:
+        order.seller.home_checked = True
+        _log(order, rider, "Seller's garden checked on first pickup")
+    db.session.commit()
+
+
+def refuse_pickup(order, rider, reason):
+    _need(order, 'rider')
+    if order.rider_id != rider.id:
+        raise FlowError('This is not your pickup.')
+    order.seller.seller_strikes += 1
+    cancel(order, rider, f'Rider refused pickup: {reason}')
+
+
+# 8. Deliver with the buyer's code
+def deliver(order, rider, otp):
+    _need(order, 'picked')
+    if order.rider_id != rider.id:
+        raise FlowError('This is not your delivery.')
+    if (otp or '').strip() != order.delivery_otp:
+        raise FlowError("That code doesn't match. Ask the buyer for the 4-digit code in their app.")
+    _delivered(order, rider, 'Delivered; code confirmed')
+
+
+def mark_absent(order, rider):
+    _need(order, 'picked')
+    if order.rider_id != rider.id:
+        raise FlowError('This is not your delivery.')
+    order.buyer_absent = True
+    _delivered(order, rider, 'Buyer not reachable after calls and a 10-minute wait; no refund')
+
+
+def _delivered(order, actor, text):
+    order.status, order.delivered_at = 'delivered', utcnow()
+    order.complaint_deadline = order.delivered_at + timedelta(hours=cfg.get('complaint_hours'))
+    _log(order, actor, text)
+    db.session.commit()
+
+
+# 9. Check window
+def goods_left(order):
+    base = order.final_subtotal_paise if order.final_subtotal_paise is not None else order.subtotal_paise
+    taken = sum(c.refund_paise for c in order.complaints)
+    return base - taken
+
+
+def complain(order, buyer, kind, note, photo, requested_paise):
+    _need(order, 'delivered')
+    if order.buyer_id != buyer.id:
+        raise FlowError('Not your order.')
+    if order.buyer_absent:
+        raise FlowError('You were marked not home for this delivery.')
+    if utcnow() > order.complaint_deadline:
+        raise FlowError('The check window has closed.')
+    if not photo:
+        raise FlowError('Add a photo of the problem.')
+    requested = max(0, min(int(requested_paise), goods_left(order)))
+    earlier = Complaint.query.filter_by(buyer_id=buyer.id).count()
+    c = Complaint(order=order, buyer_id=buyer.id, kind=kind, note=(note or '')[:300], photo=photo,
+                  requested_paise=requested)
+    db.session.add(c)
+    if earlier == 0 and 0 < requested <= cfg.get('auto_refund_limit') * 100:
+        _refund_complaint(order, c, requested, buyer, 'Refunded automatically (first small complaint)')
+    else:
+        order.status = 'disputed'
+        _log(order, buyer, 'Problem reported; an admin will decide within 24 hours')
+    db.session.commit()
+    return c
+
+
+def _refund_complaint(order, c, amount, actor, text):
+    if amount:
+        payments.provider().refund(order, amount, 'complaint')
+    c.refund_paise, c.status, c.resolved_at = amount, 'refunded' if amount else 'rejected', utcnow()
+    order.refunded_paise += amount
+    _log(order, actor, f'{text}: {money.rupees(amount)}' if amount else text)
+
+
+def resolve(complaint, admin, refund_paise):
+    order = complaint.order
+    if complaint.status != 'open':
+        raise FlowError('Already decided.')
+    amount = max(0, min(int(refund_paise), goods_left(order)))
+    _refund_complaint(order, complaint, amount, admin,
+                      'Admin refunded the complaint' if amount else 'Admin rejected the complaint')
+    if not any(c.status == 'open' for c in order.complaints):
+        order.status = 'delivered'
+        if utcnow() > order.complaint_deadline:
+            settle(order, commit=False)
+    db.session.commit()
+
+
+# 10. Pay out
+def settle(order, commit=True):
+    _need(order, 'delivered')
+    goods = order.final_subtotal_paise if order.final_subtotal_paise is not None else order.subtotal_paise
+    complaint_refunds = sum(c.refund_paise for c in order.complaints)
+    s = money.split(goods, order.delivery_fee_paise, order.paid_paise,
+                    order.commission_pct, order.gateway_pct, complaint_refunds)
+    for kind, user_id in (('seller', order.seller_id), ('rider', order.rider_id),
+                          ('platform', None), ('gateway', None)):
+        db.session.add(Payout(order_id=order.id, user_id=user_id, kind=kind, amount_paise=s[kind]))
+    order.status, order.settled_at = 'settled', utcnow()
+    _log(order, None, f"Paid out: seller {money.rupees(s['seller'])}, rider {money.rupees(s['rider'])}")
+    if commit:
+        db.session.commit()
+    return s
+
+
+# 11. Rate both ways
+def rate(order, rater, target_role, stars, note=''):
+    if order.status not in ('delivered', 'settled', 'disputed'):
+        raise FlowError('You can rate once the order is delivered.')
+    allowed = {
+        order.buyer_id: {'seller': order.seller_id, 'rider': order.rider_id},
+        order.seller_id: {'buyer': order.buyer_id},
+        order.rider_id: {'buyer': order.buyer_id},
+    }.get(rater.id, {})
+    to_id = allowed.get(target_role)
+    if not to_id:
+        raise FlowError('You cannot rate that here.')
+    if Rating.query.filter_by(order_id=order.id, from_id=rater.id, target_role=target_role).first():
+        raise FlowError('Already rated.')
+    stars = int(stars)
+    if not 1 <= stars <= 5:
+        raise FlowError('Choose 1 to 5 stars.')
+    db.session.add(Rating(order_id=order.id, from_id=rater.id, to_id=to_id,
+                          target_role=target_role, stars=stars, note=(note or '')[:200]))
+    db.session.commit()
+
+
+# Timers. Run on requests (no background worker on Render's free tier,
+# like tcp_platform) and by `flask sweep` from a cron job.
+def sweep(now=None):
+    now = now or utcnow()
+    done = 0
+    accept_by = now - timedelta(minutes=cfg.get('accept_minutes'))
+    for o in Order.query.filter(Order.status == 'placed', Order.paid_at < accept_by).all():
+        cancel(o, None, 'Seller did not answer in time')
+        done += 1
+    rider_by = now - timedelta(minutes=cfg.get('rider_minutes'))
+    for o in Order.query.filter(Order.status == 'ready', Order.ready_at < rider_by).all():
+        cancel(o, None, 'No rider was free')
+        done += 1
+    stale = now - timedelta(hours=1)
+    for o in Order.query.filter(Order.status == 'pending_payment', Order.created_at < stale).all():
+        cancel(o, None, 'Payment not completed')
+        done += 1
+    for o in Order.query.filter(Order.status == 'delivered', Order.complaint_deadline < now).all():
+        settle(o)
+        done += 1
+    return done
