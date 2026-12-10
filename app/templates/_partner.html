@@ -1,0 +1,5 @@
+{% from 'macros.html' import icon, csrf with context %}
+<header class="phead"><div class="row1">
+<div style="flex:1"><b>{{ partner_title }}</b><span>{{ partner_sub }}</span></div>
+{% if partner_toggle %}<form method="post" action="{{ partner_toggle }}">{{ csrf() }}<button class="switch {{ 'on' if partner_on }}" style="background:none;border:0;color:#fff;font:600 14px Outfit,sans-serif" aria-pressed="{{ 'true' if partner_on else 'false' }}">{{ partner_label }}<i></i></button></form>{% endif %}
+</div></header>

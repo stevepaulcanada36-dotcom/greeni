@@ -1,46 +1,50 @@
+{% from 'macros.html' import icon, csrf with context %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1d7a3e">
+<meta name="theme-color" content="{{ '#1b1e24' if request.blueprint in ('seller','rider','admin') else '#ffffff' }}">
 <title>{% block title %}Greeni{% endblock %}</title>
 <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
 <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Catamaran:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 {% block head %}{% endblock %}
 </head>
-<body>
-<header class="top"><div class="in">
-  <a class="brand" href="{{ url_for('buyer.home') if current_user.is_authenticated else url_for('auth.login') }}">Greeni</a>
-  {% if current_user.is_authenticated %}
-  <div class="modes" role="group" aria-label="Mode">
-    {% for m, label in [('buy','Buy'),('sell','Sell'),('ride','Ride')] %}
-    <form method="post" action="{{ url_for('auth.switch_mode', mode=m) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="{{ 'on' if current_user.mode == m }}" aria-pressed="{{ 'true' if current_user.mode == m else 'false' }}">{{ label }}</button></form>
-    {% endfor %}
-  </div>
-  {% endif %}
-</div></header>
-<main class="wrap">
-  {% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ msg }}</div>{% endfor %}
-  {% block content %}{% endblock %}
-</main>
+<body class="{{ 'has-cart' if cart.count and request.endpoint not in ('buyer.cart','buyer.pay') }}">
+<div class="app">
+{% block header %}{% endblock %}
+{% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ msg }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</div>
+
 {% if current_user.is_authenticated %}
 {% set ep = request.endpoint or '' %}
-<nav class="bottom" aria-label="Main">
-  {% if current_user.mode == 'sell' %}
-    {% set links = [('seller.listings','My produce'),('seller.orders','Orders'),('seller.earnings','Earnings'),('auth.profile','Profile')] %}
-  {% elif current_user.mode == 'ride' %}
-    {% set links = [('rider.jobs','Jobs'),('rider.earnings','Earnings'),('auth.profile','Profile')] %}
-  {% else %}
-    {% set links = [('buyer.home','Nearby'),('buyer.cart','Cart'),('buyer.orders','Orders'),('auth.profile','Profile')] %}
-  {% endif %}
-  {% for e, label in links %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e }}">{{ label }}</a>{% endfor %}
-  {% if current_user.is_admin %}<a href="{{ url_for('admin.dashboard') }}" class="{{ 'on' if ep.startswith('admin.') }}">Admin</a>{% endif %}
-</nav>
+{% set area = request.blueprint if request.blueprint in ('buyer','seller','rider') else {'buy':'buyer','sell':'seller','ride':'rider'}.get(current_user.mode, 'buyer') %}
+{% if area == 'buyer' and cart.count and ep not in ('buyer.cart','buyer.pay') %}
+<a class="cartbar" id="cartbar" href="{{ url_for('buyer.cart') }}"><div><b id="cb-count">{{ cart.count }} item{{ 's' if cart.count != 1 }} | {{ cart.total_text }}</b><span id="cb-seller">From {{ cart.seller }}</span></div><span class="go">View cart {{ icon('chev') }}</span></a>
 {% endif %}
+<nav class="tabs" aria-label="Main"><div class="in">
+{% if area == 'seller' %}
+  {% set links = [('seller.listings','Produce','store'),('seller.orders','Orders','receipt'),('seller.earnings','Earnings','wallet'),('auth.profile','Account','user')] %}
+{% elif area == 'rider' %}
+  {% set links = [('rider.jobs','Jobs','bike'),('rider.earnings','Earnings','wallet'),('auth.profile','Account','user')] %}
+{% else %}
+  {% set links = [('buyer.home','Home','home'),('buyer.search','Search','search'),('buyer.orders','Orders','receipt'),('auth.profile','Account','user')] %}
+{% endif %}
+{% for e, label, ic in links %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or (e == 'seller.listings' and ep == 'seller.edit') or (e == 'rider.jobs' and ep == 'rider.job') }}">{{ icon(ic) }}{{ label }}</a>{% endfor %}
+{% if current_user.is_admin %}<a href="{{ url_for('admin.dashboard') }}" class="{{ 'on' if ep.startswith('admin.') }}">{{ icon('chart') }}Admin</a>{% endif %}
+</div></nav>
+{% endif %}
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><div class="box">
+<h2 id="sheet-t">Replace cart items?</h2>
+<p class="sub" id="sheet-p" style="margin-top:8px"></p>
+<div class="row"><button class="btn ghost" type="button" id="sheet-no">No</button><button class="btn" type="button" id="sheet-yes">Replace</button></div>
+</div></div>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

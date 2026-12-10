@@ -3,6 +3,7 @@ Application factory in the style of tcp_platform."""
 import logging
 import os
 import time
+from datetime import date
 
 import click
 from flask import Flask, render_template, send_from_directory
@@ -79,11 +80,15 @@ def create_app(config_name=None):
             'area_groups': areas.grouped(),
             'status_label': flow.LABELS,
             'payment_is_test': app.config['PAYMENT_PROVIDER'] == 'simulated',
+            'today': date.today,
         }
 
     @app.template_filter('qty')
     def qty(x):
-        return f'{x:g}' if x is not None else ''
+        try:
+            return f'{float(x):g}'
+        except (TypeError, ValueError):
+            return x or ''
 
     @app.template_filter('when')
     def when(dt):
