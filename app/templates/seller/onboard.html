@@ -1,23 +1,17 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
-{% block title %}Start selling · Greeni{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
+{% block title %}Sell on Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = 'Sell what you grow' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<h1>Sell what you grow</h1>
 <div class="card">
-<p>List extra fruit, vegetables or flowers from your own garden or trees. Buyers within 5 km order and pay in the app, and a rider collects from your gate.</p>
-<ul>
-<li>You keep 80% of your price. Greeni keeps 20%.</li>
-<li>You're paid by UPI the morning after the buyer's 3-hour check window.</li>
-<li>Buyers see your area, never your house address.</li>
-<li>On your first order the rider takes a photo of your garden or tree. That is our home check.</li>
-</ul>
+{% for ic, t, s in [('wallet','Keep 80% of your price','Paid by UPI the morning after delivery'),('bike','A rider collects from your gate','You only pack. No delivery trips.'),('shield','Your home stays private','Buyers see your area, never your address'),('camera','One quick garden check','The rider photographs your garden on the first pickup')] %}
+<div class="person" style="padding:8px 0"><span class="avatar">{{ icon(ic) }}</span><div><b>{{ t }}</b><div class="mute">{{ s }}</div></div></div>{% endfor %}
 </div>
 <form method="post" class="card">{{ csrf() }}
-<label for="upi_id">UPI ID for payouts</label>
-<input id="upi_id" name="upi_id" placeholder="lakshmi@okbank" required>
-<label for="upi_name">Name your UPI app shows</label>
-<input id="upi_name" name="upi_name" value="{{ current_user.name }}" required>
-<p class="mute">Must match your profile name: {{ current_user.name }}.</p>
-<label class="check"><input type="checkbox" name="agree" value="yes"> I grow what I sell. I'll call it home-grown, not organic, and keep weights honest.</label>
-<button class="wide" style="margin-top:10px">Start selling</button>
+<h2>Payout details</h2>
+<label for="upi_id">UPI ID</label><input id="upi_id" name="upi_id" placeholder="lakshmi@okbank" required>
+<label for="upi_name">Name your UPI app shows</label><input id="upi_name" name="upi_name" value="{{ current_user.name }}" required>
+<p class="mute" style="margin-top:6px">Must match your profile name, {{ current_user.name }}, so money reaches the right person.</p>
+<label class="check" style="margin-top:12px"><input type="checkbox" name="agree" value="yes"> I grow what I sell. I'll call it home-grown, not organic, and keep weights honest.</label>
+<button class="btn wide" style="margin-top:14px">Start selling</button>
 </form>
 {% endblock %}

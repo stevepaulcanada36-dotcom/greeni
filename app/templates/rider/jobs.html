@@ -1,19 +1,18 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
-{% block title %}Jobs · Greeni{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon, empty with context %}
+{% block title %}Jobs · Greeni Rider{% endblock %}
 {% block head %}{% if current_user.rider_online %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block header %}{% set partner_title = 'Greeni Rider' %}{% set partner_sub = area_name(current_user.area_key) %}{% set partner_toggle = url_for('rider.online') %}{% set partner_on = current_user.rider_online %}{% set partner_label = 'Online' if current_user.rider_online else 'Offline' %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
-<div class="card row">
-<div><h1 style="margin:0">{{ "You're online" if current_user.rider_online else "You're offline" }}</h1><span class="mute">{{ area_name(current_user.area_key) }}</span></div>
-<form method="post" action="{{ url_for('rider.online') }}" class="sp">{{ csrf() }}<button class="{{ 'ghost' if current_user.rider_online }}">{{ 'Go offline' if current_user.rider_online else 'Go online' }}</button></form>
-</div>
 {% if current_user.rider_online %}
 {% for o, to_pickup, trip in jobs %}
-<form method="post" action="{{ url_for('rider.job', order_id=o.id) }}" class="card">{{ csrf() }}
-<div class="row"><b class="price">Earn {{ rupees(o.delivery_fee_paise) }}</b><span class="sp mute">{{ o.code }}</span></div>
-<p style="margin:6px 0">Pickup {{ area_name(o.seller.area_key) }}, {{ to_pickup }} km from you<br>Drop {{ area_name(o.drop_area) }}, {{ trip }} km trip</p>
-<p class="mute">{{ o.items|length }} item{{ 's' if o.items|length > 1 }}, about {{ o.items|sum(attribute='qty')|round(1) }} units{% if not o.seller.home_checked %}. First order from this seller: photograph their garden.{% endif %}</p>
-<button class="wide" name="action" value="take">Accept job</button>
+<form method="post" action="{{ url_for('rider.job', order_id=o.id) }}" class="job">{{ csrf() }}
+<div class="row"><span class="price" style="font-size:22px">{{ rupees(o.delivery_fee_paise) }}</span><span class="mute">earning</span><span class="sp tag">{{ (to_pickup + trip)|round(1) }} km total</span></div>
+<div class="route"><div><b>Pickup</b> · {{ area_name(o.seller.area_key) }} <span class="mute">({{ to_pickup }} km away)</span></div><div><b>Drop</b> · {{ area_name(o.drop_area) }} <span class="mute">({{ trip }} km trip)</span></div></div>
+<p class="mute">{{ o.items|length }} item{{ 's' if o.items|length > 1 }}{% if not o.seller.home_checked %} · first order from this grower: photograph their garden{% endif %}</p>
+<button class="btn wide" name="action" value="take" style="margin-top:6px">Accept job</button>
 </form>
-{% else %}<div class="empty card"><p>No orders ready near you. This page refreshes on its own.</p></div>{% endfor %}
+{% else %}{% call empty('Looking for orders near you', 'Stay online. This page refreshes every 20 seconds.') %}{% endcall %}{% endfor %}
+{% else %}
+{% call empty("You're offline", 'Go online to see delivery jobs near you.') %}<form method="post" action="{{ url_for('rider.online') }}" style="margin-top:12px">{{ csrf() }}<button class="btn">Go online</button></form>{% endcall %}
 {% endif %}
 {% endblock %}

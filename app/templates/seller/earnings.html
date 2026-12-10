@@ -1,13 +1,13 @@
-{% extends 'base.html' %}
-{% block title %}Earnings · Greeni{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import icon with context %}
+{% block title %}Earnings · Greeni Partner{% endblock %}
+{% block header %}{% set partner_title = 'Earnings' %}{% set partner_sub = 'Payouts to ' ~ current_user.upi_id %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
-<h1>Earnings</h1>
-<div class="grid2">
-<div class="card stat"><span class="mute">Paid out so far</span><b>{{ rupees(total) }}</b></div>
-<div class="card stat"><span class="mute">Orders waiting for the check window</span><b>{{ held }}</b></div>
-<div class="card stat"><span class="mute">Your rating</span><b>{{ rating[0] or '–' }}</b><span class="mute">{{ current_user.seller_badge() }}</span></div>
+<div class="stats">
+<div class="stat"><span>Paid out so far</span><b>{{ rupees(total) }}</b></div>
+<div class="stat"><span>Waiting for check window</span><b>{{ held }}</b></div>
+<div class="stat"><span>Rating</span><b>{{ rating[0] or '–' }}</b><span>{{ current_user.seller_badge() }}</span></div>
 </div>
-<div class="card"><h2>Payouts</h2><p class="mute">Sent to {{ current_user.upi_id }}.</p>
-<table>{% for p in rows %}<tr><td>Order GR{{ '%05d'|format(p.order_id) }}<div class="mute">{{ p.created_at|when }}</div></td><td class="n">{{ rupees(p.amount_paise) }}</td><td class="n"><span class="badge {{ 'm' if p.status == 'pending' }}">{{ 'Sending' if p.status == 'pending' else 'Paid' }}</span></td></tr>
-{% else %}<tr><td class="mute">No payouts yet.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Payouts</h2>
+{% for p in rows %}<div class="cartrow"><span class="avatar" style="width:38px;height:38px">{{ icon('wallet') }}</span><div class="t"><b>Order GR{{ '%05d'|format(p.order_id) }}</b><div class="mute">{{ p.created_at|when }}</div></div><div style="text-align:right"><b>{{ rupees(p.amount_paise) }}</b><div class="mute">{{ 'Sending' if p.status == 'pending' else 'Paid' }}</div></div></div>
+{% else %}<p class="mute">No payouts yet. You're paid after the buyer's 3-hour check window.</p>{% endfor %}</div>
 {% endblock %}

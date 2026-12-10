@@ -1,14 +1,15 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf, status %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, status with context %}
 {% block title %}Admin · Greeni{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Admin" %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
-<div class="row"><h1 style="margin:0">Admin</h1><span class="sp row"><a href="{{ url_for('admin.orders') }}">Orders</a><a href="{{ url_for('admin.users') }}">People</a><a href="{{ url_for('admin.settings') }}">Fees and timers</a></span></div>
-<div class="grid2" style="margin-top:10px">{% for k, v in stats.items() %}<div class="card stat"><span class="mute">{{ k }}</span><b>{{ v }}</b></div>{% endfor %}</div>
+<div class="chips"><a class="chip" href="{{ url_for('admin.orders') }}">Orders</a><a class="chip" href="{{ url_for('admin.users') }}">People</a><a class="chip" href="{{ url_for('admin.settings') }}">Fees and timers</a></div>
+<div class="stats">{% for k, v in stats.items() %}<div class="stat"><span class="mute">{{ k }}</span><b>{{ v }}</b></div>{% endfor %}</div>
 <div class="card"><h2>Money, all completed orders</h2>
 <table><tr><td>Paid to sellers</td><td class="n">{{ rupees(sums.get('seller', 0)) }}</td></tr><tr><td>Paid to riders</td><td class="n">{{ rupees(sums.get('rider', 0)) }}</td></tr><tr><td>Gateway fees</td><td class="n">{{ rupees(sums.get('gateway', 0)) }}</td></tr><tr><td><b>We kept</b></td><td class="n"><b>{{ rupees(sums.get('platform', 0)) }}</b></td></tr></table></div>
 <div class="card"><h2>Complaints to decide ({{ complaints|length }})</h2>
 {% for c in complaints %}<p><a href="{{ url_for('admin.order', order_id=c.order_id) }}">{{ c.order.code }}</a>: {{ c.kind.replace('_',' ') }}, asks {{ rupees(c.requested_paise) }} <span class="mute">{{ c.created_at|when }}</span></p>{% else %}<p class="mute">None open.</p>{% endfor %}</div>
 <div class="card"><h2>Riders waiting for ID check ({{ pending_riders|length }})</h2>
-{% for u in pending_riders %}<form method="post" action="{{ url_for('admin.user_action', user_id=u.id) }}" class="row">{{ csrf() }}<span>{{ u.display_name }}, {{ u.phone }}, {{ u.vehicle_note }}, {{ area_name(u.area_key) }}</span><button class="sp" name="action" value="approve_rider" style="min-height:38px">ID, licence and training done: approve</button></form>{% else %}<p class="mute">None.</p>{% endfor %}</div>
+{% for u in pending_riders %}<form method="post" action="{{ url_for('admin.user_action', user_id=u.id) }}" class="row">{{ csrf() }}<span>{{ u.display_name }}, {{ u.phone }}, {{ u.vehicle_note }}, {{ area_name(u.area_key) }}</span><button class="btn sm sp" name="action" value="approve_rider" style="min-height:38px">ID, licence and training done: approve</button></form>{% else %}<p class="mute">None.</p>{% endfor %}</div>
 {% if low or flagged %}<div class="card"><h2>Needs review</h2>
 {% for u, avg, n in low %}<p>{{ u.display_name }} below 3.5 stars as seller ({{ avg }}, {{ n }} ratings)</p>{% endfor %}
 {% for u, n in flagged %}<p>{{ u.display_name }} ({{ u.phone }}) got {{ n }} refunds in 30 days</p>{% endfor %}</div>{% endif %}

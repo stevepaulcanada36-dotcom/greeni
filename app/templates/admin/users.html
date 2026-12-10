@@ -1,14 +1,14 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
 {% block title %}People · Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "People" %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
-<h1>People</h1>
-<form class="row"><input name="q" value="{{ q|qty }}" placeholder="Name or phone" aria-label="Search" style="flex:1"><button>Search</button></form>
+<form class="row pad" style="margin-top:12px;flex-wrap:nowrap"><input name="q" value="{{ q|qty }}" placeholder="Name or phone" aria-label="Search" style="flex:1"><button class="btn sm">Search</button></form>
 {% for u in users %}<div class="card">
-<div class="row"><b>{{ u.display_name }}</b><span class="mute">{{ u.phone }}, {{ area_name(u.area_key) }}</span>{% if u.is_banned %}<span class="badge r">Banned</span>{% endif %}{% if u.is_admin %}<span class="badge m">Admin</span>{% endif %}</div>
+<div class="row"><b>{{ u.display_name }}</b><span class="mute">{{ u.phone }}, {{ area_name(u.area_key) }}</span>{% if u.is_banned %}<span class="tag r">Banned</span>{% endif %}{% if u.is_admin %}<span class="tag m">Admin</span>{% endif %}</div>
 <p class="mute">Seller: {{ u.seller_status }}{% if u.seller_status != 'none' %}, {{ 'home checked' if u.home_checked else 'home not checked' }}, {{ u.seller_strikes }} strikes, UPI {{ u.upi_id }} ({{ u.upi_name }}){% endif %}. Rider: {{ u.rider_status }}{% if u.rider_status != 'none' %}, {{ u.rider_strikes }} strikes{% endif %}.</p>
 <form method="post" action="{{ url_for('admin.user_action', user_id=u.id) }}" class="row">{{ csrf() }}
-{% if u.rider_status == 'pending' %}<button name="action" value="approve_rider">Approve rider</button>{% elif u.rider_status == 'approved' %}<button class="ghost" name="action" value="suspend_rider">Suspend rider</button>{% endif %}
-{% if u.seller_status == 'active' %}<button class="ghost" name="action" value="suspend_seller">Suspend seller</button>{% if not u.home_checked %}<button class="ghost" name="action" value="home_checked">Mark home checked</button>{% endif %}{% elif u.seller_status == 'suspended' and not u.is_banned %}<button class="ghost" name="action" value="restore_seller">Restore seller</button>{% endif %}
-{% if u.is_banned %}<button class="ghost" name="action" value="unban">Unban</button>{% elif not u.is_admin %}<button class="warn" name="action" value="ban">Ban</button>{% endif %}
+{% if u.rider_status == 'pending' %}<button class="btn sm" name="action" value="approve_rider">Approve rider</button>{% elif u.rider_status == 'approved' %}<button class="btn sm ghost" name="action" value="suspend_rider">Suspend rider</button>{% endif %}
+{% if u.seller_status == 'active' %}<button class="btn sm ghost" name="action" value="suspend_seller">Suspend seller</button>{% if not u.home_checked %}<button class="btn sm ghost" name="action" value="home_checked">Mark home checked</button>{% endif %}{% elif u.seller_status == 'suspended' and not u.is_banned %}<button class="btn sm ghost" name="action" value="restore_seller">Restore seller</button>{% endif %}
+{% if u.is_banned %}<button class="btn sm ghost" name="action" value="unban">Unban</button>{% elif not u.is_admin %}<button class="btn sm warn" name="action" value="ban">Ban</button>{% endif %}
 </form></div>{% endfor %}
 {% endblock %}

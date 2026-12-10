@@ -1,46 +1,39 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf, stars, timeline, status %}
-{% block title %}{{ o.code }} · Greeni{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon, stars, timeline with context %}
+{% block title %}{{ o.code }} · Greeni Rider{% endblock %}
+{% block header %}{% set partner_title = status_label[o.status] %}{% set partner_sub = o.code ~ ' · earn ' ~ rupees(fee) ~ (' · ' ~ trip ~ ' km trip' if trip else '') %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
-<div class="card">
-<div class="row"><h1 style="margin:0">{{ status_label[o.status] }}</h1><span class="sp mute">{{ o.code }}</span></div>
-<p>You earn {{ rupees(fee) }} for this delivery{% if trip %}, a {{ trip }} km trip{% endif %}.</p>
-</div>
+<div class="job"><div class="route">
+<div style="{{ 'opacity:.5' if o.status != 'rider' }}"><b>Pickup · {{ o.seller.display_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>
+<div style="{{ 'opacity:.5' if o.status not in ('picked',) }}"><b>Drop · {{ o.buyer.display_name }}</b><div class="mute">{{ area_name(o.drop_area) }}{% if o.status == 'picked' %} · {{ o.address_note }}{% endif %}</div></div>
+</div><span class="tag" title="Calls go through Greeni; not connected yet">{{ icon('phone') }} Call via Greeni</span></div>
+
 {% if o.status == 'rider' %}
-<div class="card"><h2>1. Pick up</h2>
-<p><b>{{ o.seller.display_name }}</b>, {{ area_name(o.seller.area_key) }}. Call through the app; their number stays private.</p></div>
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<h2>2. Weigh the bag</h2>
-<p class="mute">Hang the bag on your stamped scale. Enter what it shows. The buyer pays only for what you weigh.</p>
+<h2>{{ icon('scale') }} Weigh at pickup</h2>
+<p class="mute">Hang the bag on your stamped scale and show the seller the reading. The buyer pays only for what you weigh.</p>
 {% for it in o.items %}<label for="w{{ it.id }}">{{ it.item }}: ordered {{ it.qty|qty }} {{ it.unit }}</label>
-<input id="w{{ it.id }}" name="w{{ it.id }}" type="number" step="0.01" min="0" value="{{ it.qty|qty }}" required>{% endfor %}
-<label for="photo">Photo of the scale reading</label>
+<input id="w{{ it.id }}" name="w{{ it.id }}" type="number" step="0.01" min="0" value="{{ it.qty|qty }}" required inputmode="decimal">{% endfor %}
+<label for="photo">{{ icon('camera') }} Photo of the scale reading</label>
 <input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
-{% if not o.seller.home_checked %}<label for="home_photo">First order from this seller: photo of their garden or tree</label>
+{% if not o.seller.home_checked %}<label for="home_photo">{{ icon('camera') }} First order from this grower: photo of the garden or tree</label>
 <input id="home_photo" name="home_photo" type="file" accept="image/*" capture="environment" required>{% endif %}
-<p class="mute">Show the seller the weight before you confirm.</p>
-<button class="wide" name="action" value="pickup" style="margin-top:10px">Seller agreed, picked up</button>
+<button class="btn wide" name="action" value="pickup" style="margin-top:14px">Seller agreed · Picked up</button>
 </form>
-<form method="post" class="card">{{ csrf() }}
-<h3>Produce not as listed?</h3>
-<input name="reason" placeholder="Spoiled, wrong item, far less than ordered" aria-label="Reason">
-<button class="warn" name="action" value="refuse" style="margin-top:8px">Refuse pickup (buyer refunded)</button>
-</form>
+<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Produce not as listed?</summary>
+<form method="post" style="margin-top:10px">{{ csrf() }}<input name="reason" placeholder="Spoiled, wrong item, far less than ordered" aria-label="Reason"><button class="btn warn wide" name="action" value="refuse" style="margin-top:10px">Refuse pickup (buyer refunded)</button></form></details>
 {% elif o.status == 'picked' %}
-<div class="card"><h2>3. Deliver</h2>
-<p><b>{{ o.buyer.display_name }}</b>, {{ area_name(o.drop_area) }}</p>
-<p>{{ o.address_note }}</p></div>
 <form method="post" class="card">{{ csrf() }}
-<label for="otp">Buyer's 4-digit code</label>
-<input id="otp" name="otp" inputmode="numeric" maxlength="4" required>
-<button class="wide" name="action" value="deliver" style="margin-top:10px">Delivered</button>
+<h2>Hand over and enter the code</h2>
+<p class="mute">Ask {{ o.buyer.display_name }} for the 4-digit code shown in their app.</p>
+<input id="otp" name="otp" inputmode="numeric" maxlength="4" required aria-label="Buyer's 4-digit code" style="font-size:26px;letter-spacing:.5em;text-align:center;font-weight:700">
+<button class="btn wide" name="action" value="deliver" style="margin-top:12px">Complete delivery</button>
 </form>
-<form method="post" class="card">{{ csrf() }}
-<p class="mute">Buyer not answering? Call twice through the app and wait 10 minutes first.</p>
-<button class="warn" name="action" value="absent">Buyer not home</button>
-</form>
+<details class="card"><summary style="cursor:pointer;font-weight:700">Buyer not answering?</summary>
+<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">Call twice through the app and wait 10 minutes first.</p><button class="btn warn wide" name="action" value="absent">Mark buyer not home</button></form></details>
 {% elif o.status in ('delivered','settled','disputed') %}
-{% if not rated and not o.buyer_absent %}<form method="post" class="card">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button name="action" value="rate" style="margin-top:8px">Send</button></form>{% endif %}
-<a class="btn wide" href="{{ url_for('rider.jobs') }}">Back to jobs</a>
+<div class="card row">{{ icon('shield') }}<div style="flex:1"><b>Delivered</b><div class="mute">Your {{ rupees(fee) }} is paid when the buyer's check window ends.</div></div></div>
+{% if not rated and not o.buyer_absent %}<form method="post" class="card">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button class="btn wide" name="action" value="rate" style="margin-top:10px">Send and find next job</button></form>{% endif %}
+<div class="pad"><a class="btn wide" href="{{ url_for('rider.jobs') }}">Back to jobs</a></div>
 {% endif %}
-<div class="card"><h2>Timeline</h2>{{ timeline(o) }}</div>
+<details class="card"><summary style="cursor:pointer;font-weight:700">Timeline</summary><div style="margin-top:12px">{{ timeline(o) }}</div></details>
 {% endblock %}

@@ -1,23 +1,18 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
 {% block title %}Ride with Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = 'Ride and earn' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<h1>Earn per delivery</h1>
 <div class="card">
-<p>Pick up home-grown produce from a neighbour's gate and deliver it within 5 km. You keep the whole delivery fee on every order.</p>
-<ul>
-<li>We check your ID and driving licence, then a short training: weighing, handling food, behaving at people's homes.</li>
-<li>You get a Greeni jersey with a QR code to your rating, a stamped hanging scale and bags.</li>
-<li>Buyers and sellers rate you. Damage, no-shows or rudeness are strikes; three strikes and you're off the app.</li>
-<li>Riders never climb trees for Greeni.</li>
-</ul>
+{% for ic, t, s in [('wallet','Keep the whole delivery fee','On every order, paid daily'),('pin','Short trips','Pickups and drops within 5 km'),('shield','ID check and training','Weighing, handling food, behaviour at homes'),('scale','Kit provided','Jersey with a QR code to your rating, stamped scale, bags')] %}
+<div class="person" style="padding:8px 0"><span class="avatar">{{ icon(ic) }}</span><div><b>{{ t }}</b><div class="mute">{{ s }}</div></div></div>{% endfor %}
+<p class="mute" style="margin-top:8px">Damage, no-shows or rudeness are strikes; three strikes and you're off the app. Riders never climb trees for Greeni.</p>
 </div>
-{% if current_user.rider_status == 'pending' %}<div class="card"><span class="badge m">Under review</span> We'll call {{ current_user.phone }} to arrange your ID check.</div>
-{% elif current_user.rider_status == 'suspended' %}<div class="card"><span class="badge r">Suspended</span> Contact support.</div>
+{% if current_user.rider_status == 'pending' %}<div class="alert">{{ icon('clock') }} Under review. We'll call +91 {{ current_user.phone }} to check your ID and licence.</div>
+{% elif current_user.rider_status == 'suspended' %}<div class="alert">{{ icon('alert') }} Your rider account is suspended. Contact support.</div>
 {% else %}
 <form method="post" class="card">{{ csrf() }}
-<label for="vehicle">Your vehicle</label>
-<input id="vehicle" name="vehicle" placeholder="Scooter, bike, cycle" required>
-<label class="check"><input type="checkbox" name="agree" value="yes"> I have a valid licence for my vehicle and agree to the rider rules.</label>
-<button class="wide" style="margin-top:10px">Apply to ride</button>
+<label for="vehicle">Your vehicle</label><input id="vehicle" name="vehicle" placeholder="Scooter, bike, cycle" required>
+<label class="check" style="margin-top:12px"><input type="checkbox" name="agree" value="yes"> I have a valid licence for my vehicle and agree to the rider rules.</label>
+<button class="btn wide" style="margin-top:14px">Apply to ride</button>
 </form>{% endif %}
 {% endblock %}

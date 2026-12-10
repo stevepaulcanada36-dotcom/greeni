@@ -1,14 +1,14 @@
-{% extends 'base.html' %}{% from 'macros.html' import csrf %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
 {% block title %}{{ 'Edit' if l else 'Add' }} produce · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('seller.listings') %}{% set back_title = 'Edit ' ~ l.item if l else 'Add produce' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<h1>{{ 'Edit ' ~ l.item if l else 'Add produce' }}</h1>
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<label for="photo">Photo of the actual produce</label>
+<label for="photo">{{ icon('camera') }} Photo of the actual produce</label>
 <input id="photo" name="photo" type="file" accept="image/*" capture="environment" {{ '' if l and l.photo else 'required' }}>
 <p class="mute">Use your camera, not an old picture. Location data is removed from photos.</p>
 <label for="item">What is it</label>
 <input id="item" name="item" value="{{ l.item if l else '' }}" placeholder="Drumstick, curry leaves, jasmine..." required>
-<div class="grid2">
+<div class="two">
 <div><label for="category">Type</label><select id="category" name="category">{% for k, v in [('veg','Vegetable'),('fruit','Fruit'),('flower','Flowers')] %}<option value="{{ k }}" {{ 'selected' if l and l.category == k }}>{{ v }}</option>{% endfor %}</select></div>
 <div><label for="unit">Sold per</label><select id="unit" name="unit">{% for u in units %}<option {{ 'selected' if l and l.unit == u }}>{{ u }}</option>{% endfor %}</select></div>
 <div><label for="price">Price per unit (₹)</label><input id="price" name="price" type="number" min="1" step="1" value="{{ (l.price_paise / 100)|int if l else '' }}" required></div>
@@ -19,6 +19,6 @@
 <label for="note">Anything buyers should know</label>
 <input id="note" name="note" value="{{ l.note if l else '' }}" placeholder="No sprays used. Pick up after 7 am.">
 <p class="mute">Say home-grown, not organic, unless you have organic certification.</p>
-<button class="wide" style="margin-top:10px">Save</button>
+<button class="btn wide" style="margin-top:14px">Save and show to buyers</button>
 </form>
 {% endblock %}
