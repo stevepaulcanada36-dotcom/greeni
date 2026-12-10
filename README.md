@@ -27,6 +27,7 @@ Fees and timers can be changed on the admin **Fees and timers** page. Timeouts a
 ## Built on
 
 - **tcp_platform**: Flask application factory, blueprints per role, phone/OTP sign-in, admin approval, audit log, and Render deployment (`postgres://` fix, Procfile, no background worker on the free tier).
+- **Delivery-app UX** (the pattern of apps like Swiggy, Zepto and Zomato, with Greeni's own design): location header with sticky search, category circles, horizontal shelves of growers as store cards, product cards with ADD buttons that turn into − / + steppers without reloading, a sticky "View cart" bar, a bottom sheet when you add from a second grower, a bill-details checkout with a sticky pay bar, and a green live-tracking header with the delivery code. Sellers and riders get a dark partner app with on/off switches.
 - **adventurer_meta**: follow-first feed. Growers sit in a row of story bubbles, and the feed switches between Nearby and Following. Also one account with modes, and trust labels shown beside every profile.
 
 ## Run it locally

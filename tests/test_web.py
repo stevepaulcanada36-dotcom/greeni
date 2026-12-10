@@ -37,7 +37,10 @@ def test_full_order_through_the_screens(app, people):
 
     r = buyer.get('/')
     assert b'Drumstick' in r.data
-    buyer.post(f"/item/{p['listing'].id}", data={'qty': '3'})
+    for _ in range(5):  # 1 kg, then +0.5 kg steps up to 3 kg
+        r = buyer.post('/cart/add', data={'listing_id': p['listing'].id, 'op': 'inc'},
+                       headers={'Accept': 'application/json'})
+    assert r.get_json()['qty'] == 3 and r.get_json()['count'] == 1
     r = buyer.post('/cart', data={'slot': 'now', 'address_note': '12 Main Rd'})
     o = Order.query.one()
     assert r.location.endswith(f'/pay/{o.id}')
@@ -46,7 +49,7 @@ def test_full_order_through_the_screens(app, people):
 
     seller.post(f'/sell/order/{o.id}', data={'action': 'accept'})
     seller.post(f'/sell/order/{o.id}', data={'action': 'ready'})
-    assert b'Earn' in rider.get('/ride/').data
+    assert b'Accept job' in rider.get('/ride/').data
     rider.post(f'/ride/job/{o.id}', data={'action': 'take'})
     item_id = o.items[0].id
     rider.post(f'/ride/job/{o.id}', data={'action': 'pickup', f'w{item_id}': '3',
@@ -67,3 +70,49 @@ def test_others_cannot_see_an_order(app, people):
     stranger.post('/profile', data={'name': 'Stranger', 'area_key': 'cbe-rs-puram'})
     assert stranger.get(f'/order/{o.id}').status_code == 403
     assert stranger.get('/admin/').status_code == 403
+
+
+def test_cart_stepper_and_one_grower_rule(app, people):
+    from app.models import Listing, User, db
+    other = User(phone='9000000002', name='Murugan K', area_key='cbe-rs-puram', seller_status='active')
+    db.session.add(other)
+    papaya = Listing(seller=other, item='Papaya', category='fruit', unit='piece', price_paise=4000,
+                     qty_available=2, expires_at=people['listing'].expires_at)
+    db.session.add(papaya)
+    db.session.commit()
+    c = app.test_client()
+    login(c, people['buyer'].phone)
+    j = {'Accept': 'application/json'}
+    c.post('/cart/add', data={'listing_id': people['listing'].id, 'op': 'inc'}, headers=j)
+    r = c.post('/cart/add', data={'listing_id': papaya.id, 'op': 'inc'}, headers=j).get_json()
+    assert r['conflict'] and r['seller'] == 'Lakshmi R'
+    r = c.post('/cart/add', data={'listing_id': papaya.id, 'op': 'inc', 'replace': '1'}, headers=j).get_json()
+    assert r['qty'] == 1 and r['count'] == 1
+    c.post('/cart/add', data={'listing_id': papaya.id, 'op': 'inc'}, headers=j)
+    r = c.post('/cart/add', data={'listing_id': papaya.id, 'op': 'inc'}, headers=j).get_json()
+    assert r['qty'] == 2 and 'Only 2' in r['msg']  # capped at stock
+    c.post('/cart/add', data={'listing_id': papaya.id, 'op': 'dec'}, headers=j)
+    r = c.post('/cart/add', data={'listing_id': papaya.id, 'op': 'dec'}, headers=j).get_json()
+    assert r['qty'] == 0 and r['count'] == 0
+
+
+def test_pages_render(app, people):
+    c = app.test_client()
+    login(c, people['buyer'].phone)
+    for url in ['/', '/?cat=veg', '/search?q=drum', f"/item/{people['listing'].id}",
+                f"/seller/{people['seller'].id}", '/cart', '/orders', '/profile']:
+        assert c.get(url).status_code == 200, url
+    assert b'Drumstick' in c.get('/search?q=drum').data
+    s = app.test_client()
+    login(s, people['seller'].phone)
+    s.post('/mode/sell')
+    for url in ['/sell/', '/sell/new', '/sell/orders', '/sell/earnings']:
+        assert s.get(url).status_code == 200, url
+    r = app.test_client()
+    login(r, people['rider'].phone)
+    for url in ['/ride/', '/ride/earnings']:
+        assert r.get(url).status_code == 200, url
+    a = app.test_client()
+    login(a, people['admin'].phone)
+    for url in ['/admin/', '/admin/users', '/admin/orders', '/admin/settings']:
+        assert a.get(url).status_code == 200, url
