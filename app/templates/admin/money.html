@@ -20,9 +20,10 @@
 {% if sending %}<div class="card"><h2>Being sent now ({{ sending|length }})</h2>
 {% for b in sending %}<form method="post" class="card" style="margin:10px 0">{{ csrf() }}<input type="hidden" name="batch" value="{{ b.id }}">
 <div class="row"><b>{{ b.user.display_name }}</b><span class="mute">to {{ b.upi_id }}, started by {{ b.starter.display_name }} {{ b.created_at|when }}</span><b class="n" style="margin-left:auto">{{ rupees(b.amount_paise) }}</b></div>
+{% if b.note %}<p class="tag r" style="display:inline-block">{{ b.note }}. Record it as paid if the bank shows it went, or "Not sent" if it didn't.</p>{% endif %}
 {% if current_user.can('payouts') %}
 <div class="row"><input name="sent" type="number" step="0.01" min="0" value="{{ '%.2f' % (b.amount_paise / 100) }}" aria-label="Amount sent" style="width:110px"><input name="reference" placeholder="UPI reference" aria-label="UPI reference" style="flex:1"><button class="btn sm" name="action" value="batch_paid">Paid</button></div>
-<div class="row"><input name="note" placeholder="What happened" aria-label="Note" style="flex:1"><button class="btn sm ghost" name="action" value="batch_failed" title="Money may have left: check the bank">Failed</button><button class="btn sm ghost" name="action" value="batch_cancel" title="Nothing was sent">Not sent</button></div>
+<div class="row"><input name="note" placeholder="What happened" aria-label="Note" style="flex:1"><button class="btn sm ghost" name="action" value="batch_failed" title="Money may have left: it stays reserved here until you check the bank">Failed, check bank</button><button class="btn sm ghost" name="action" value="batch_cancel" title="Nothing was sent">Not sent</button></div>
 {% endif %}</form>{% endfor %}</div>{% endif %}
 
 <div class="card"><h2>Owed to growers and riders ({{ owed|length }})</h2>

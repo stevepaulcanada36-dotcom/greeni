@@ -1,5 +1,5 @@
 """Buyer side: home feed, search, grower pages, cart with steppers, pay, track, complain, rate."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user
@@ -447,8 +447,15 @@ def cart():
         area = addr.area_key if addr else current_user.area_key
         try:
             ratelimit.hit('order', current_user.id)
-            order = flow.create(current_user, [(l, q, str(l.id) in ex) for l, q in lines], request.form.get('slot'),
-                                area, note, promo_code=_cart().get('promo'))
+            slot, _, day = (request.form.get('slot') or 'now').partition('|')
+            try:
+                day = date.fromisoformat(day) if day else None
+            except ValueError:
+                day = None
+            if slot != 'now' and day is None:
+                raise flow.FlowError('Choose a delivery time again.')
+            order = flow.create(current_user, [(l, q, str(l.id) in ex) for l, q in lines], slot,
+                                area, note, promo_code=_cart().get('promo'), window_date=day)
         except (flow.FlowError, ratelimit.Limited) as e:
             db.session.rollback()
             flash(str(e))
@@ -640,7 +647,9 @@ def subscribe(listing_id):
             nd = subs.next_delivery(s)
             flash(f"Done. First delivery {nd.strftime('%a %d %b')}, 7–10 am. We'll ask you to pay the evening before.")
             return redirect(url_for('buyer.subscriptions'))
-    last = Order.query.filter_by(buyer_id=current_user.id).order_by(Order.id.desc()).first()
+    # daily orders go to the buyer's own area, so only offer an address from an order to that same area
+    last = Order.query.filter_by(buyer_id=current_user.id, drop_area=current_user.area_key) \
+        .order_by(Order.id.desc()).first()
     d = distance_km(l.seller.area_key, current_user.area_key)
     from ..services.subscriptions import DAY_NAMES, SUB_MIN_PAISE
     return render_template('buyer/subscribe.html', l=l, dist=d, day_names=DAY_NAMES, sub_min=SUB_MIN_PAISE,

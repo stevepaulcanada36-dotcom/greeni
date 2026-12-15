@@ -5,6 +5,7 @@ capacity from Settings (window_capacity). Staff can then raise, lower (never bel
 window at /admin/windows. A place is taken with one conditional UPDATE in the order's own transaction, so two
 checkouts can't both take the last one, and given back exactly once when the order is cancelled.
 """
+import os
 from datetime import datetime, time, timedelta
 
 from sqlalchemy import update
@@ -70,12 +71,26 @@ def choices(area, now=None):
     return out
 
 
-def reserve(order, code, area, for_date=None, now=None):
+def bookable(code, day, now=None):
+    """Can a buyer still book this window on this day? (Its cut-off hasn't passed.)"""
+    now = now or utcnow()
+    if code not in WINDOWS or day is None:
+        return False
+    _, start, _, closes = WINDOWS[code]
+    return _utc(day, start) - timedelta(hours=closes) > now and day <= (now + IST).date() + timedelta(days=7)
+
+
+def reserve(order, code, area, for_date=None, now=None, chosen=None):
     """Take one place for this order, inside the caller's transaction. Raises WindowFull.
     for_date: orders Greeni makes itself (daily flowers) on their own schedule (sub_cutoff_hour), so the buyer
     booking cut-off doesn't apply to them; capacity and closed windows still do."""
     now = now or utcnow()
-    day = next_date(code, now, for_date)
+    if chosen is not None:                 # the buyer's own pick: that day or nothing, never quietly moved
+        if not bookable(code, chosen, now):
+            raise WindowFull('That delivery time has just closed. Choose another.')
+        day = chosen
+    else:
+        day = next_date(code, now, for_date)
     if day is None:
         raise WindowFull('That delivery time is no longer open. Choose another.')
     w = _row(area, code, day, now)
@@ -120,6 +135,30 @@ def upcoming(now=None):
     today = ((now or utcnow()) + IST).date()
     return DeliveryWindow.query.filter(DeliveryWindow.service_date >= today).order_by(
         DeliveryWindow.service_date, DeliveryWindow.code, DeliveryWindow.area_key).all()
+
+
+RIDER_LEAD = timedelta(hours=1)
+ACCEPT_LEAD = timedelta(hours=3)  # growers confirm a window order by 4 am (morning) or 2 pm (evening)
+
+
+def accept_by(order, minutes):
+    """When the seller must have accepted: within `minutes` of payment for 'now' orders; for a window order
+    booked ahead, up to 3 hours before its window (a 9:55 pm booking isn't lost because the grower is asleep)."""
+    base = (order.paid_at or utcnow()) + timedelta(minutes=minutes)
+    w = order.delivery_window
+    return base if w is None else max(base, w.starts_at - ACCEPT_LEAD)
+
+
+def local_time(dt):
+    return (dt + IST).strftime('%-I:%M %p' if os.name != 'nt' else '%#I:%M %p').lower() if dt else ''
+   # riders see a window order this long before the window starts
+
+
+def dispatch_from(order):
+    """When riders may take this order: at once for 'now' orders, else an hour before its window.
+    Packing early is fine; the flowers wait with the grower instead of reaching the buyer a day early."""
+    w = order.delivery_window
+    return None if w is None else w.starts_at - RIDER_LEAD
 
 
 def describe(order):

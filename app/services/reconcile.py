@@ -89,12 +89,20 @@ def confirm_batch(batch, staff, reference, sent_paise):
 
 
 def fail_batch(batch, staff, note, sent=False):
-    """The transfer failed (sent=True: money may have left, check the bank) or was never sent: the payouts are
-    owed again and show on the Money page."""
+    """sent=True: the bank app showed an error but money may have left. Nothing is released: the transfer stays
+    reserved under "Being sent now" with the note, until staff check the bank and record it as paid (with the
+    reference) or as not sent. Only "not sent" (sent=False) makes the payouts owed again, so a transfer that
+    actually went through can't be paid a second time."""
     note = (note or '').strip()
     if not note:
         raise ReconcileError('Say what happened.')
-    for p in _finish(batch, staff, 'failed' if sent else 'cancelled'):
+    if sent:
+        if batch.status != 'sending':
+            raise ReconcileError('This transfer is already finished.')
+        batch.note = ('Check the bank: ' + note)[:200]
+        audit.log(staff, 'payout_uncertain', batch, {'status': 'sending'}, {'status': 'sending'}, note)
+        return
+    for p in _finish(batch, staff, 'cancelled'):
         p.batch_id, p.status, p.note = None, 'failed' if sent else 'pending', note[:200]
     batch.note = note[:200]
     audit.log(staff, 'payout_failed' if sent else 'payout_cancelled', batch, {'status': 'sending'},

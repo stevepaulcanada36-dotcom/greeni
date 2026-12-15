@@ -178,7 +178,8 @@ class Order(db.Model):
     address_note = db.Column(db.String(200))   # shown to the rider only after accepting
     slot = db.Column(db.String(10), default='now')     # now | morning | evening
     delivery_window_id = db.Column(db.Integer, db.ForeignKey('delivery_window.id'), index=True)
-    window_released_at = db.Column(db.DateTime)        # place given back (cancelled); set once
+    window_released_at = db.Column(db.DateTime)
+    riders_told_at = db.Column(db.DateTime)      # when riders were told it is ready to take (window orders wait)        # place given back (cancelled); set once
     delivery_window = db.relationship('DeliveryWindow')
     subscription_id = db.Column(db.Integer, db.ForeignKey('subscription.id'))
 

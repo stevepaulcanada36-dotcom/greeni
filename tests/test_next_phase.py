@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from app.models import Complaint, Listing, OtpCode, db, utcnow
+from app.models import Complaint, Listing, OtpCode, Order, db, utcnow
 from app.services import orders as flow
 from app.services import retention, storage
 
@@ -128,7 +128,7 @@ def test_cart_shows_window_choices(app, people):
     c = client_for(app, people['buyer'])
     c.post('/cart/add', data={'listing_id': people['listing'].id})
     page = c.get('/cart').data.decode()
-    assert 'value="morning"' in page and 'value="evening"' in page and '7–10 am' in page
+    assert 'value="morning|' in page and 'value="evening|' in page and '7–10 am' in page
     a = client_for(app, people['admin'])
     _checkout(app, people, 'morning')
     assert '1 of 20 booked' in a.get('/admin/windows').data.decode()
@@ -169,3 +169,126 @@ def test_growers_choose_from_the_lists_and_leaves_get_none(app, people):
     r = s.post('/sell/new', data=dict(base, item='Odd', category='flower', flower_type='tulip', photo=(jpeg(), 'o.jpg')),
                content_type='multipart/form-data')
     assert r.status_code in (200, 400) and Listing.query.filter_by(item='Odd').first() is None
+
+
+def test_window_orders_reach_riders_only_an_hour_before_the_window(app, people):
+    from app.services import windows
+    from app.models import Notification
+    p = people
+    o = _checkout(app, p, 'morning')
+    flow.confirm_payment(o, p['buyer'])
+    flow.accept(o, p['seller'])
+    flow.mark_ready(o, p['seller'])                        # packed the evening before
+    opens = windows.dispatch_from(o)
+    assert o.status == 'ready' and o.ready_at == opens and o.riders_told_at is None
+    with pytest.raises(flow.FlowError, match='later delivery window'):
+        flow.rider_accept(o, p['rider'])
+    from .test_accountability import client_for
+    assert f'/ride/job/{o.id}'.encode() not in client_for(app, p['rider']).get('/ride/').data
+    flow.sweep(opens - timedelta(minutes=5))               # the no-rider timer hasn't started
+    db.session.refresh(o)
+    assert o.status == 'ready' and o.riders_told_at is None
+    told = Notification.query.filter_by(user_id=p['rider'].id).count()
+    assert flow.tell_riders_due(opens + timedelta(minutes=1)) == 1
+    assert flow.tell_riders_due(opens + timedelta(minutes=2)) == 0     # only once
+    assert Notification.query.filter_by(user_id=p['rider'].id).count() == told + 1
+    db.session.refresh(o)
+    o.ready_at = utcnow() - timedelta(minutes=1)           # the window's hour has come
+    db.session.commit()
+    flow.rider_accept(o, p['rider'])
+    assert o.status == 'rider'
+
+
+def test_now_orders_still_go_to_riders_at_once(app, people):
+    p = people
+    o = _checkout(app, p, 'now')
+    flow.confirm_payment(o, p['buyer'])
+    flow.accept(o, p['seller'])
+    flow.mark_ready(o, p['seller'])
+    assert o.riders_told_at is not None
+    flow.rider_accept(o, p['rider'])
+    assert o.status == 'rider'
+
+
+def test_checkout_keeps_the_day_the_buyer_chose_or_refuses(app, people):
+    from datetime import datetime
+    from app.services import windows
+    from app.models import DeliveryWindow
+    p = people
+    before = datetime(2026, 12, 15, 8, 29)                 # 1:59 pm in India: today's evening still open
+    day = windows.next_date('evening', before)
+    assert day.isoformat() == '2026-12-15' and windows.bookable('evening', day, before)
+    after = datetime(2026, 12, 15, 8, 31)                  # 2:01 pm: it closed while the buyer was paying
+    with pytest.raises(windows.WindowFull, match='just closed'):
+        o = Order(buyer=p['buyer'], seller=p['seller'], drop_area=p['buyer'].area_key, slot='evening')
+        windows.reserve(o, 'evening', p['buyer'].area_key, now=after, chosen=day)
+    db.session.rollback()
+    assert DeliveryWindow.query.count() == 0               # nothing was booked for tomorrow instead
+
+
+def test_cart_posts_the_chosen_day(app, people):
+    from .test_accountability import client_for
+    from app.services import windows
+    p = people
+    c = client_for(app, p['buyer'])
+    for _ in range(9):
+        c.post('/cart/add', data={'listing_id': p['listing'].id, 'op': 'inc'}, headers={'Accept': 'application/json'})
+    day = windows.next_date('morning')
+    assert f'value="morning|{day.isoformat()}"'.encode() in c.get('/cart').data
+    c.post('/cart', data={'slot': f'morning|{day.isoformat()}', 'address_note': '12 Main Rd'})
+    o = Order.query.order_by(Order.id.desc()).first()
+    assert o and o.delivery_window.service_date == day
+    for _ in range(9):
+        c.post('/cart/add', data={'listing_id': p['listing'].id, 'op': 'inc'}, headers={'Accept': 'application/json'})
+    n = Order.query.count()
+    c.post('/cart', data={'slot': 'morning', 'address_note': '12 Main Rd'})   # an old page without a day
+    assert Order.query.count() == n
+
+
+def test_subscription_form_offers_only_an_address_in_the_buyers_area(app, people):
+    from .test_accountability import client_for
+    p = people
+    other = _checkout(app, p, 'now')
+    other.drop_area, other.address_note = 'cbe-peelamedu', '5 Far St, Peelamedu'
+    db.session.commit()
+    page = client_for(app, p['buyer']).get(f"/subscribe/{p['listing'].id}").data
+    assert b'5 Far St' not in page
+
+
+def test_a_failed_transfer_that_may_have_gone_stays_reserved(app, people):
+    from app.models import Payout
+    from app.services import reconcile
+    p = people
+    p['seller'].upi_id = 'meena@ok'
+    o = _checkout(app, p, 'now')
+    pay = Payout(order_id=o.id, user_id=p['seller'].id, kind='seller', amount_paise=5000, status='pending')
+    db.session.add(pay)
+    db.session.commit()
+    b = reconcile.start_batch([pay.id], p['admin'])
+    db.session.commit()
+    reconcile.fail_batch(b, p['admin'], 'Bank app showed an error', sent=True)
+    db.session.commit()
+    assert pay.batch_id == b.id and b.status == 'sending' and 'Check the bank' in b.note
+    assert all(pay.id not in [x.id for x in ps] for _, ps, _ in reconcile.owed())   # not offered again
+    reconcile.confirm_batch(b, p['admin'], 'UPI123456', 5000)                        # the bank shows it went
+    db.session.commit()
+    assert pay.status == 'paid'
+    assert all(pay.id not in [x.id for x in ps] for _, ps, _ in reconcile.owed())
+
+
+def test_growers_get_until_three_hours_before_the_window_to_accept(app, people):
+    from app.services import windows
+    p = people
+    o = _checkout(app, p, 'morning')
+    flow.confirm_payment(o, p['buyer'])
+    deadline = windows.accept_by(o, 10)
+    assert deadline == o.delivery_window.starts_at - timedelta(hours=3)
+    flow.sweep(o.paid_at + timedelta(minutes=30))           # 10 minutes have long passed: still waiting
+    db.session.refresh(o)
+    assert o.status == 'placed'
+    flow.sweep(deadline + timedelta(minutes=1))
+    db.session.refresh(o)
+    assert o.status == 'cancelled'
+    now_order = _checkout(app, p, 'now')
+    flow.confirm_payment(now_order, p['buyer'])
+    assert windows.accept_by(now_order, 10) == now_order.paid_at + timedelta(minutes=10)

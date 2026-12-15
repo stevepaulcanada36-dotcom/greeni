@@ -4,7 +4,7 @@ from flask_login import current_user
 from sqlalchemy import func
 
 from ..areas import distance_km
-from ..models import Order, Payout, Rating, db
+from ..models import Order, Payout, Rating, db, utcnow
 from ..services import incidents
 from ..services import orders as flow
 from ..services import photos
@@ -38,7 +38,7 @@ def jobs():
     radius = cfg.get('radius_km')
     jobs = []
     if current_user.rider_online:
-        for o in Order.query.filter_by(status='ready').order_by(Order.ready_at).all():
+        for o in Order.query.filter(Order.status == 'ready', Order.ready_at <= utcnow()).order_by(Order.ready_at).all():
             if current_user.id in (o.buyer_id, o.seller_id):
                 continue
             to_pickup = distance_km(current_user.area_key, o.seller.area_key)

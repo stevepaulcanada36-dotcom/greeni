@@ -159,7 +159,7 @@ def _take_stock(listing, qty, order=None):
 
 # 2. Browse and order
 def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_code=None,
-           subscription_id=None, for_date=None, commit=True):
+           subscription_id=None, for_date=None, commit=True, window_date=None):
     """lines: [(listing, qty)] or [(listing, qty, with_extra)] from one seller."""
     if not lines:
         raise FlowError('Your cart is empty.')
@@ -216,7 +216,7 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
     if order.slot != 'now':                # a place in that delivery window, in this same transaction
         from . import windows
         try:
-            windows.reserve(order, order.slot, drop_area, for_date=for_date)
+            windows.reserve(order, order.slot, drop_area, for_date=for_date, chosen=window_date)
         except windows.WindowFull as e:
             raise FlowError(str(e))
     _log(order, buyer, 'Order created')
@@ -242,7 +242,12 @@ def confirm_payment(order, buyer, payment_ref=None):
     order.delivery_otp = f'{secrets.randbelow(10**4):04d}'
     order.pickup_otp = f'{secrets.randbelow(10**4):04d}'
     _log(order, buyer, f'Paid {money.rupees(order.paid_paise)}; money held until the check window ends')
-    notify(order.seller, f"New order {order.code} from {buyer.display_name}. Accept within {cfg.get('accept_minutes')} minutes.",
+    from . import windows
+    if order.delivery_window is None:
+        when = f"within {cfg.get('accept_minutes')} minutes"
+    else:
+        when = f"by {windows.local_time(windows.accept_by(order, cfg.get('accept_minutes')))} for {windows.describe(order)}"
+    notify(order.seller, f"New order {order.code} from {buyer.display_name}. Accept {when}.",
            '/sell/orders', channels=('app', 'sms'))
     db.session.commit()
 
@@ -345,12 +350,39 @@ def decline(order, seller):
 
 
 def mark_ready(order, seller):
+    """ready_at is when riders may take it: now, or for a delivery-window order an hour before its window
+    (so it isn't delivered early, and the no-rider timer only starts then)."""
     _need(order, 'accepted')
-    _move(order, 'accepted', 'ready', ready_at=utcnow())
-    _log(order, seller, 'Packed and ready; looking for a rider')
+    from . import windows
+    now = utcnow()
+    opens = windows.dispatch_from(order)
+    later = opens is not None and opens > now
+    _move(order, 'accepted', 'ready', ready_at=opens if later else now, riders_told_at=None if later else now)
+    if later:
+        _log(order, seller, f'Packed; riders can take it from {windows.describe(order)} (an hour before)')
+    else:
+        _log(order, seller, 'Packed and ready; looking for a rider')
+        _tell_riders(order)
+    db.session.commit()
+
+
+def _tell_riders(order):
     for r in strategies.match_riders(order):
         notify(r, f'New job near you: earn {money.rupees(order.delivery_fee_paise)}.', '/ride/')
+
+
+def tell_riders_due(now=None):
+    """Window orders packed early: tell riders when their pickup time comes (once, claimed atomically)."""
+    now = now or utcnow()
+    n = 0
+    for o in Order.query.filter(Order.status == 'ready', Order.riders_told_at.is_(None), Order.ready_at <= now).all():
+        took = db.session.execute(update(Order).where(Order.id == o.id, Order.riders_told_at.is_(None))
+                                  .values(riders_told_at=now).execution_options(synchronize_session=False)).rowcount
+        if took:
+            _tell_riders(o)
+            n += 1
     db.session.commit()
+    return n
 
 
 # 6. Rider accepts
@@ -360,6 +392,8 @@ def rider_busy(rider):
 
 def rider_accept(order, rider):
     _need(order, 'ready')
+    if order.ready_at and order.ready_at > utcnow():
+        raise FlowError('This order is for a later delivery window. It opens for riders an hour before.')
     if not rider.is_rider or not rider.rider_online:
         raise FlowError('Go online as a rider first.')
     if rider.id in (order.buyer_id, order.seller_id):
@@ -686,7 +720,10 @@ def sweep(now=None):
     now = now or utcnow()
     done = 0
     accept_by = now - timedelta(minutes=cfg.get('accept_minutes'))
+    from . import windows
     for o in Order.query.filter(Order.status == 'placed', Order.paid_at < accept_by).all():
+        if windows.accept_by(o, cfg.get('accept_minutes')) > now:
+            continue                       # a window order booked ahead: the grower has until 3 hours before
         done += _try(cancel, o, None, 'Seller did not answer in time')
     rider_by = now - timedelta(minutes=cfg.get('rider_minutes'))
     for o in Order.query.filter(Order.status == 'ready', Order.ready_at < rider_by).all():
@@ -699,6 +736,7 @@ def sweep(now=None):
         done += _try(cancel, o, None, 'Payment not completed')
     from .subscriptions import make_due
     done += make_due(now)
+    done += tell_riders_due(now)
     for o in Order.query.filter(Order.status == 'delivered', Order.complaint_deadline < now).all():
         done += _try(settle, o)
     done += refunds.process(now=now)       # retries refunds that couldn't go out at once

@@ -522,7 +522,8 @@ def money():
                         flash('Payout recorded.')
                     else:
                         reconcile.fail_batch(b, current_user, request.form.get('note'), sent=action == 'batch_failed')
-                        flash('The payouts are owed again.')
+                        flash('Kept reserved: check the bank, then record it as paid or not sent.'
+                              if action == 'batch_failed' else 'The payouts are owed again.')
             elif action == 'resolve_exception':
                 if not current_user.can('refunds'):
                     abort(403)
