@@ -52,6 +52,8 @@ Tests: `.venv\Scripts\python -m pytest -q`
 
 ## Not done yet (needed before real customers)
 
+The full upgrade plan, mapped to files, is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md). Two gaps found while writing it also block launch: there are no database migrations yet, and stock, rider acceptance and payouts can race when two requests arrive at once.
+
 - **Payments are simulated.** No real money moves. A gateway that holds funds and splits payouts (for example Razorpay Route) must be added in `app/services/payments.py`.
 - **No SMS.** Codes show on screen when `OTP_DEV_MODE=true`. Connect an SMS provider in `app/services/otp.py` and set it to `false`.
 - **Rider ID checks are manual.** An admin approves riders after checking ID, licence and training offline.
