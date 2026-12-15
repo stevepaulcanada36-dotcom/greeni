@@ -39,6 +39,13 @@ def verify():
     if not phone:
         return redirect(url_for('auth.login'))
     if request.method == 'POST':
+        from ..services import ratelimit
+        try:
+            ratelimit.hit('verify_ip', request.remote_addr or '-')
+            db.session.commit()
+        except ratelimit.Limited as e:
+            flash(str(e))
+            return render_template('auth/verify.html', phone=phone, dev_code=session.get('dev_code')), 429
         if not otp.check_code(phone, request.form.get('code')):
             flash('Wrong or expired code.')
             return render_template('auth/verify.html', phone=phone, dev_code=session.get('dev_code')), 400

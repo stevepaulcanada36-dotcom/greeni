@@ -4,7 +4,7 @@ on:
     branches: [main]
   pull_request:
 jobs:
-  test:
+  sqlite:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,3 +14,36 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+
+  postgres:
+    # The production database: same suite, plus real two-thread race tests that SQLite can't run.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: greeni
+          POSTGRES_PASSWORD: greeni
+          POSTGRES_DB: greeni_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U greeni" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://greeni:greeni@localhost:5432/greeni_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+      - name: Migrations build the same schema on PostgreSQL
+        env:
+          DATABASE_URL: postgresql://greeni:greeni@localhost:5432/greeni_test
+          FLASK_ENV: development
+          GREENI_SKIP_SCHEMA: '1'
+        run: |
+          psql postgresql://greeni:greeni@localhost:5432/greeni_test -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          flask --app run db upgrade
+          flask --app run db check

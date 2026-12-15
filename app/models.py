@@ -520,3 +520,11 @@ class TicketMessage(db.Model):
     internal = db.Column(db.Boolean, default=False)   # staff-only note
     created_at = db.Column(db.DateTime, default=utcnow)
     sender = db.relationship('User')
+
+
+class RateHit(db.Model):
+    """One counted action for rate limits. Stored in the database so limits hold across server processes."""
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(80), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    __table_args__ = (db.Index('ix_rate_hit_key_time', 'key', 'created_at'),)

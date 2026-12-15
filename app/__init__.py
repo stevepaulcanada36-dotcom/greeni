@@ -29,6 +29,8 @@ def create_app(config_name=None):
     app.config.from_object(config_map[config_name or os.getenv('FLASK_ENV', 'default')])
     os.makedirs(app.instance_path, exist_ok=True)
     logging.basicConfig(level=logging.INFO)
+    from .observability import setup as setup_observability
+    setup_observability(app)
 
     if not app.debug and not app.testing:
         from .checks import problems
@@ -98,7 +100,8 @@ def create_app(config_name=None):
     @login_required
     def media(name):
         from .services import photos, storage
-        if not photos.is_valid_name(name):
+        from .services.media_access import can_see
+        if not photos.is_valid_name(name) or not can_see(current_user, name):
             abort(404)
         return storage.response(name)
 
@@ -218,6 +221,20 @@ def create_app(config_name=None):
         from .schema import ensure_schema
         ensure_schema()
         click.echo('Tables ready.')
+
+    @app.cli.command('check')
+    def check_command():
+        """Test the connections to the database, Razorpay and photo storage, and list open problems."""
+        from .services.monitor import check_integrations, problems
+        bad = False
+        for name, ok, detail in check_integrations():
+            mark = {True: 'OK  ', False: 'FAIL', None: '--  '}[ok]
+            bad = bad or ok is False
+            click.echo(f'{mark} {name}: {detail}')
+        for p in problems():
+            click.echo(f"{p['level'].upper():7} {p['text']}")
+        if bad:
+            raise SystemExit(1)
 
     @app.cli.command('sweep')
     def sweep_cmd():

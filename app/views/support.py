@@ -22,13 +22,16 @@ def home():
             o = db.session.get(Order, order_id)
             if not o or current_user.id not in (o.buyer_id, o.seller_id, o.rider_id):
                 abort(403)
+        from ..services import ratelimit
         try:
+            ratelimit.hit('ticket', current_user.id)
             t = support.open_ticket(current_user, request.form.get('subject'), request.form.get('body'),
                                     request.form.get('category'), order_id)
             db.session.commit()
             flash(f'Sent. Your reference is {t.code}.')
             return redirect(url_for('support.ticket', ticket_id=t.id))
-        except support.SupportError as e:
+        except (support.SupportError, ValueError) as e:
+            db.session.rollback()
             flash(str(e))
     mine = Ticket.query.filter_by(user_id=current_user.id).order_by(Ticket.id.desc()).limit(30).all()
     recent = Order.query.filter((Order.buyer_id == current_user.id) | (Order.seller_id == current_user.id)) \

@@ -107,7 +107,8 @@ class DevelopmentConfig(Config):
 
 class TestingConfig(Config):
     TESTING = True
-    SQLALCHEMY_DATABASE_URI = 'sqlite://'
+    # CI also runs the suite on PostgreSQL (TEST_DATABASE_URL), where the threaded race tests run too.
+    SQLALCHEMY_DATABASE_URI = os.getenv('TEST_DATABASE_URL') or 'sqlite://'
     WTF_CSRF_ENABLED = False
     OTP_DEV_MODE = True
     SECRET_KEY = 'test'

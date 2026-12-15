@@ -641,6 +641,9 @@ def sweep(now=None):
     done += refunds.process(now=now)       # retries refunds that couldn't go out at once
     from .support import escalate_overdue
     done += escalate_overdue(now)          # support requests past their 48-hour or one-month deadline
+    from .ratelimit import forget_old
+    forget_old(now)
+    db.session.commit()
     from .gateway_events import retry_unfinished
     done += retry_unfinished(now)          # webhook events that failed or were cut off by a crash
     return done

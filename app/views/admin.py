@@ -8,7 +8,7 @@ from sqlalchemy import func
 from ..models import AdminLog, Approval, Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
 from ..services.money import rupees
 from ..areas import area_name
-from ..services import audit, jobs
+from ..services import audit, jobs, monitor
 from ..services import orders as flow
 from ..services import settings as cfg
 from ..services.notify import notify
@@ -49,6 +49,7 @@ def dashboard():
         flagged=[(db.session.get(User, uid), n) for uid, n in flagged],
         low=low,
         sweeps=jobs.last_runs(),
+        problems=monitor.problems(),
         scheduled=scheduled,
         scheduler_late=bool(scheduled and scheduled.started_at < utcnow() - timedelta(minutes=20)),
         scheduler_on=bool(current_app.config['SWEEP_TOKEN']),

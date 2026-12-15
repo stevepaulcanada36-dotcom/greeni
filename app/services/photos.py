@@ -17,6 +17,10 @@ def save(file_storage):
     """Returns the stored file name, or None if nothing usable was sent."""
     if not file_storage or not file_storage.filename:
         return None
+    from flask_login import current_user
+    if current_user and current_user.is_authenticated:
+        from .ratelimit import hit
+        hit('upload', current_user.id)
     try:
         img = Image.open(file_storage.stream)
         w, h = img.size              # read from the header, before decoding any pixels

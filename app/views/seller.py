@@ -49,6 +49,12 @@ def onboard():
     if u.seller_status == 'active':
         return redirect(url_for('seller.listings'))
     if request.method == 'POST' and u.seller_status in ('none', 'rejected', 'pending'):
+        from ..services import ratelimit
+        try:
+            ratelimit.hit('apply', u.id)
+        except ratelimit.Limited as e:
+            flash(str(e))
+            return redirect(url_for('seller.onboard'))
         f = request.form
         upi_id, upi_name = (f.get('upi_id') or '').strip(), (f.get('upi_name') or '').strip()
         care = otp.normalise(f.get('care_phone')) if (f.get('care_phone') or '').strip() else u.phone

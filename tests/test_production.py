@@ -139,6 +139,8 @@ def test_s3_storage_keeps_photos_private(app, people):
     app.extensions['greeni_storage'] = s3
     name = photos.save(FileStorage(jpeg(), filename='p.jpg'))
     assert ('greeni-photos', name) in s3.client.objects
+    people['listing'].photo = name
+    db.session.commit()
     c = app.test_client()
     assert c.get(f'/media/{name}').status_code == 302 and 'login' in c.get(f'/media/{name}').headers['Location']
     login(c, people['buyer'].phone)

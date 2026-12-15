@@ -13,6 +13,7 @@ from ..services import payments
 from ..services import photos
 from ..services import settings as cfg
 from ..services import strategies
+from ..services import ratelimit
 from .common import get_order, needs_profile, to_float
 
 bp = Blueprint('buyer', __name__)
@@ -306,9 +307,10 @@ def cart():
         note = addr.note if addr else request.form.get('address_note')
         area = addr.area_key if addr else current_user.area_key
         try:
+            ratelimit.hit('order', current_user.id)
             order = flow.create(current_user, [(l, q, str(l.id) in ex) for l, q in lines], request.form.get('slot'),
                                 area, note, promo_code=_cart().get('promo'))
-        except flow.FlowError as e:
+        except (flow.FlowError, ratelimit.Limited) as e:
             db.session.rollback()
             flash(str(e))
         else:
@@ -439,6 +441,7 @@ def order(order_id):
                     raise flow.FlowError('This order can no longer be cancelled.')
                 flow.cancel(o, current_user, 'Buyer cancelled')
             elif action == 'complain':
+                ratelimit.hit('complaint', current_user.id)
                 photo = photos.save(request.files.get('photo'))
                 amount = round((to_float(request.form.get('amount'), 0)) * 100)
                 flow.complain(o, current_user, request.form.get('kind'), request.form.get('note'), photo, amount)
