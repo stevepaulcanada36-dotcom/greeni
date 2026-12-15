@@ -38,6 +38,7 @@
     box-shadow:0 20px 60px rgba(0,0,0,.35)}
   .card h2{font-size:96px;font-weight:800;letter-spacing:-2px}
   .card p{font-size:38px;opacity:.88;margin-top:20px;max-width:1300px;line-height:1.35}
+  .card .credit{position:absolute;bottom:44px;font-size:22px;opacity:.7}
   .card .tagline{margin-top:46px;font-size:26px;letter-spacing:3px;text-transform:uppercase;color:#ffd84d;font-weight:800}
 </style>
 </head>
@@ -52,7 +53,7 @@
 <div class="steps" id="steps"></div>
 <div class="url" id="url"></div>
 <div class="phone"><iframe id="app" name="app" src="about:blank"></iframe></div>
-<div class="card" id="card"><div class="logo">🌼</div><h2 id="ctitle">Greeni</h2><p id="ctext"></p><div class="tagline" id="ctag"></div></div>
+<div class="card" id="card"><div class="logo">🌼</div><h2 id="ctitle">Greeni</h2><p id="ctext"></p><div class="tagline" id="ctag"></div><div class="credit" id="ccredit"></div></div>
 <script>
   window.setScene = function (chip, head, sub, step, total) {
     const left = document.getElementById('left');
@@ -67,7 +68,8 @@
       left.classList.remove('out');
     }, 350);
   };
-  window.showCard = function (title, text, tag) {
+  window.showCard = function (title, text, tag, credit) {
+    document.getElementById('ccredit').textContent = credit || '';
     document.getElementById('ctitle').textContent = title;
     document.getElementById('ctext').textContent = text || '';
     document.getElementById('ctag').textContent = tag || '';

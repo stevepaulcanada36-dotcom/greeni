@@ -29,6 +29,7 @@ MODEL = 'eleven_multilingual_v2'
 APP_PORT, STAGE_PORT = 5055, 5056
 APP = f'http://localhost:{APP_PORT}'
 PUBLIC_URL = 'greeni-demo.onrender.com'
+PHOTO_CREDIT = f'Flower photos: Flickr and WordPress photographers, CC0 / CC BY / CC BY-SA. Credits and licences: {PUBLIC_URL}/credits'
 PY = os.path.join(ROOT, '.venv', 'Scripts', 'python.exe')
 
 
@@ -64,6 +65,10 @@ def el_voice(key):
     return want, 'George (ElevenLabs)' if want == GEORGE else want
 
 
+VOICE_SETTINGS = {'stability': 0.45, 'similarity_boost': 0.8, 'style': 0.15, 'use_speaker_boost': True}
+_OLD_SETTINGS = {'stability': 0.45, 'similarity_boost': 0.8, 'style': 0.15, 'use_speaker_boost': True}
+
+
 def make_voice(lines, paths, free=False):
     if free:
         import edge_tts
@@ -76,14 +81,16 @@ def make_voice(lines, paths, free=False):
     cache = os.path.join(OUT, 'voice-cache')
     os.makedirs(cache, exist_ok=True)
     for i, (text, path) in enumerate(zip(lines, paths)):
-        h = hashlib.sha1(f'{vid}|{MODEL}|{text}'.encode()).hexdigest()[:16]
+        body = {'text': text, 'model_id': MODEL, 'voice_settings': VOICE_SETTINGS,
+                'previous_text': lines[i - 1] if i else None,
+                'next_text': lines[i + 1] if i + 1 < len(lines) else None}
+        # Everything that shapes the audio is in the key, so changing a setting or a neighbouring line re-voices it.
+        h = hashlib.sha1(json.dumps([vid, body], sort_keys=True).encode()).hexdigest()[:16]
         hit = os.path.join(cache, h + '.mp3')
+        old = os.path.join(cache, hashlib.sha1(f'{vid}|{MODEL}|{text}'.encode()).hexdigest()[:16] + '.mp3')
+        if not os.path.exists(hit) and os.path.exists(old) and VOICE_SETTINGS == _OLD_SETTINGS:
+            os.replace(old, hit)     # one-time move from the old cache naming, made with these same settings
         if not os.path.exists(hit):
-            body = {'text': text, 'model_id': MODEL,
-                    'voice_settings': {'stability': 0.45, 'similarity_boost': 0.8, 'style': 0.15,
-                                       'use_speaker_boost': True},
-                    'previous_text': lines[i - 1] if i else None,
-                    'next_text': lines[i + 1] if i + 1 < len(lines) else None}
             audio = _el('POST', f'/v1/text-to-speech/{vid}?output_format=mp3_44100_128', key, body, raw=True)
             with open(hit, 'wb') as fh:
                 fh.write(audio)
@@ -112,10 +119,13 @@ def start_app(work):
     for _ in range(60):
         try:
             urllib.request.urlopen(APP + '/login', timeout=1)
-            break
+            return proc, db
         except Exception:
+            if proc.poll() is not None:
+                break
             time.sleep(0.5)
-    return proc, db
+    proc.terminate()
+    sys.exit(f'The app did not start on port {APP_PORT}. Is another copy (an earlier recording) still running?')
 
 
 def start_stage():
@@ -215,8 +225,8 @@ class Rec:
         finally:
             con.close()
 
-    def card(self, title, text, tag=''):
-        self.page.evaluate('([a,b,c]) => showCard(a,b,c)', [title, text, tag])
+    def card(self, title, text, tag='', credit=''):
+        self.page.evaluate('([a,b,c,d]) => showCard(a,b,c,d)', [title, text, tag, credit])
 
     def uncard(self):
         self.page.evaluate('hideCard()')
@@ -502,6 +512,8 @@ def intro_scenes():
 
 
 def run(kind):
+    if kind not in ('demo', 'intro'):
+        sys.exit(f'Unknown video {kind!r}. Use: python demo/record.py demo | intro [--free]')
     work = os.path.join(OUT, kind)
     shutil.rmtree(work, ignore_errors=True)
     frames_dir = os.path.join(work, 'frames')
@@ -517,13 +529,14 @@ def run(kind):
                      'App walkthrough · Chennai and Coimbatore')
         close_text = ("That's Greeni, launching in Chennai and Coimbatore. Try the demo yourself at "
                       "greeni demo dot on render dot com.")
-        close_card = ('Greeni', 'Launching in Chennai and Coimbatore.', PUBLIC_URL)
+        close_card = ('Greeni', 'Launching in Chennai and Coimbatore.', PUBLIC_URL, PHOTO_CREDIT)
     else:
         open_text = "Meet Greeni. Fresh flowers from the gardens next door."
         open_card = ('Greeni', 'Fresh flowers from the gardens next door.', 'Launching in Chennai and Coimbatore')
         close_text = ("Flowers first, because they need no FSSAI approval. Vegetables and fruit come next. "
                       "Greeni. Now in Chennai and Coimbatore.")
-        close_card = ('Greeni', 'Flowers first. Vegetables and fruit next.', 'Chennai and Coimbatore · ' + PUBLIC_URL)
+        close_card = ('Greeni', 'Flowers first. Vegetables and fruit next.', 'Chennai and Coimbatore · ' + PUBLIC_URL,
+                      PHOTO_CREDIT)
 
     print('voice...')
     lines = [open_text] + [s[3] for s in scenes] + [close_text]
@@ -532,8 +545,9 @@ def run(kind):
 
     print('app...')
     app_proc, db = start_app(work)
-    stage = start_stage()
+    stage = None
     try:
+        stage = start_stage()
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             ctx = browser.new_context(viewport={'width': 1920, 'height': 1080}, device_scale_factor=1)
@@ -574,7 +588,8 @@ def run(kind):
             browser.close()
     finally:
         app_proc.terminate()
-        stage.shutdown()
+        if stage:
+            stage.shutdown()
 
     print(f'{len(frames)} frames, assembling...')
     _assemble(kind, work, frames, clips, t0, t_end)
