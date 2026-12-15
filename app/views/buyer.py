@@ -398,6 +398,7 @@ def item(listing_id):
     from ..services import reviews
     from ..services.compliance import earlier_price
     return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more, saved=saved,
+                           far=d is None or d > cfg.get('radius_km'),
                            was=earlier_price(l), fresh=reviews.summary(l.id), fresh_notes=reviews.recent(l.id))
 
 
@@ -473,6 +474,11 @@ def follow(user_id):
 
 # ---- checkout ----
 
+# What the buyer can tell the rider at checkout. Fixed phrases, so they are translated for a Tamil- or
+# Hindi-reading rider and can't carry a phone number.
+DROP_TIPS = ('Please ring the bell', 'Call me when you arrive', 'Leave it with the security guard')
+
+
 @bp.route('/cart', methods=['GET', 'POST'])
 @needs_profile
 def cart():
@@ -482,6 +488,9 @@ def cart():
     if request.method == 'POST':
         addr = next((a for a in addresses if str(a.id) == request.form.get('address_id')), None)
         note = addr.note if addr else request.form.get('address_note')
+        tip = request.form.get('drop_tip')
+        if tip in DROP_TIPS and note:
+            note = f'{note.strip()[:200 - len(tip) - 3]} · {tip}'
         area = addr.area_key if addr else current_user.area_key
         try:
             ratelimit.hit('order', current_user.id)
@@ -524,10 +533,12 @@ def cart():
         best = max(offers, key=lambda o: o[1]) if offers else None
     return render_template('buyer/cart.html', lines=lines, subtotal=subtotal, seller=seller, dist=d,
                            eta=eta_minutes(d) if d is not None else None, extras=ex, line_price=line_price,
+                           far=seller is not None and (d is None or d > cfg.get('radius_km')),
                            fee=fee, min_order=cfg.get('min_order') * 100, addresses=addresses,
                            promo=promo, discount=discount, promo_error=promo_error, best=best,
                            last_address=last.address_note if last else '',
-                           windows=windows.choices(current_user.area_key))
+                           windows=windows.choices(current_user.area_key), drop_tips=DROP_TIPS,
+                           absent_wait=cfg.get('absent_wait_minutes'))
 
 
 @bp.route('/pay/<int:order_id>', methods=['GET', 'POST'])
@@ -711,6 +722,14 @@ def subscriptions():
         elif action == 'stop':
             s.active, s.stopped_at = False, utcnow()
             subs.stop_tomorrow(s, current_user, 'Daily flowers stopped')
+        elif action == 'skip' and s.active:
+            try:
+                d = subs.skip_next(s, current_user)
+            except flow.FlowError as e:
+                db.session.rollback()
+                flash(str(e))
+            else:
+                flash(f"Skipped {d.strftime('%a')} {d.day} {d.strftime('%b')}. Your plan carries on after that.")
         db.session.commit()
         return redirect(url_for('buyer.subscriptions'))
     rows = Subscription.query.filter_by(buyer_id=current_user.id, stopped_at=None).order_by(Subscription.id.desc()).all()

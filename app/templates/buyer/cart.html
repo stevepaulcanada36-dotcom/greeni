@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon, csrf, add_button, empty with context %}
 {% block title %}{{ t('Cart') }} · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('buyer.seller_page', user_id=seller.id) if seller else url_for('buyer.home') %}{% set back_title = seller.shop_name if seller else t('Cart') %}{% set back_sub = t('{n} min to {area}', n=eta, area=area_name(current_user.area_key).split(',')[0]) if seller else '' %}{% include '_back.html' %}{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.seller_page', user_id=seller.id) if seller else url_for('buyer.home') %}{% set back_title = seller.shop_name if seller else t('Cart') %}{% set back_sub = (t('Outside your delivery area') if far else t('{n} min to {area}', n=eta, area=area_name(current_user.area_key).split(',')[0])) if seller else '' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
 {% if lines %}
 <form method="post" id="checkout">{{ csrf() }}</form>
@@ -16,7 +16,7 @@
 <div class="card">
 <h2>{{ t('Delivery') }}</h2>
 <div class="seg">
-<label><input type="radio" name="slot" value="now" form="checkout" checked><b>{{ icon('clock') }} {{ t('Now') }}</b><span>{{ t('about {n} min', n=eta) }}</span></label>
+<label><input type="radio" name="slot" value="now" form="checkout" checked><b>{{ icon('clock') }} {{ t('Now') }}</b><span>{{ t('Outside your delivery area') if far else t('about {n} min', n=eta) }}</span></label>
 {% for code, day, label, left in windows %}<label{% if not left %} class="off" aria-disabled="true"{% endif %}><input type="radio" name="slot" value="{{ code }}|{{ day.isoformat() }}" form="checkout" {{ 'disabled' if not left }}><b>{{ t('Today') if day == today() else day_short(day) }}</b><span>{{ label|t }}{% if not left %} · {{ t('full') }}{% elif left <= 3 %} · {{ t('{n} left', n=left) }}{% endif %}</span></label>{% endfor %}
 </div>
 {% if addresses %}<label>{{ icon('pin') }} {{ t('Deliver to') }}</label>
@@ -28,6 +28,8 @@
 <label class="row" style="font-weight:500;gap:8px;margin-top:8px"><input type="checkbox" name="save_address" value="1" form="checkout" style="width:auto" checked> {{ t('Save as') }} <input name="label" form="checkout" value="{{ t('Home') if not addresses else t('Work') }}" style="width:110px;padding:6px 10px" aria-label="{{ t('Address name') }}"></label>
 <div class="mute" style="margin-top:6px">{{ t('Delivering in {area}.', area=area_name(current_user.area_key)) }} <a href="{{ url_for('buyer.addresses') }}" style="color:var(--g);font-weight:600">{{ t('Manage addresses') }}</a></div>
 </div>
+<label for="drop_tip" style="margin-top:10px">{{ t('Note for the rider (optional)') }}</label>
+<select id="drop_tip" name="drop_tip" form="checkout"><option value="">{{ t('No note') }}</option>{% for tip in drop_tips %}<option value="{{ tip }}">{{ t(tip) }}</option>{% endfor %}</select>
 <div class="mute" style="margin-top:6px">{{ t('Only your rider sees the address.') }}</div>
 </div>
 
@@ -41,6 +43,7 @@
 <p class="mute" style="margin-top:8px">{{ t("If the rider's scale shows less than you ordered, the difference comes back to you automatically.") }}</p>
 </div>
 <div class="card row">{{ icon('shield') }}<div class="mute" style="flex:1">{{ t('You can cancel for free until the grower accepts. Payment is held until 3 hours after delivery.') }}</div></div>
+<div class="card row">{{ icon('phone') }}<div class="mute" style="flex:1">{{ t("Please keep your phone with you at delivery time. If the rider can't reach you after 2 calls and a {n}-minute wait, the order can be closed without a refund. If you were home, you can ask for a review.", n=absent_wait) }}</div></div>
 <div class="paybar"><div class="amt"><b>{{ rupees(topay) }}</b><span class="mute">{{ t('Total') }}</span></div><button class="btn" form="checkout" {{ 'disabled' if subtotal < min_order }}>{{ t('Proceed to pay') }} {{ icon('chev') }}</button></div>
 {% else %}
 {% call empty(t('Your cart is empty'), t('Flowers from your neighbours\' gardens are a tap away.')) %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">{{ t('Browse flowers') }}</a>{% endcall %}

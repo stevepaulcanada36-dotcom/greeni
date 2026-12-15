@@ -30,13 +30,46 @@ def describe_days(days):
 
 
 def next_delivery(sub, now=None):
+    """The next morning this plan will deliver: a chosen weekday that the buyer hasn't skipped. After the 6 pm
+    cut-off, tomorrow counts only if its order was already made."""
+    from ..models import SubscriptionRun
     local = (now or utcnow()) + IST
-    start = local.date() + timedelta(days=1 if local.hour < cfg.get('sub_cutoff_hour') else 2)
-    for i in range(8):
+    start = local.date() + timedelta(days=1)
+    runs = {}
+    if sub.id is not None:
+        runs = {r.for_date: r.status for r in SubscriptionRun.query.filter(
+            SubscriptionRun.subscription_id == sub.id, SubscriptionRun.for_date >= start)}
+    for i in range(15):
         d = start + timedelta(days=i)
-        if d.weekday() in sub.day_list:
-            return d
+        if d.weekday() not in sub.day_list or runs.get(d) in ('skipped', 'cancelled'):
+            continue
+        if d == start and local.hour >= cfg.get('sub_cutoff_hour') and d not in runs:
+            continue                       # tomorrow's orders were made at 6 pm; this plan missed them
+        return d
     return None
+
+
+def skip_next(sub, buyer, now=None):
+    """Skip only the next delivery (away for a day, a festival at someone else's house). The morning is recorded
+    as skipped so the 6 pm sweep leaves it; if its order was already made and is unpaid, that order is cancelled.
+    Returns the skipped date."""
+    from ..models import Order, SubscriptionRun
+    d = next_delivery(sub, now)
+    if d is None:
+        raise flow.FlowError('There is no delivery to skip.')
+    run = SubscriptionRun.query.filter_by(subscription_id=sub.id, for_date=d).first()
+    if run is None:
+        db.session.add(SubscriptionRun(subscription_id=sub.id, for_date=d, status='skipped',
+                                       reason='Skipped by the buyer'))
+    else:
+        o = db.session.get(Order, run.order_id) if run.order_id else None
+        if o is not None and o.status != 'pending_payment':
+            raise flow.FlowError('That delivery is already paid. Cancel it from the order page instead.')
+        if o is not None:
+            flow.cancel(o, buyer, 'Daily flowers skipped')
+        run.status = 'cancelled'
+    db.session.commit()
+    return d
 
 
 def make_due(now=None):

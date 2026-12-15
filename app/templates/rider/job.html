@@ -4,7 +4,7 @@
 {% block content %}
 <div class="job"><div class="route">
 <div style="{{ 'opacity:.5' if o.status != 'rider' }}"><b>{{ t('Pickup') }} · {{ o.seller.shop_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>
-<div style="{{ 'opacity:.5' if o.status not in ('picked',) }}"><b>{{ t('Drop') }} · {{ o.buyer.display_name }}</b><div class="mute">{{ area_name(o.drop_area) }}{% if o.status == 'picked' %} · {{ o.address_note }}{% endif %}</div></div>
+<div style="{{ 'opacity:.5' if o.status not in ('picked',) }}"><b>{{ t('Drop') }} · {{ o.buyer.display_name }}</b><div class="mute">{{ area_name(o.drop_area) }}{% if o.status == 'picked' %}{% set parts = (o.address_note or '').rsplit(' · ', 1) %} · {{ parts[0] }}{% if parts|length > 1 %} · <b>{{ t(parts[1]) }}</b>{% endif %}{% endif %}</div></div>
 </div><span class="row" style="gap:6px">{% if config.CALL_BRIDGE_NUMBER %}<a class="tag" href="tel:{{ config.CALL_BRIDGE_NUMBER }}" title="{{ t('Dial, then enter order number {n}', n=o.id) }}">{{ icon('phone') }} {{ t('Call via Greeni') }}</a>{% endif %}<a class="tag" href="{{ url_for('support.chat', order_id=o.id) }}">{{ icon('chat') }} {{ t('Chat') }}</a></span></div>
 
 {% if collecting %}
