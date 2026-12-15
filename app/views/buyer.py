@@ -1,5 +1,5 @@
 """Buyer side: home feed, search, grower pages, cart with steppers, pay, track, complain, rate."""
-from datetime import date
+from datetime import timedelta
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user
@@ -178,8 +178,55 @@ def cart_add():
 
 # ---- browsing ----
 
+def india_today():
+    """Today's date in India. The server runs on UTC, which is still yesterday until 5:30 am here."""
+    from ..models import utcnow
+    return (utcnow() + timedelta(hours=5, minutes=30)).date()
+
+
 SORTS = [('near', 'Nearest'), ('fast', 'Fastest delivery'), ('fresh', 'Freshest'), ('price', 'Price: low to high'),
          ('price_desc', 'Price: high to low'), ('rated', 'Top rated'), ('popular', 'Most ordered')]
+
+# Purpose-led discovery pages use only seller-declared tags already supported
+# by Greeni. They do not imply a bouquet, wrapping, or delivery service that a
+# seller has not explicitly configured.
+FLOWER_COLLECTIONS = {
+    'pooja': {
+        'slug': 'pooja', 'use': 'pooja', 'icon': '🪔',
+        'short': 'Daily pooja', 'title': 'Flowers for daily pooja',
+        'blurb': 'Jasmine, marigold and ritual flowers listed by nearby growers.',
+        'description': 'Explore nearby flowers that growers have tagged for pooja. Check each listing for its harvest date, unit, price and available quantity.',
+        'promise': 'Choose by the grower’s listing and harvest date. Daily flower subscriptions are available on eligible flowers.',
+    },
+    'hair': {
+        'slug': 'hair', 'use': 'hair', 'icon': '🌼',
+        'short': 'For your hair', 'title': 'Flowers for your hair',
+        'blurb': 'Find fresh strings and flowers for everyday adornment.',
+        'description': 'Browse flowers tagged by nearby growers for hair. Compare the unit and quantity before adding them to your cart.',
+        'promise': 'Jasmine is sold using local units such as mulam where the grower offers it.',
+    },
+    'garlands': {
+        'slug': 'garlands', 'use': 'garland', 'icon': '🌺',
+        'short': 'Garlands', 'title': 'Flowers for garlands',
+        'blurb': 'Explore blooms growers have tagged for garlands and tying.',
+        'description': 'Find flowers tagged for garlands from home gardens near your delivery area. Some growers may offer a paid tying add-on on the listing.',
+        'promise': 'A tying add-on is shown only when that seller has configured one. It is not included by default.',
+    },
+    'decor': {
+        'slug': 'decor', 'use': 'decor', 'icon': '✨',
+        'short': 'Decor & events', 'title': 'Flowers for decoration',
+        'blurb': 'Browse locally available flowers for home décor and gatherings.',
+        'description': 'Discover nearby flowers growers have tagged for decoration. Availability and quantities change with each harvest.',
+        'promise': 'Greeni lists the flowers available from growers; custom decoration services are not implied.',
+    },
+    'gifting': {
+        'slug': 'gifting', 'use': 'gift', 'icon': '🎁',
+        'short': 'Thoughtful gifting', 'title': 'Flowers for thoughtful gifting',
+        'blurb': 'Send a little colour from a neighbour’s garden.',
+        'description': 'Explore flowers tagged for gifting by growers close to your delivery area. Check the individual listing for presentation and any available add-ons.',
+        'promise': 'Greeni does not assume bouquet wrapping or gift packaging. Only seller-listed options are included.',
+    },
+}
 
 
 def _sold_counts():
@@ -209,6 +256,26 @@ def sort_items(items, how):
         key = lambda x: (x[1], fresh(x[0]))
     return sorted(items, key=key)
 
+@bp.route('/collections/<slug>')
+@needs_profile
+def collection(slug):
+    """Purpose-led flower collection using only existing seller-declared tags."""
+    spec = FLOWER_COLLECTIONS.get(slug)
+    if spec is None:
+        abort(404)
+    items = [x for x in _nearby_listings() if spec['use'] in x[0].use_list]
+    sort = request.args.get('s', 'near')
+    if sort not in dict(SORTS):
+        sort = 'near'
+    items = sort_items(items, sort)
+    page = max(request.args.get('page', 1, type=int), 1)
+    more = len(items) > page * PAGE
+    items = items[:page * PAGE]
+    favs = {f.listing_id for f in Favourite.query.filter_by(user_id=current_user.id)}
+    return render_template('buyer/collection.html', collection=spec, items=items, favs=favs,
+                           eta=eta_minutes, sort=sort, sorts=SORTS, page=page, more=more,
+                           collections=list(FLOWER_COLLECTIONS.values()))
+
 
 def again_items(nearby, limit=8):
     """Flowers this buyer had delivered before that are on sale again near them."""
@@ -229,11 +296,13 @@ def home():
     cat = request.args.get('cat', 'all')
     flt = request.args.get('f', '')
     all_items = _nearby_listings()
+    # Curated shelf is separate from the chosen category/filter results.
+    fresh_today = sort_items([x for x in all_items if x[0].harvest_date == india_today()], 'near')[:8]
     following = {f.seller_id for f in Follow.query.filter_by(follower_id=current_user.id)}
     items = [x for x in all_items if cat == 'all' or x[0].category == cat]
     # Quick filters, like the chips on delivery apps
     if flt == 'today':
-        items = [x for x in items if x[0].harvest_date == date.today()]
+        items = [x for x in items if x[0].harvest_date == india_today()]
     elif flt == 'near':
         items = [x for x in items if x[1] <= 2]
     elif flt == 'rated':
@@ -258,6 +327,7 @@ def home():
                            sort=sort, sorts=SORTS, again=again, favs=favs,
                            followed_stores=[s for s in stores if s['followed']], eta=eta_minutes,
                            page=page, more=more,
+                           fresh_today=fresh_today, collections=list(FLOWER_COLLECTIONS.values()),
                            free_note=cfg.get('min_order') * 100)
 
 

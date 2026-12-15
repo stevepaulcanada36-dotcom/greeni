@@ -1,9 +1,23 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon, catart, prod, store_card, photo, add_button, post_kind, empty with context %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='flower-discovery.css') }}">{% endblock %}
 {% block header %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
 {% set part = day_part() %}<section class="hero photo" style="--hero:url('{{ url_for('static', filename='photos/hero-' ~ part ~ '.jpg') }}')">
-<div><span class="hi">Good {{ part }}{% if current_user.name %}, {{ current_user.display_name.split(' (')[0].split()[0] }}{% endif %}</span><h2>Today's flowers, from home gardens</h2><p>Jasmine, marigold, roses and pooja leaves picked this morning by neighbours within 5 km.</p></div>
+<div><span class="hi">Good {{ part }}{% if current_user.name %}, {{ current_user.display_name.split(' (')[0].split()[0] }}{% endif %}</span><h2>Today's flowers, from home gardens</h2><p>Find nearby growers, check each harvest date and choose flowers for the way you use them.</p></div>
 </section>
+
+<div class="purpose-wrap">
+  <div class="purpose-title"><h2>Shop by purpose</h2><span class="mute">Find the right flowers</span></div>
+  <div class="purpose-grid">
+    {% for c in collections %}
+    <a class="purpose-card purpose-{{ c.slug }}" href="{{ url_for('buyer.collection', slug=c.slug) }}">
+      <span class="purpose-icon" aria-hidden="true">{{ c.icon }}</span>
+      <span class="purpose-copy"><b>{{ c.short }}</b><small>{{ c.blurb }}</small></span>
+      <span class="purpose-arrow" aria-hidden="true">→</span>
+    </a>
+    {% endfor %}
+  </div>
+</div>
 
 {% if stories %}
 <div class="stories" aria-label="Fresh in gardens today">
@@ -39,6 +53,11 @@
 <div class="chips" style="padding:0;margin:0;flex-wrap:wrap"><label class="chip check"><input type="radio" name="f" value="" {{ 'checked' if not flt }}>Anything</label>{% for k, v in uses + [('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+'),('following','Gardens I follow')] %}<label class="chip check"><input type="radio" name="f" value="{{ k }}" {{ 'checked' if flt == k }}>{{ v }}</label>{% endfor %}</div>
 <div class="row" style="margin-top:16px;flex-wrap:nowrap"><a class="btn ghost" href="{{ url_for('buyer.home') }}" style="flex:1">Clear all</a><button class="btn" style="flex:2">Show results</button></div>
 </form></dialog>
+
+{% if fresh_today %}
+<div class="sec pad"><h2>Picked today, nearby</h2><span class="mute">{{ fresh_today|length }} fresh listings</span></div>
+<div class="shelf discovery-shelf">{% for l, d in fresh_today %}{{ prod(l, d, eta) }}{% endfor %}</div>
+{% endif %}
 
 {% if again and cat == 'all' and not flt %}
 <div class="sec pad"><h2>Order again</h2></div>

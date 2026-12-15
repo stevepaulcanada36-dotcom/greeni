@@ -1,0 +1,42 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon, prod, empty with context %}
+{% block title %}{{ collection.title }} near you · Greeni{% endblock %}
+{% block head %}<meta name="description" content="{{ collection.description }}"><link rel="stylesheet" href="{{ url_for('static', filename='flower-discovery.css') }}">{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.home') %}{% set back_title = 'Explore flowers' %}{% set back_sub = 'From nearby home gardens' %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<header class="collection-hero collection-{{ collection.slug }}">
+  <div class="collection-hero-icon" aria-hidden="true">{{ collection.icon }}</div>
+  <div class="collection-hero-copy">
+    <span class="collection-eyebrow">A Greeni flower collection</span>
+    <h1>{{ collection.title }}</h1>
+    <p>{{ collection.blurb }}</p>
+  </div>
+</header>
+
+<div class="collection-note card">
+  <b>Choose from what is growing nearby</b>
+  <p>{{ collection.promise }}</p>
+  <div class="collection-proof"><span>🌱 Local growers</span><span>📅 Harvest date on listings</span><span>⚖️ Checked at pickup</span></div>
+</div>
+
+<div class="sec pad"><h2>{{ 'Available near you' if items else 'Waiting for the next harvest' }}</h2><span class="mute">{{ items|length }} shown</span></div>
+{% if items %}
+<div class="chips" aria-label="Sort collection">
+  {% for key, label in sorts %}<a class="chip {{ 'on' if sort == key }}" href="{{ url_for('buyer.collection', slug=collection.slug, s=key) }}">{{ label }}</a>{% endfor %}
+</div>
+<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
+{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.collection', slug=collection.slug, s=sort, page=page + 1) }}">Show more</a></p>{% endif %}
+{% else %}
+{% call empty('No matching flowers nearby yet', 'This collection only shows live listings that growers have tagged for this purpose. Try another collection or check back after the next harvest.') %}{% endcall %}
+{% endif %}
+
+<div class="sec pad"><h2>Explore another collection</h2></div>
+<div class="purpose-grid collection-related">
+  {% for c in collections if c.slug != collection.slug %}
+  <a class="purpose-card purpose-{{ c.slug }}" href="{{ url_for('buyer.collection', slug=c.slug) }}">
+    <span class="purpose-icon" aria-hidden="true">{{ c.icon }}</span>
+    <span class="purpose-copy"><b>{{ c.short }}</b><small>{{ c.blurb }}</small></span>
+    <span class="purpose-arrow" aria-hidden="true">→</span>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}
