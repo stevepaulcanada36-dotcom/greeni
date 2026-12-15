@@ -452,7 +452,7 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 .langsw{margin:0;display:inline-flex;padding:3px;border-radius:999px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff)}
 .langsw button{padding:6px 11px;border-radius:999px;border:0;background:none;cursor:pointer;font:600 13px Outfit,"Noto Sans Tamil","Noto Sans Devanagari",sans-serif;color:var(--mute);min-height:32px}
 .langsw button.on{background:var(--g,#12823f);color:#fff}
-.langsw.top{position:absolute;top:12px;right:12px;z-index:20}
+.langsw.top{position:absolute;top:12px;right:12px;z-index:70}   /* above the first-visit intro (60), so a visitor can pick a language first */
 .langmenu{position:relative;flex:none}
 .langmenu>summary{list-style:none;width:auto;min-width:40px;padding:0 10px;gap:5px;display:flex;align-items:center;border-radius:999px}
 .langmenu>summary::-webkit-details-marker{display:none}
