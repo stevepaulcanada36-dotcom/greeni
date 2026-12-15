@@ -8,6 +8,7 @@ from datetime import date, timedelta
 import click
 from flask import Flask, render_template, send_from_directory
 from flask_login import LoginManager, current_user, login_required
+from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFProtect
 
 from . import areas
@@ -19,6 +20,7 @@ from .services import orders as flow
 
 login_manager = LoginManager()
 csrf = CSRFProtect()
+migrate = Migrate()
 _last_sweep = [0.0]
 
 
@@ -35,6 +37,8 @@ def create_app(config_name=None):
             app.logger.warning('OTP_DEV_MODE is on: login codes are shown on screen. Pilot use only.')
 
     db.init_app(app)
+    from .schema import MIGRATIONS
+    migrate.init_app(app, db, directory=MIGRATIONS, render_as_batch=True)  # batch mode lets SQLite alter tables
     csrf.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = 'auth.login'
@@ -151,8 +155,10 @@ def create_app(config_name=None):
 
     @app.cli.command('init-db')
     def init_db():
-        """Create tables."""
-        db.create_all()
+        """Create or upgrade the tables to the latest migration (same as `flask db upgrade`,
+        but also adopts databases made before migrations existed)."""
+        from .schema import ensure_schema
+        ensure_schema()
         click.echo('Tables ready.')
 
     @app.cli.command('sweep')
@@ -173,11 +179,20 @@ def create_app(config_name=None):
     @app.cli.command('seed-demo')
     def seed_demo():
         """Sample sellers, a rider and listings for trying the app locally."""
+        from .schema import ensure_schema
         from .seed import seed
+        ensure_schema()
         click.echo(seed())
 
-    with app.app_context():
-        db.create_all()
+    # Tests build tables straight from the models. Development upgrades on start so `flask run` just works.
+    # Production upgrades in the build step (`flask init-db` or `flask seed-demo`), never at start-up.
+    if app.testing:
+        with app.app_context():
+            db.create_all()
+    elif app.debug and os.getenv('GREENI_SKIP_SCHEMA') != '1':
+        from .schema import ensure_schema
+        with app.app_context():
+            ensure_schema()
     return app
 
 
