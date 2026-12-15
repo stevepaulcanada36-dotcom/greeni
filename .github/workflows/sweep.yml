@@ -1,0 +1,29 @@
+# Runs Greeni's timers (seller and rider timeouts, unpaid orders, daily-flower orders, payouts) every
+# 5 minutes by calling the app. Set two repository secrets first (Settings > Secrets and variables > Actions):
+#   SWEEP_URL    the app's address, for example https://greeni.onrender.com
+#   SWEEP_TOKEN  the same long random value as the app's SWEEP_TOKEN environment variable
+# Without them this workflow does nothing. GitHub may delay scheduled runs by several minutes; the app
+# also runs the timers on page visits, so a late run only delays a timeout, never loses one.
+name: sweep
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /internal/sweep
+        env:
+          SWEEP_URL: ${{ secrets.SWEEP_URL }}
+          SWEEP_TOKEN: ${{ secrets.SWEEP_TOKEN }}
+        run: |
+          if [ -z "$SWEEP_URL" ] || [ -z "$SWEEP_TOKEN" ]; then
+            echo "SWEEP_URL or SWEEP_TOKEN not set; skipping."
+            exit 0
+          fi
+          # --retry covers a free Render service waking from sleep.
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 3 --retry-delay 20 --retry-all-errors \
+            -X POST -H "Authorization: Bearer $SWEEP_TOKEN" "$SWEEP_URL/internal/sweep"

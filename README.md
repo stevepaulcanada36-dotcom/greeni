@@ -54,10 +54,9 @@ Changed a model? Run `.venv\Scripts\flask --app run db migrate -m "what changed"
 
 ## Not done yet (needed before real customers)
 
-The full upgrade plan, mapped to files, is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md). Its first two steps are done: database migrations, and race-safe stock, rider acceptance and payouts.
+The code for a real launch is built: Razorpay payments, refunds and webhooks; SMS sign-in codes through MSG91; private photo storage on Cloudflare R2 or S3; a scheduler for timeouts and payouts; start-up checks; security headers; database migrations; and race-safe stock and payouts. What's left are accounts and paperwork in the owner's name, listed step by step in [docs/LAUNCH.md](docs/LAUNCH.md). A real server (`OTP_DEV_MODE=false`) refuses to start until they're set. The full upgrade plan is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
 
-- **Payments are simulated.** No real money moves. A gateway that holds funds and splits payouts (for example Razorpay Route) must be added in `app/services/payments.py`.
-- **No SMS.** Codes show on screen when `OTP_DEV_MODE=true`. Connect an SMS provider in `app/services/otp.py` and set it to `false`.
+- **Payouts are sent by hand.** Settled orders record what each grower and rider is owed; automatic split payouts (Razorpay Route) are next.
 - **Rider ID checks are manual.** An admin approves riders after checking ID, licence and training offline.
 - **Masked calling, push notifications and live map tracking** aren't built. Pages refresh every 20–30 seconds instead.
 - **Web app, not a store app.** It works in a phone browser and can be added to the home screen. A web page can't force camera-only photos; the camera opens by default.
@@ -65,7 +64,7 @@ The full upgrade plan, mapped to files, is in [docs/BLUEPRINT.md](docs/BLUEPRINT
 
 ## Deploy on Render
 
-`render.yaml` creates the web service and a free Postgres database. Set `ADMIN_PHONE` in the dashboard. Uploaded photos are stored on local disk, which Render's free tier wipes on every deploy, so move uploads to object storage before a real launch.
+`render.yaml` creates the web service and a Postgres database, and its build applies the migrations. Fill in the keys it lists (see [docs/LAUNCH.md](docs/LAUNCH.md)); the service won't start without them. Use paid plans for a real launch: the free web service sleeps and the free database expires after 30 days with no backups.
 
 ## Live demo and videos
 

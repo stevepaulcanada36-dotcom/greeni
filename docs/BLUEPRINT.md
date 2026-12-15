@@ -7,6 +7,21 @@ Ground rules that stay: products first, not social media (stories only as pop-up
 profiles); flowers and pooja leaves first, vegetables and fruit behind the FSSAI switches; money in integer
 paise; every order change goes through `app/services/orders.py`, which writes an `Event` row.
 
+## Status (December 2026)
+
+| Step | State |
+|---|---|
+| 0 Migrations | Done (`migrations/`, `app/schema.py`) |
+| P0.1 Race-safe orders and stock hold | Done (`orders.py` `_move`, `_take_stock`; migration 0002) |
+| P0.2 Razorpay | Payments, capture, refunds and webhooks done (`payments.py`, `views/webhooks.py`, `PaymentEvent`). **Route payouts not built**: payouts are sent by hand |
+| P0.3 SMS | Done for MSG91 (`services/sms.py`), plus a per-network code limit. Needs DLT registration |
+| P0.4 Photo storage | Done (`services/storage.py`: local or S3/R2, private links, pixel limit) |
+| P0.5 Scheduler | Done (`POST /internal/sweep`, `JobRun`, `.github/workflows/sweep.yml`) |
+| P0.6 Paid database and backups | Owner's decision; `render.yaml` asks for paid plans |
+| Hardening | Start-up checks (`app/checks.py`), security headers, HTTPS proxy handling, health check with database, 413 and 500 pages |
+
+Accounts and keys the owner must set up: [LAUNCH.md](LAUNCH.md).
+
 ---
 
 ## 1. What the comparison got right and wrong
