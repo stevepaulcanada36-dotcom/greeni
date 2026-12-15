@@ -73,6 +73,7 @@ class OtpCode(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     attempts = db.Column(db.Integer, default=0)
     used = db.Column(db.Boolean, default=False)
+    ip = db.Column(db.String(45), index=True)   # who asked, for the per-address limit
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
@@ -132,6 +133,7 @@ class Order(db.Model):
     gateway_pct = db.Column(db.Integer, default=2)
 
     payment_ref = db.Column(db.String(60))
+    gateway_order_id = db.Column(db.String(60), unique=True, index=True)   # Razorpay order id, made when the pay page opens
     delivery_otp = db.Column(db.String(4))
     pickup_otp = db.Column(db.String(4))        # seller reads it to the rider at pickup
     pickup_photo = db.Column(db.String(60))
@@ -328,3 +330,24 @@ class Favourite(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
     listing = db.relationship('Listing')
     __table_args__ = (db.UniqueConstraint('user_id', 'listing_id'),)
+
+
+class PaymentEvent(db.Model):
+    """Every gateway webhook we act on, once: a repeated delivery hits the unique key and is skipped."""
+    id = db.Column(db.Integer, primary_key=True)
+    provider_event_id = db.Column(db.String(80), unique=True, nullable=False)
+    kind = db.Column(db.String(40), nullable=False)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), index=True)
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class JobRun(db.Model):
+    """One run of a timed job (the sweep), so the admin page can show that the scheduler is alive."""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(30), nullable=False, index=True)
+    trigger = db.Column(db.String(10))          # schedule | request | cli
+    started_at = db.Column(db.DateTime, default=utcnow, index=True)
+    finished_at = db.Column(db.DateTime)
+    changed = db.Column(db.Integer, default=0)
+    error = db.Column(db.String(300))

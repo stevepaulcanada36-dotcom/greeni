@@ -23,7 +23,7 @@ def login():
             flash('Enter a 10-digit Indian mobile number.')
             return render_template('auth/login.html'), 400
         try:
-            code = otp.send_code(phone)
+            code = otp.send_code(phone, ip=request.remote_addr)
         except ValueError as e:
             flash(str(e))
             return render_template('auth/login.html'), 429

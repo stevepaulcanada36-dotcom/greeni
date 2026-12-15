@@ -13,5 +13,10 @@
 {% if low or flagged %}<div class="card"><h2>Needs review</h2>
 {% for u, avg, n in low %}<p>{{ u.display_name }} below 3.5 stars as seller ({{ avg }}, {{ n }} ratings)</p>{% endfor %}
 {% for u, n in flagged %}<p>{{ u.display_name }} ({{ u.phone }}) got {{ n }} refunds in 30 days</p>{% endfor %}</div>{% endif %}
+<div class="card"><h2>Timers and payouts</h2>
+{% if scheduled %}<p>Scheduler last ran {{ scheduled.started_at|ago }}.{% if scheduler_late %} <b>That is late: check the scheduler.</b>{% endif %}</p>
+{% elif scheduler_on %}<p><b>The scheduler has not called yet.</b> Timeouts and payouts only run when someone opens a page.</p>
+{% else %}<p class="mute">No scheduler set up (SWEEP_TOKEN). Timeouts and payouts run when someone opens a page.</p>{% endif %}
+<table>{% for r in sweeps %}<tr><td>{{ r.started_at|when }}<div class="mute">{{ {'schedule': 'Scheduler', 'request': 'Page visit', 'cli': 'Command'}.get(r.trigger, r.trigger) }}</div></td><td class="n">{% if r.error %}<span title="{{ r.error }}">Failed</span>{% elif r.finished_at %}{{ r.changed }} changed{% else %}Running{% endif %}</td></tr>{% endfor %}</table></div>
 <div class="card"><h2>Recent orders</h2><table>{% for o in recent %}<tr><td><a href="{{ url_for('admin.order', order_id=o.id) }}">{{ o.code }}</a><div class="mute">{{ o.seller.display_name }} to {{ o.buyer.display_name }}</div></td><td>{{ status(o) }}</td><td class="n">{{ rupees(o.paid_paise) }}</td></tr>{% endfor %}</table></div>
 {% endblock %}

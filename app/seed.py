@@ -1,6 +1,5 @@
 """Sample data for trying Greeni locally. Names, numbers and prices are made up."""
 import os
-import shutil
 import uuid
 from datetime import date, timedelta
 
@@ -69,10 +68,10 @@ def _photo(key):
         src = os.path.join(photos, FALLBACK_PHOTO + '.jpg')
         if not os.path.exists(src):
             return None
-    folder = current_app.config['UPLOAD_FOLDER']
-    os.makedirs(folder, exist_ok=True)
+    from .services import storage
     name = uuid.uuid4().hex + '.jpg'
-    shutil.copy(src, os.path.join(folder, name))
+    with open(src, 'rb') as fh:
+        storage.put(name, fh.read())
     return name
 
 

@@ -1,12 +1,13 @@
 """Admin: approve riders, watch orders, decide complaints, ban, change fees."""
 from datetime import timedelta
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func
 
 from ..models import Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
 from ..areas import area_name
+from ..services import jobs
 from ..services import orders as flow
 from ..services import settings as cfg
 from .common import admin_required, to_float
@@ -24,6 +25,7 @@ def dashboard():
     flagged = db.session.query(Complaint.buyer_id, func.count(Complaint.id)).filter(
         Complaint.status == 'refunded', Complaint.created_at > month).group_by(Complaint.buyer_id) \
         .having(func.count(Complaint.id) > 2).all()
+    scheduled = jobs.last_scheduled()
     low = []
     for u in User.query.filter_by(seller_status='active').all():
         avg, n = u.rating('seller')
@@ -42,6 +44,10 @@ def dashboard():
         complaints=Complaint.query.filter_by(status='open').all(),
         flagged=[(db.session.get(User, uid), n) for uid, n in flagged],
         low=low,
+        sweeps=jobs.last_runs(),
+        scheduled=scheduled,
+        scheduler_late=bool(scheduled and scheduled.started_at < utcnow() - timedelta(minutes=20)),
+        scheduler_on=bool(current_app.config['SWEEP_TOKEN']),
         recent=Order.query.filter(Order.status != 'pending_payment').order_by(Order.id.desc()).limit(15).all())
 
 

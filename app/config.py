@@ -35,7 +35,31 @@ class Config:
     APP_NAME = 'Greeni'
     ADMIN_PHONE = os.getenv('ADMIN_PHONE', '9000000000')
     OTP_DEV_MODE = _flag('OTP_DEV_MODE', 'true')
-    PAYMENT_PROVIDER = os.getenv('PAYMENT_PROVIDER', 'simulated')
+    PAYMENT_PROVIDER = os.getenv('PAYMENT_PROVIDER', 'simulated')   # simulated | razorpay
+
+    # Razorpay (https://dashboard.razorpay.com > Account & settings > API keys / Webhooks)
+    RAZORPAY_KEY_ID = os.getenv('RAZORPAY_KEY_ID', '')
+    RAZORPAY_KEY_SECRET = os.getenv('RAZORPAY_KEY_SECRET', '')
+    RAZORPAY_WEBHOOK_SECRET = os.getenv('RAZORPAY_WEBHOOK_SECRET', '')
+
+    # SMS through MSG91 (DLT-registered sender and templates are required in India)
+    SMS_PROVIDER = os.getenv('SMS_PROVIDER', 'none')                 # none | msg91
+    MSG91_AUTH_KEY = os.getenv('MSG91_AUTH_KEY', '')
+    MSG91_OTP_TEMPLATE_ID = os.getenv('MSG91_OTP_TEMPLATE_ID', '')
+    MSG91_ALERT_TEMPLATE_ID = os.getenv('MSG91_ALERT_TEMPLATE_ID', '')
+    OTP_PER_IP_PER_HOUR = int(os.getenv('OTP_PER_IP_PER_HOUR', '20'))
+
+    # Photo storage: local disk, or an S3-compatible bucket such as Cloudflare R2
+    STORAGE = os.getenv('STORAGE', 'local')                          # local | s3
+    S3_BUCKET = os.getenv('S3_BUCKET', '')
+    S3_ENDPOINT_URL = os.getenv('S3_ENDPOINT_URL', '')               # R2: https://<account>.r2.cloudflarestorage.com
+    S3_REGION = os.getenv('S3_REGION', 'auto')
+    S3_ACCESS_KEY_ID = os.getenv('S3_ACCESS_KEY_ID', '')
+    S3_SECRET_ACCESS_KEY = os.getenv('S3_SECRET_ACCESS_KEY', '')
+    MAX_PHOTO_PIXELS = 40_000_000
+
+    # Shared secret for the scheduler that calls POST /internal/sweep
+    SWEEP_TOKEN = os.getenv('SWEEP_TOKEN', '')
 
     # Business rules from the workflow blueprint. Admins can change the
     # money and time values on the Settings page; these are the defaults.
@@ -72,7 +96,14 @@ class TestingConfig(Config):
 
 class ProductionConfig(Config):
     SESSION_COOKIE_SECURE = True
+    REMEMBER_COOKIE_SECURE = True
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = 'Lax'
+    PREFERRED_URL_SCHEME = 'https'
     OTP_DEV_MODE = _flag('OTP_DEV_MODE', 'false')
+    # A real server (codes sent by SMS) never gets a made-up admin number. A demo shows codes on screen,
+    # so anyone can sign in as anyone there anyway; it keeps the sample admin.
+    ADMIN_PHONE = os.getenv('ADMIN_PHONE', '9000000000' if OTP_DEV_MODE else '')
 
 
 config_map = {

@@ -142,17 +142,62 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
 
 
 # 3. Pay: the gateway holds the money
-def confirm_payment(order, buyer):
+def confirm_payment(order, buyer, payment_ref=None):
+    """payment_ref: a gateway payment already checked by the caller (take_gateway_payment).
+    Without one, the provider charges directly (only the simulated provider can)."""
     _need(order, 'pending_payment')
     _move(order, 'pending_payment', 'placed', paid_at=utcnow(),
           lost='This order is no longer waiting for payment.')   # stock was already held at create()
-    order.payment_ref = payments.provider().charge(order)
+    if payment_ref is None:
+        try:
+            payment_ref = payments.provider().charge(order)
+        except payments.PaymentError as e:
+            db.session.rollback()
+            raise FlowError(str(e))
+    order.payment_ref = payment_ref
     order.delivery_otp = f'{secrets.randbelow(10**4):04d}'
     order.pickup_otp = f'{secrets.randbelow(10**4):04d}'
     _log(order, buyer, f'Paid {money.rupees(order.paid_paise)}; money held until the check window ends')
     notify(order.seller, f"New order {order.code} from {buyer.display_name}. Accept within {cfg.get('accept_minutes')} minutes.",
            '/sell/orders', channels=('app', 'sms'))
     db.session.commit()
+
+
+def _refund(order, amount, reason):
+    """Refund through the gateway; if it fails, undo this whole step so nothing says 'refunded' falsely."""
+    try:
+        return payments.provider().refund(order, amount, reason)
+    except payments.PaymentError:
+        db.session.rollback()
+        raise FlowError("The refund couldn't be sent just now. Nothing was changed; please try again.")
+
+
+def take_gateway_payment(order, payment_id):
+    """A captured gateway payment for this order arrived (from Checkout or a webhook, in either order).
+    Places the order if it is still waiting; if it was cancelled meanwhile (the payment window ran out),
+    gives the money straight back. Safe to call twice for the same payment."""
+    if order.status == 'pending_payment':
+        try:
+            confirm_payment(order, order.buyer, payment_ref=payment_id)
+            return 'placed'
+        except FlowError:
+            db.session.rollback()
+            db.session.refresh(order)
+    if order.payment_ref == payment_id:
+        return 'already'
+    try:
+        payments.provider().refund_payment(payment_id, order.paid_paise, f'{order.code} was already {order.status}')
+    except payments.PaymentError:
+        db.session.rollback()
+        _log(order, None, f'Late payment {payment_id} could not be refunded automatically: refund it by hand')
+        db.session.commit()
+        return 'refund_failed'
+    _log(order, None, f'Payment {payment_id} came after the order was {order.status}; '
+                      f'{money.rupees(order.paid_paise)} refunded in full')
+    notify(order.buyer, f'Your payment for {order.code} came after the order closed, so '
+                        f'{money.rupees(order.paid_paise)} is being refunded.', f'/order/{order.id}')
+    db.session.commit()
+    return 'refunded'
 
 
 def _restock(order):
@@ -173,7 +218,8 @@ def cancel(order, actor, reason):
     _restock(order)
     if was != 'pending_payment':
         refund = order.paid_paise - order.refunded_paise
-        payments.provider().refund(order, refund, reason)
+        if refund > 0:
+            _refund(order, refund, reason)
         order.refunded_paise += refund
         _log(order, actor, f'Cancelled: {reason}. {money.rupees(refund)} refunded')
         notify(order.buyer, f'Order {order.code} cancelled: {reason}. {money.rupees(refund)} refunded.', f'/order/{order.id}')
@@ -261,7 +307,7 @@ def pickup(order, rider, weighed, photo, home_photo=None, code=None):
     order.pickup_photo, order.home_photo = photo, home_photo
     short = min(order.subtotal_paise - final, order.refundable_paise)
     if short > 0:
-        payments.provider().refund(order, short, 'short weight at pickup')
+        _refund(order, short, 'short weight at pickup')
         order.refunded_paise += short
         _log(order, rider, f'Weighed at pickup: {money.rupees(short)} refunded for short weight')
     else:
@@ -344,7 +390,7 @@ def complain(order, buyer, kind, note, photo, requested_paise):
 
 def _refund_complaint(order, c, amount, actor, text):
     if amount:
-        payments.provider().refund(order, amount, 'complaint')
+        _refund(order, amount, 'complaint')
     c.refund_paise, c.status, c.resolved_at = amount, 'refunded' if amount else 'rejected', utcnow()
     order.refunded_paise += amount
     _log(order, actor, f'{text}: {money.rupees(amount)}' if amount else text)

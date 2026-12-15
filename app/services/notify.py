@@ -1,6 +1,6 @@
 """Notification manager with pluggable senders, as in the Swiggy/Zomato
-low-level designs (NotificationMgr + push / SMS senders). In-app works now;
-SMS and push are logged until a provider is connected."""
+low-level designs (NotificationMgr + push / SMS senders). In-app always;
+SMS through MSG91 when an alert template is set (services/sms.py)."""
 import logging
 
 from ..models import Notification, db
@@ -16,7 +16,8 @@ class InAppSender:
 class SmsSender:
     """Only for messages that matter when the app is closed."""
     def send(self, user, text, url):
-        log.info('SMS (not connected) to ...%s: %s', user.phone[-4:], text)
+        from . import sms
+        sms.send_alert(user.phone, text)
 
 
 SENDERS = {'app': InAppSender(), 'sms': SmsSender()}

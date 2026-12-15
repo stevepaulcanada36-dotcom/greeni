@@ -3,11 +3,13 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user
+from sqlalchemy import update
 
 from ..areas import distance_km
 from ..models import Address, Favourite, Follow, Listing, Order, Post, Promo, Rating, Subscription, User, db
 from ..services import money
 from ..services import orders as flow
+from ..services import payments
 from ..services import photos
 from ..services import settings as cfg
 from ..services import strategies
@@ -345,17 +347,56 @@ def pay(order_id):
     order = get_order(order_id, 'buyer')
     if order.status != 'pending_payment':
         return redirect(url_for('buyer.order', order_id=order.id))
-    if request.method == 'POST':
+    gateway = payments.provider()
+    if gateway.is_test:
+        if request.method == 'POST':
+            try:
+                flow.confirm_payment(order, current_user)
+            except flow.FlowError as e:
+                # Stock is held when the order is made, so this only happens if the order changed meanwhile
+                # (for example the payment window ran out and it was cancelled).
+                db.session.rollback()
+                flash(str(e))
+                return redirect(url_for('buyer.order', order_id=order.id))
+            return redirect(url_for('buyer.order', order_id=order.id, placed=1))
+        return render_template('buyer/pay.html', o=order)
+    # Razorpay: one gateway order per Greeni order, made the first time the pay page opens.
+    if not order.gateway_order_id:
         try:
-            flow.confirm_payment(order, current_user)
-        except flow.FlowError as e:
-            # Stock is held when the order is made, so this only happens if the order changed meanwhile
-            # (for example the payment window ran out and it was cancelled).
-            db.session.rollback()
+            gid = gateway.create_order(order)
+        except payments.PaymentError as e:
             flash(str(e))
             return redirect(url_for('buyer.order', order_id=order.id))
+        db.session.execute(update(Order).where(Order.id == order.id, Order.gateway_order_id.is_(None))
+                           .values(gateway_order_id=gid).execution_options(synchronize_session=False))
+        db.session.commit()
+        db.session.refresh(order)
+    return render_template('buyer/pay.html', o=order, razorpay_key=gateway.key_id)
+
+
+@bp.route('/pay/<int:order_id>/done', methods=['POST'])
+@needs_profile
+def pay_done(order_id):
+    """Razorpay Checkout's success handler posts here. Nothing is trusted until the signature matches
+    and the payment, read back from Razorpay, is for this order and amount."""
+    order = get_order(order_id, 'buyer')
+    gateway = payments.provider()
+    pid = request.form.get('razorpay_payment_id', '')
+    if gateway.is_test or not order.gateway_order_id or \
+            request.form.get('razorpay_order_id') != order.gateway_order_id or \
+            not gateway.signature_ok(order.gateway_order_id, pid, request.form.get('razorpay_signature', '')):
+        abort(400)
+    try:
+        gateway.captured_payment(pid, order.gateway_order_id, order.paid_paise)
+    except payments.PaymentError as e:
+        flash(f'{e} If money left your account, it will be refunded automatically.')
+        return redirect(url_for('buyer.order', order_id=order.id))
+    result = flow.take_gateway_payment(order, pid)
+    if result == 'placed':
         return redirect(url_for('buyer.order', order_id=order.id, placed=1))
-    return render_template('buyer/pay.html', o=order)
+    if result in ('refunded', 'refund_failed'):
+        flash('This order had already closed, so your payment is being refunded in full.')
+    return redirect(url_for('buyer.order', order_id=order.id))
 
 
 @bp.route('/orders')

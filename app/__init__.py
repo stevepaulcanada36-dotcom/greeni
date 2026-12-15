@@ -6,7 +6,7 @@ import time
 from datetime import date, timedelta
 
 import click
-from flask import Flask, render_template, send_from_directory
+from flask import Flask, abort, render_template, request
 from flask_login import LoginManager, current_user, login_required
 from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFProtect
@@ -31,10 +31,15 @@ def create_app(config_name=None):
     logging.basicConfig(level=logging.INFO)
 
     if not app.debug and not app.testing:
-        if app.config['SECRET_KEY'] == 'dev-only-secret':
-            raise RuntimeError('Set SECRET_KEY before running in production.')
-        if app.config['OTP_DEV_MODE']:
-            app.logger.warning('OTP_DEV_MODE is on: login codes are shown on screen. Pilot use only.')
+        from .checks import problems
+        errors, warnings = problems(app.config)
+        for w in warnings:
+            app.logger.warning(w)
+        if errors:
+            raise RuntimeError('Greeni is not configured for production:\n- ' + '\n- '.join(errors))
+        # Render's proxy terminates HTTPS: trust one hop for the scheme and client address.
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     db.init_app(app)
     from .schema import MIGRATIONS
@@ -49,13 +54,14 @@ def create_app(config_name=None):
         user = db.session.get(User, int(uid))
         return None if user is None or user.is_banned else user
 
-    from .views import admin, auth, buyer, rider, seller, social
+    from .views import admin, auth, buyer, rider, seller, social, webhooks
     app.register_blueprint(auth.bp)
     app.register_blueprint(buyer.bp)
     app.register_blueprint(social.bp)
     app.register_blueprint(seller.bp, url_prefix='/sell')
     app.register_blueprint(rider.bp, url_prefix='/ride')
     app.register_blueprint(admin.bp, url_prefix='/admin')
+    app.register_blueprint(webhooks.bp)
 
     @app.before_request
     def run_timers():
@@ -63,20 +69,62 @@ def create_app(config_name=None):
         if app.testing or time.time() - _last_sweep[0] < 60:
             return
         _last_sweep[0] = time.time()
+        if request.path.startswith(('/static/', '/healthz', '/internal/', '/webhooks/')):
+            return
+        from .services.jobs import run_sweep
         try:
-            flow.sweep()
+            run_sweep('request')
         except Exception:  # never block a page because of the sweep
             db.session.rollback()
             app.logger.exception('sweep failed')
 
+    @app.route('/internal/sweep', methods=['POST'])
+    @csrf.exempt
+    def scheduled_sweep():
+        """For the scheduler: Authorization: Bearer <SWEEP_TOKEN>. Hidden (404) when no token is set."""
+        import hmac
+        token = app.config['SWEEP_TOKEN']
+        given = request.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+        if not token:
+            abort(404)
+        if not hmac.compare_digest(given.encode(), token.encode()):
+            abort(403)
+        from .services.jobs import run_sweep
+        run = run_sweep('schedule')
+        return {'ok': run.error is None, 'changed': run.changed, 'error': run.error}, 200 if run.error is None else 500
+
     @app.route('/media/<name>')
     @login_required
     def media(name):
-        return send_from_directory(app.config['UPLOAD_FOLDER'], name)
+        from .services import photos, storage
+        if not photos.is_valid_name(name):
+            abort(404)
+        return storage.response(name)
 
     @app.route('/healthz')
     def health():
+        # Render's health check: also proves the database answers.
+        from sqlalchemy import text
+        try:
+            db.session.execute(text('select 1'))
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('health check: database unreachable')
+            return {'ok': False}, 503
         return {'ok': True}
+
+    @app.after_request
+    def security_headers(resp):
+        h = resp.headers
+        h.setdefault('X-Content-Type-Options', 'nosniff')
+        h.setdefault('X-Frame-Options', 'DENY')
+        h.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        h.setdefault('Permissions-Policy', 'camera=(self), geolocation=(), microphone=()')
+        if not app.debug and not app.testing:
+            h.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+        if resp.mimetype == 'text/html' and current_user.is_authenticated:
+            h.setdefault('Cache-Control', 'no-store')   # signed-in pages are personal: never cached
+        return resp
 
     @app.route('/credits')
     def credits():
@@ -149,6 +197,15 @@ def create_app(config_name=None):
     def not_found(e):
         return render_template('shared/error.html', code=404, msg='That page does not exist.'), 404
 
+    @app.errorhandler(413)
+    def too_big(e):
+        return render_template('shared/error.html', code=413, msg='That photo is too large. Use one under 8 MB.'), 413
+
+    @app.errorhandler(500)
+    def server_error(e):
+        db.session.rollback()
+        return render_template('shared/error.html', code=500, msg='Something went wrong on our side. Please try again.'), 500
+
     @app.errorhandler(403)
     def forbidden(e):
         return render_template('shared/error.html', code=403, msg="You don't have access to that."), 403
@@ -164,7 +221,11 @@ def create_app(config_name=None):
     @app.cli.command('sweep')
     def sweep_cmd():
         """Run timeouts and payouts now (for a cron job)."""
-        click.echo(f'{flow.sweep()} orders updated.')
+        from .services.jobs import run_sweep
+        run = run_sweep('cli')
+        if run.error:
+            raise click.ClickException(run.error)
+        click.echo(f'{run.changed} orders updated.')
 
     @app.cli.command('make-admin')
     @click.argument('phone')
