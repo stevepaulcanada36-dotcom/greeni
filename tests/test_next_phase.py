@@ -292,3 +292,34 @@ def test_growers_get_until_three_hours_before_the_window_to_accept(app, people):
     now_order = _checkout(app, p, 'now')
     flow.confirm_payment(now_order, p['buyer'])
     assert windows.accept_by(now_order, 10) == now_order.paid_at + timedelta(minutes=10)
+
+
+def test_a_full_window_offers_the_next_day_with_space(app, people):
+    from datetime import datetime
+    from app.models import DeliveryWindow
+    from app.services import windows
+    area = people['buyer'].area_key
+    now = datetime(2026, 12, 15, 4, 0)                      # 9:30 am in India
+    first = windows.next_date('morning', now)               # tomorrow morning
+    full = windows._row(area, 'morning', first, now)
+    full.capacity, full.booked_count = 2, 2
+    db.session.commit()
+    before = DeliveryWindow.query.count()
+    morning = {c: (d, left) for c, d, _, left in windows.choices(area, now)}['morning']
+    assert morning == (first + timedelta(days=1), 20)       # the day after, with the default places
+    assert DeliveryWindow.query.count() == before           # looking doesn't create rows
+    nxt = windows._row(area, 'morning', first + timedelta(days=1), now)
+    nxt.active = False                                      # closed by staff: skip it too
+    db.session.commit()
+    morning = {c: (d, left) for c, d, _, left in windows.choices(area, now)}['morning']
+    assert morning[0] == first + timedelta(days=2)
+    for i in range(1, 3):                                   # every day ahead full: shown as full
+        w = windows._row(area, 'morning', first + timedelta(days=i), now)
+        w.active, w.capacity, w.booked_count = True, 1, 1
+    db.session.commit()
+    morning = {c: (d, left) for c, d, _, left in windows.choices(area, now)}['morning']
+    assert morning == (first, 0)
+    o = Order(buyer=people['buyer'], seller=people['seller'], drop_area=area, slot='morning')
+    with pytest.raises(windows.WindowFull):                 # and it really can't be booked
+        windows.reserve(o, 'morning', area, now=now, chosen=first)
+    db.session.rollback()

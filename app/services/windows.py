@@ -57,17 +57,30 @@ def _row(area, code, day, now):
     return w
 
 
+LOOKAHEAD_DAYS = 3   # how far the cart looks for a free day when the first one is full or closed
+
+
 def choices(area, now=None):
-    """For the cart: [(code, day, label, places left or None if closed/full)]."""
+    """For the cart: [(code, day, label, places left)], one per window: the first day still open for booking
+    that has a place. If the next few days are all full, the first day with 0 (shown as full).
+    Reads only: days nobody has booked yet have no row and count as the capacity from Settings."""
     now = now or utcnow()
     out = []
     for code, (label, *_rest) in WINDOWS.items():
-        day = next_date(code, now)
-        if day is None:
+        first = next_date(code, now)
+        if first is None:
             continue
-        w = DeliveryWindow.query.filter_by(area_key=area, service_date=day, code=code).first()
-        left = cfg.get('window_capacity') if w is None else (w.capacity - w.booked_count if w.active else 0)
-        out.append((code, day, label, max(left, 0)))
+        days = [first + timedelta(days=i) for i in range(LOOKAHEAD_DAYS)]
+        rows = {w.service_date: w for w in DeliveryWindow.query.filter(
+            DeliveryWindow.area_key == area, DeliveryWindow.code == code, DeliveryWindow.service_date.in_(days))}
+        pick = (first, 0)
+        for d in days:
+            w = rows.get(d)
+            left = cfg.get('window_capacity') if w is None else (w.capacity - w.booked_count if w.active else 0)
+            if left > 0:
+                pick = (d, left)
+                break
+        out.append((code, pick[0], label, max(pick[1], 0)))
     return out
 
 
