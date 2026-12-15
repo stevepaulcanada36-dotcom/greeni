@@ -84,8 +84,13 @@ half-configured.
       `VAPID_CONTACT` (a mailto: address). Never commit the keys.
 - [ ] Optional masked calls: rent a number-masking line (Exotel, Knowlarity...) that bridges calls by order
       number, and set `CALL_BRIDGE_NUMBER`. Without it, people use order chat.
-- [ ] Each morning, check `/admin/` "Needs attention" and `/admin/money`; pay growers and riders, then record
-      each UPI reference.
+- [ ] Each morning, check `/admin/` "Needs attention" and `/admin/money`. To pay someone, press "Start payment"
+      first (it reserves those payouts so no one else pays them), send the UPI transfer, then record its reference.
+      If the transfer fails, press "Failed" (money may have left: check the bank) or "Not sent". Clear any
+      "Payment problems" there too: they are payments or refunds that didn't match an order.
+- [ ] Delivery problems: riders can report a breakdown, accident, damaged flowers, a wrong address, or a buyer who
+      can't show the code. They appear on the admin home page; open the order to decide. Refunding a lost order in
+      full needs operations staff, and a second person above the two-person limit.
 - [ ] Retention: the privacy page promises deletion periods (complaint photos 1 year, codes 1 day). A deletion
       job for them is not built yet; delete by hand until it is.
 
