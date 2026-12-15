@@ -245,6 +245,7 @@ def settings():
         'sell_fruit': ('Sell fruit (1 = on; needs FSSAI_LICENCE set on the server)', ''),
         'sub_cutoff_hour': ('Daily flowers: make tomorrow\'s orders at (hour, India time)', 'h'),
         'window_capacity': ('Orders per area in each delivery window (new windows)', ''),
+        'evening_hour': ('Growers\' evening price drops start at (hour, India time)', 'h'),
         'min_order': ('Minimum order', '₹'), 'radius_km': ('Delivery radius', 'km'),
         'pay_minutes': ('Unpaid orders cancelled (and stock freed) after', 'min'),
         'absent_wait_minutes': ('Rider waits at the door before marking the buyer absent', 'min'),

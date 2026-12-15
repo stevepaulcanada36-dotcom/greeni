@@ -220,6 +220,8 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
         except windows.WindowFull as e:
             raise FlowError(str(e))
     _log(order, buyer, 'Order created')
+    from .demand import mark_ordered
+    mark_ordered(order)                    # came back after asking for a sold-out flower?
     if commit:
         db.session.commit()
     return order
@@ -746,6 +748,9 @@ def sweep(now=None):
     forget_old(now)
     from . import retention
     retention.run(now)                     # the deletion periods the privacy page promises
+    from . import demand, markdowns
+    done += markdowns.run(now)             # growers' evening price drops, and last night's ending
+    demand.forget_old(now)
     db.session.commit()
     from .gateway_events import retry_unfinished
     done += retry_unfinished(now)          # webhook events that failed or were cut off by a crash

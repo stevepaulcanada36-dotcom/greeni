@@ -397,9 +397,34 @@ def item(listing_id):
     saved = Favourite.query.filter_by(user_id=current_user.id, listing_id=l.id).first() is not None
     from ..services import reviews
     from ..services.compliance import earlier_price
+    from ..catalog import unit_step
+    from ..services import demand
     return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more, saved=saved,
                            far=d is None or d > cfg.get('radius_km'),
+                           asked=None if l.is_live else demand.mine(current_user, l),
+                           ask_steps=[round(unit_step(l.unit) * i, 2) for i in (1, 2, 3, 4, 6, 10)],
                            was=earlier_price(l), fresh=reviews.summary(l.id), fresh_notes=reviews.recent(l.id))
+
+
+@bp.route('/item/<int:listing_id>/ask', methods=['POST'])
+@needs_profile
+def ask_tomorrow(listing_id):
+    """'Sold out? Ask for tomorrow': a signal to the grower, not an order. See services/demand.py."""
+    l = db.session.get(Listing, listing_id) or abort(404)
+    if not catalog.is_on(l.category):
+        abort(404)
+    from ..services import demand
+    if request.form.get('action') == 'withdraw':
+        if demand.withdraw(current_user, l):
+            flash('Request cancelled.')
+        return redirect(url_for('buyer.item', listing_id=l.id))
+    try:
+        demand.ask(current_user, l, to_float(request.form.get('qty')))
+        flash(f"Asked for tomorrow. We'll tell you when {l.item} is back.")
+    except demand.DemandError as e:
+        db.session.rollback()
+        flash(str(e))
+    return redirect(url_for('buyer.item', listing_id=l.id))
 
 
 BEST_DAYS, BEST_MIN = 30, 3       # a bestseller: 3+ completed orders in the last 30 days

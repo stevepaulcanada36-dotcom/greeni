@@ -21,6 +21,11 @@
 <div class="card">{% for when, os in by_window|dictsort %}<div class="cartrow"><b style="flex:1">{{ when|tx }}</b><span class="tag">{{ t('1 order') if os|length == 1 else t('{n} orders', n=os|length) }}</span></div>{% endfor %}
 <p class="mute" style="margin:6px 0 0">{{ t('Riders come about an hour before each window. Pack them in time.') }}</p></div>{% endif %}
 
+{# 3b. Sold-out flowers neighbours asked for tomorrow (services/demand.py): totals and areas only #}
+{% if asked %}<div class="sec pad"><h2>{{ t('Asked for tomorrow') }}</h2></div>
+<div class="card">{% for a in asked %}<a class="cartrow" href="{{ url_for('seller.edit', listing_id=a.listing.id) }}" style="color:inherit"><span style="flex:1"><b>{{ a.listing.item }}</b> · {{ a.qty|qty }} {{ unit_short(a.listing.unit) }}<br><span class="mute">{{ t('1 neighbour') if a.buyers == 1 else t('{n} neighbours', n=a.buyers) }}{% if a.repeat %} ({{ t('{n} have ordered before', n=a.repeat) }}){% endif %} · {{ a.areas|map('tx')|join(', ') }}</span></span><span class="tag g">{{ t('Restock') }}</span></a>{% endfor %}
+<p class="mute" style="margin:6px 0 0">{{ t('Neighbours asked for these when they were sold out. Nothing is paid yet: when you put one back on sale, they are told.') }}</p></div>{% endif %}
+
 {# 4. Stock #}
 <div class="sec pad"><h2>{{ t('My shop') }}</h2><a href="{{ url_for('seller.edit') }}">+ {{ t('Add a flower') }}</a></div>
 <div class="stats"><div class="stat"><span>{{ t('Live now') }}</span><b>{{ live|length }}</b></div><div class="stat"><span>{{ t('Running low') }}</span><b>{{ low|length }}</b></div><div class="stat"><span>{{ t('Followers') }}</span><b>{{ followers }}</b></div></div>

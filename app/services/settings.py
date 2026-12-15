@@ -31,6 +31,7 @@ RULES = {
     'dual_approval_rupees': (0, 100000), 'accept_minutes': (3, 60), 'ready_minutes': (10, 240),
     'rider_minutes': (3, 60), 'complaint_hours': (1, 48), 'auto_refund_limit': (0, 1000),
     'sell_veg': (0, 1), 'sell_fruit': (0, 1), 'sub_cutoff_hour': (12, 22), 'window_capacity': (1, 500),
+    'evening_hour': (14, 20),
 }
 
 

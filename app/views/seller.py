@@ -135,7 +135,7 @@ def agreement():
 @seller_required
 def today():
     """The grower's home: what needs doing now, then today's numbers, then stock."""
-    from ..services import windows
+    from ..services import demand, windows
     mine = Order.query.filter(Order.seller_id == current_user.id)
     by_status = dict(db.session.query(Order.status, func.count(Order.id)).filter(
         Order.seller_id == current_user.id, Order.status.in_(('placed', 'accepted', 'ready', 'rider')))
@@ -158,7 +158,7 @@ def today():
     accept_by = windows.accept_by(first_waiting, cfg.get('accept_minutes')) if first_waiting else None
     return render_template('seller/today.html', by_status=by_status, today_count=len(today_orders), sold=sold,
                            by_window=by_window, live=live, low=low, total=len(rows), owed=owed,
-                           accept_by=accept_by, local_time=windows.local_time,
+                           accept_by=accept_by, local_time=windows.local_time, asked=demand.for_seller(current_user),
                            followers=Follow.query.filter_by(seller_id=current_user.id).count(),
                            rating=current_user.rating('seller'))
 
@@ -258,6 +258,10 @@ def edit(listing_id=None):
             if new_listing or old_price != l.price_paise:
                 from ..services.compliance import record_price
                 record_price(l, current_user)
+                l.evening_from_paise = l.evening_at = None    # the grower set tonight's price themselves
+            from ..services.markdowns import CHOICES
+            pct = to_float(f.get('evening_pct'))
+            l.evening_pct = int(pct) if pct in CHOICES else None
             l.note = (f.get('note') or '').strip()[:200]
             l.uses = ','.join(u for u in f.getlist('uses') if u in catalog.USE_LABEL)
             l.flower_type, l.colour = ftype, colour
@@ -270,10 +274,17 @@ def edit(listing_id=None):
             l.in_stock = l.qty_available > 0
             l.expires_at = expiry_for(l.category)
             db.session.commit()
+            from ..services import demand
+            told = demand.notify_back(l)
             flash('Listing saved.')
+            if told:
+                flash(f'{told} neighbours who asked for it were told it is back.' if told > 1 else
+                      'A neighbour who asked for it was told it is back.')
             return redirect(url_for('seller.listings'))
     held = flow.held_qty(l.id) if l else 0
+    from ..services import markdowns, settings as _cfg
     return render_template('seller/edit.html', l=l, held=held, units=catalog.UNITS, cats=catalog.live_categories(),
+                           evening_choices=markdowns.CHOICES, evening_time=f"{_cfg.get('evening_hour') % 12 or 12} pm",
                            soon=catalog.coming_soon(), uses=catalog.USES, today=india_today().isoformat(),
                            flower_types=catalog.FLOWER_TYPES, colours=catalog.COLOURS)
 
@@ -288,6 +299,8 @@ def toggle(listing_id):
     if l.in_stock:
         l.expires_at = expiry_for(l.category)
     db.session.commit()
+    from ..services import demand
+    demand.notify_back(l)
     return redirect(url_for('seller.listings'))
 
 

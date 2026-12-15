@@ -156,6 +156,11 @@ class Listing(db.Model):
     in_stock = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=utcnow)
     expires_at = db.Column(db.DateTime)
+    # Evening price: the grower may let what's left of today's picking drop by this many percent after
+    # the evening hour (services/markdowns.py). The old price comes back the next morning.
+    evening_pct = db.Column(db.Integer)
+    evening_from_paise = db.Column(db.Integer)   # the price before tonight's drop, while it is on
+    evening_at = db.Column(db.DateTime)          # when tonight's drop was made; None = not dropped
 
     seller = db.relationship('User')
 
@@ -699,3 +704,21 @@ class DeliveryWindow(db.Model):
     booked_count = db.Column(db.Integer, nullable=False, default=0)
     active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class DemandRequest(db.Model):
+    """A buyer asking for a sold-out flower for tomorrow morning (services/demand.py). The grower sees only
+    totals and neighbourhood names, never who asked; the buyer is told once when it is back."""
+    id = db.Column(db.Integer, primary_key=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False, index=True)
+    qty = db.Column(db.Float, nullable=False)
+    area_key = db.Column(db.String(40), nullable=False)
+    for_date = db.Column(db.Date, nullable=False)
+    notified_at = db.Column(db.DateTime)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'))     # the order that followed, if any
+    created_at = db.Column(db.DateTime, default=utcnow)
+    __table_args__ = (db.UniqueConstraint('buyer_id', 'listing_id', 'for_date', name='uq_demand_request_day'),)
+
+    listing = db.relationship('Listing')

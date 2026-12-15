@@ -98,6 +98,7 @@ class Config:
         'ready_minutes': 40,        # buyer may cancel free after this
         'rider_minutes': 10,        # no rider by then: cancel and refund
         'complaint_hours': 3,       # buyer's check window after delivery
+        'evening_hour': 17,         # India hour when growers' evening price drops start
         'gateway_pct': 2,           # payment gateway fee, paid by us
         'auto_refund_limit': 100,
         'sell_veg': 0,              # 1 once FSSAI registration is done
