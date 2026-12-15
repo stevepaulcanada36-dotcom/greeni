@@ -20,7 +20,7 @@ def test_each_role_gets_its_own_dashboard(app, people):
     o = flow.create(p['buyer'], [(p['listing'], 3)], 'now', p['buyer'].area_key, '1 Main Rd')
     flow.confirm_payment(o, p['buyer'])
     page = s.get('/sell/').data.decode()
-    assert '1 new order(s) to accept' in page
+    assert '1 new order to accept' in page
     r = client_for(app, p['rider'])
     page = r.get('/ride/').data.decode()
     assert 'Delivered today' in page and 'Earned today' in page
@@ -151,7 +151,7 @@ def test_language_switch_before_and_after_sign_in(app, people):
     assert 'lang="en"' in c.get('/login').data.decode()
     c.post('/lang/ta', data={'next': '/login'})
     page = c.get('/login').data.decode()
-    assert 'lang="ta"' in page and 'மொபைல் நம்பர்' in page        # "Mobile number" before signing in
+    assert 'lang="ta"' in page and 'மொபைல் எண்' in page        # "Mobile number" before signing in
     login(c, people['buyer'].phone)
     db.session.refresh(people['buyer'])
     page = c.get('/').data.decode()
@@ -168,7 +168,8 @@ def test_language_switch_before_and_after_sign_in(app, people):
 
 
 def test_grower_text_is_never_translated_and_statuses_are(app, people):
-    from app.i18n import Labels, TA
+    from app.i18n import CATALOGUES, Labels
+    TA = CATALOGUES['ta']
     from app.services.orders import LABELS
     people['buyer'].lang = 'ta'
     db.session.commit()

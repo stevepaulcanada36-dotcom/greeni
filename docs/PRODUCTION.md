@@ -87,15 +87,17 @@ rules and how ranking works (`docs/COMPLIANCE.md`). What it can't do for you:
 
 ## E. Code gaps that block or risk a real launch
 
-1. **Notifications are English only.** Order updates (`services/orders.py`, `services/subscriptions.py`) are
-   written in English even for someone who chose Tamil. Store a message key and render it in the recipient's
-   language.
+1. **Notifications are translated by matching.** Order updates are still built in English in the services; the
+   bell and push messages are translated for the reader by matching them against the catalogue
+   (`i18n.translate_any`). If you reword a message in a service, change its catalogue key too, or it shows in
+   English. `tests/test_i18n.py` covers the main ones; storing a message key would be sturdier.
 2. **SMS alerts need fixed DLT templates.** `services/sms.py` sends any text through one template with a
    `{message}` variable. DLT approves fixed wording with short variables, so make one template per alert
    (order accepted, out for delivery, delivered, refund) in Tamil and English.
-3. **Tamil needs a native speaker's read.** `app/i18n_ta.py` covers the buyer, grower, rider and sign-in
-   screens. Have two or three Tamil-speaking buyers and growers check them on real phones. Legal pages, help
-   text and admin are still English.
+3. **Tamil and Hindi need a native speaker's read.** `app/i18n_ta.py` and `app/i18n_hi.py` cover every buyer,
+   grower, rider and sign-in screen in a formal, app-style register, and an AI review pass has been applied.
+   Have two or three Tamil- and Hindi-speaking buyers and growers check them on real phones before launch.
+   Legal pages and admin stay English on purpose (the legal pages say so in the reader's language).
 4. **Payouts are manual** (fine for launch; slow past about 50 orders a day). Build Razorpay Route later.
 5. **@handle at onboarding**: growers pick their @handle after approval at "Name your shop". Until then, their
    shop link is `/seller/<id>`. Ask for it during onboarding instead.
