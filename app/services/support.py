@@ -42,13 +42,29 @@ def reply(ticket, sender, body, internal=False):
         acknowledge(ticket, sender)
         notify(ticket.user, f'Greeni replied on {ticket.code}.', f'/support/{ticket.id}')
     elif not staff and ticket.status == 'resolved':
-        ticket.status, ticket.resolved_at = 'acknowledged', None      # the person wrote again: reopen it
+        reopen(ticket, sender)
+
+
+def reopen(ticket, person):
+    """The person wrote again after it was resolved: a fresh cycle with fresh deadlines, as if new."""
+    now = utcnow()
+    ticket.status, ticket.resolved_at, ticket.acknowledged_at, ticket.escalated = 'open', None, None, False
+    ticket.ack_due, ticket.resolve_due = now + timedelta(hours=ACK_HOURS), now + timedelta(days=RESOLVE_DAYS)
+    ticket.reopened = (ticket.reopened or 0) + 1
+    db.session.add(TicketMessage(ticket_id=ticket.id, sender_id=person.id, from_staff=False, internal=True,
+                                 body=f'Reopened by {person.display_name}. Previous resolution: {ticket.resolution}'))
+    for staff in User.query.filter_by(is_admin=True).all():
+        if staff.can('support_tickets'):
+            notify(staff, f'{ticket.code} reopened: {ticket.subject}', f'/admin/ticket/{ticket.id}')
 
 
 def acknowledge(ticket, staff):
     if ticket.status == 'open':
         ticket.status, ticket.acknowledged_at = 'acknowledged', utcnow()
-        ticket.assigned_to = ticket.assigned_to or staff.id
+        # first staff member to take it keeps it (a conditional UPDATE, so two can't both be assigned)
+        from sqlalchemy import update
+        db.session.execute(update(Ticket).where(Ticket.id == ticket.id, Ticket.assigned_to.is_(None))
+                           .values(assigned_to=staff.id).execution_options(synchronize_session=False))
 
 
 def resolve(ticket, staff, resolution):

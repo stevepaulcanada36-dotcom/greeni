@@ -89,9 +89,14 @@ def _alert(r):
         notify(admin, f'Refund failed on order {r.order.code}. Check Money > Refunds.', '/admin/money')
 
 
-def gateway_update(gateway_refund_id, status):
-    """From the refund.processed / refund.failed webhooks."""
+def gateway_update(gateway_refund_id, status, key=None):
+    """From the refund.processed / refund.failed webhooks. Matched by the gateway's refund id, or by our key in
+    the refund's notes when the webhook beats us to saving that id (the answer to our request was slow or lost)."""
     r = Refund.query.filter_by(gateway_refund_id=gateway_refund_id).first()
+    if r is None and key:
+        r = Refund.query.filter_by(key=key).first()
+        if r is not None:
+            r.gateway_refund_id = gateway_refund_id
     if r is None:
         return None
     r.status, r.updated_at = ('processed' if status == 'processed' else 'failed'), utcnow()

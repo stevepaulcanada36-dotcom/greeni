@@ -1,10 +1,10 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon, csrf, stars, timeline, photo with context %}
 {% block title %}{{ o.code }} · Greeni{% endblock %}
-{% block head %}{% if o.status in ('placed','accepted','ready','rider','picked') %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+{% block head %}{% if o.status in ('placed','accepted','ready','rider','picked','incident','handover') %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block header %}{% endblock %}
 {% block content %}
 {% if request.args.get('placed') and o.status == 'placed' %}<div class="placed" role="status" onclick="this.remove()"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg></div><h2>Order placed</h2><p>{{ o.seller.display_name }} has {{ accept_minutes }} minutes to accept.<br>We'll tell you at every step.</p><span class="mute">Tap to see your order</span></div>{% endif %}
-{% set live = o.status in ('placed','accepted','ready','rider','picked') %}
+{% set live = o.status in ('placed','accepted','ready','rider','picked','incident','handover') %}
 <section class="track">
 <div class="row"><a class="iconbtn" href="{{ url_for('buyer.orders') }}" aria-label="Back" style="background:rgba(255,255,255,.15);color:#fff">{{ icon('back') }}</a><span class="sp" style="color:#cdebd8;font-size:13px">{{ o.code }}</span></div>
 <h1 style="margin-top:12px">{{ status_label[o.status] }}</h1>
@@ -56,7 +56,7 @@
 <input id="amount" name="amount" type="number" min="1" max="{{ goods_left / 100 }}" step="1" required>
 <label for="note">Details</label><textarea id="note" name="note" rows="2"></textarea>
 <label for="photo">{{ icon('camera') }} Photo</label><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
-<button class="btn warn wide" name="action" value="complain" style="margin-top:12px">Report problem</button>
+<input type="hidden" name="request_key" value="{{ request_key }}"><button class="btn warn wide" name="action" value="complain" style="margin-top:12px">Report problem</button>
 </form></details>
 {% endif %}
 {% if o.status == 'delivered' and o.buyer_absent %}
@@ -65,7 +65,7 @@
 <p class="mute" style="margin-top:8px">The rider reported {{ o.absent_calls }} calls and a wait at your door. If that's wrong, tell us by {{ o.complaint_deadline|when }}. An admin checks the call record and decides.</p>
 <input type="hidden" name="kind" value="not_absent"><input type="hidden" name="amount" value="{{ goods_left / 100 }}">
 <label for="note2">What happened</label><textarea id="note2" name="note" rows="2" required></textarea>
-<button class="btn warn wide" name="action" value="complain" style="margin-top:12px">I was home: ask for a review</button>
+<input type="hidden" name="request_key" value="{{ request_key }}"><button class="btn warn wide" name="action" value="complain" style="margin-top:12px">I was home: ask for a review</button>
 </form></details>
 {% endif %}
 

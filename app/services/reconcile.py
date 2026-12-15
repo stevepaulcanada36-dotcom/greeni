@@ -5,7 +5,7 @@ import csv
 import io
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import func, update
 
 from ..models import Order, Payout, Refund, User, db, utcnow
 from . import audit
@@ -18,42 +18,87 @@ class ReconcileError(Exception):
 
 
 def owed():
-    """Pending and failed grower and rider payouts, grouped by person: [(user, [payouts], total)]."""
+    """Grower and rider payouts not yet in a transfer, grouped by person: [(user, [payouts], total)]."""
     rows = Payout.query.filter(Payout.kind.in_(('seller', 'rider')), Payout.status.in_(('pending', 'failed')),
-                               Payout.amount_paise > 0).order_by(Payout.user_id, Payout.id).all()
+                               Payout.batch_id.is_(None), Payout.amount_paise > 0).order_by(Payout.user_id, Payout.id).all()
     out = {}
     for p in rows:
         out.setdefault(p.user_id, []).append(p)
     return [(db.session.get(User, uid), ps, sum(p.amount_paise for p in ps)) for uid, ps in out.items()]
 
 
-def mark_paid(payout_ids, staff, reference, sent_paise):
-    """One UPI transfer can cover several payouts to the same person."""
-    payouts = Payout.query.filter(Payout.id.in_(payout_ids)).all()
-    if not payouts or len({p.user_id for p in payouts}) != 1:
+def sending():
+    from ..models import PayoutBatch
+    return PayoutBatch.query.filter_by(status='sending').order_by(PayoutBatch.id).all()
+
+
+def start_batch(payout_ids, staff):
+    """Step 1, before opening the bank app: claim these payouts for one transfer. If another staff member
+    has already started paying any of them, nothing is claimed."""
+    from ..models import PayoutBatch
+    ids = sorted(set(int(i) for i in payout_ids))
+    payouts = Payout.query.filter(Payout.id.in_(ids)).all()
+    if not payouts or len(payouts) != len(ids) or len({p.user_id for p in payouts}) != 1 \
+            or any(p.kind not in ('seller', 'rider') for p in payouts):
         raise ReconcileError('Choose payouts for one person.')
-    if any(p.status == 'paid' for p in payouts):
-        raise ReconcileError('Some of these are already paid.')
+    person = db.session.get(User, payouts[0].user_id)
+    if not person.upi_id:
+        raise ReconcileError(f'{person.display_name} has no UPI ID.')
+    batch = PayoutBatch(user_id=person.id, amount_paise=sum(p.amount_paise for p in payouts),
+                        upi_id=person.upi_id, started_by=staff.id)
+    db.session.add(batch)
+    db.session.flush()
+    claimed = db.session.execute(update(Payout).where(
+        Payout.id.in_(ids), Payout.batch_id.is_(None), Payout.status.in_(('pending', 'failed')))
+        .values(batch_id=batch.id, status='sending').execution_options(synchronize_session=False)).rowcount
+    if claimed != len(ids):
+        db.session.rollback()
+        raise ReconcileError('Someone else has started paying some of these. Refresh the page.')
+    for p in payouts:
+        db.session.expire(p)        # the UPDATE above changed them in the database
+    audit.log(staff, 'payout_started', batch, None, {'payouts': ids, 'amount_paise': batch.amount_paise,
+                                                     'upi_id': batch.upi_id})
+    return batch
+
+
+def _finish(batch, staff, to):
+    from ..models import PayoutBatch
+    won = db.session.execute(update(PayoutBatch).where(PayoutBatch.id == batch.id, PayoutBatch.status == 'sending')
+                             .values(status=to, confirmed_by=staff.id, finished_at=utcnow())
+                             .execution_options(synchronize_session=False)).rowcount
+    if won != 1:
+        db.session.rollback()
+        raise ReconcileError('This transfer was already finished by someone else.')
+    db.session.refresh(batch)
+    return Payout.query.filter_by(batch_id=batch.id).all()
+
+
+def confirm_batch(batch, staff, reference, sent_paise):
+    """Step 2, after the bank app shows success: record the reference."""
     reference = (reference or '').strip()
     if len(reference) < 6:
         raise ReconcileError('Enter the UPI transaction reference from your bank app.')
-    owed_total = sum(p.amount_paise for p in payouts)
-    if sent_paise != owed_total:
-        raise ReconcileError(f'You sent {sent_paise / 100:.2f} but {owed_total / 100:.2f} is owed. '
-                             'Send the exact amount, or pay the payouts separately.')
+    if sent_paise != batch.amount_paise:
+        raise ReconcileError(f'You sent {sent_paise / 100:.2f} but this transfer is {batch.amount_paise / 100:.2f}. '
+                             'If the amount differs, mark it failed and start again.')
     now = utcnow()
-    for p in payouts:
-        before = {'status': p.status}
+    for p in _finish(batch, staff, 'paid'):
         p.status, p.sent_paise, p.reference, p.paid_at, p.paid_by = 'paid', p.amount_paise, reference[:60], now, staff.id
-        audit.log(staff, 'payout_paid', p, before, {'status': 'paid', 'reference': p.reference, 'sent_paise': p.sent_paise})
+    batch.reference = reference[:60]
+    audit.log(staff, 'payout_paid', batch, {'status': 'sending'}, {'status': 'paid', 'reference': batch.reference})
 
 
-def mark_failed(payout_ids, staff, note):
-    if not (note or '').strip():
-        raise ReconcileError('Say what went wrong.')
-    for p in Payout.query.filter(Payout.id.in_(payout_ids), Payout.status != 'paid').all():
-        p.status, p.note = 'failed', note.strip()[:200]
-        audit.log(staff, 'payout_failed', p, None, None, note)
+def fail_batch(batch, staff, note, sent=False):
+    """The transfer failed (sent=True: money may have left, check the bank) or was never sent: the payouts are
+    owed again and show on the Money page."""
+    note = (note or '').strip()
+    if not note:
+        raise ReconcileError('Say what happened.')
+    for p in _finish(batch, staff, 'failed' if sent else 'cancelled'):
+        p.batch_id, p.status, p.note = None, 'failed' if sent else 'pending', note[:200]
+    batch.note = note[:200]
+    audit.log(staff, 'payout_failed' if sent else 'payout_cancelled', batch, {'status': 'sending'},
+              {'status': batch.status}, note)
 
 
 def fee_gaps(limit=100):

@@ -89,7 +89,8 @@ class RazorpayPayments:
         """Reads the payment back and captures it if it is only authorised. Returns it when it belongs to
         this order, for this amount, and is captured; otherwise raises PaymentError."""
         p = self._call('GET', f'/payments/{payment_id}')
-        if p.get('order_id') != gateway_order_id or int(p.get('amount', -1)) != amount_paise:
+        if p.get('order_id') != gateway_order_id or int(p.get('amount', -1)) != amount_paise \
+                or p.get('currency', 'INR') != 'INR':
             log.error('Payment %s does not match order %s / %s paise', payment_id, gateway_order_id, amount_paise)
             raise PaymentError('That payment does not match this order.')
         if p.get('status') == 'authorized':
@@ -113,12 +114,18 @@ class RazorpayPayments:
         return res['id']
 
     def find_refund(self, payment_id, key):
-        """Our refund on this payment, if the gateway has it (sent before, answer lost to a timeout)."""
-        res = self._call('GET', f'/payments/{payment_id}/refunds?count=100')
-        for item in res.get('items', []):
-            if (item.get('notes') or {}).get('greeni_refund') == key:
-                return item['id']
-        return None
+        """Our refund on this payment, if the gateway has it (sent before, answer lost to a timeout).
+        Reads every page: a payment can have more than 100 refunds."""
+        skip = 0
+        while True:
+            res = self._call('GET', f'/payments/{payment_id}/refunds?count=100&skip={skip}')
+            items = res.get('items', [])
+            for item in items:
+                if (item.get('notes') or {}).get('greeni_refund') == key:
+                    return item['id']
+            if len(items) < 100:
+                return None
+            skip += 100
 
     def refund(self, order, amount_paise, reason):
         if not order.payment_ref or order.payment_ref.startswith('sim_'):

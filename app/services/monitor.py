@@ -24,6 +24,10 @@ def problems(now=None):
     bad_events = PaymentEvent.query.filter(PaymentEvent.status == 'failed').count()
     if bad_events:
         add('error', f'{bad_events} Razorpay webhook{"s" if bad_events != 1 else ""} could not be processed.', '/admin/money')
+    from ..models import PaymentException
+    odd = PaymentException.query.filter_by(status='open').count()
+    if odd:
+        add('error', f'{odd} payment problem{"s" if odd != 1 else ""} (wrong amount, unknown payment or refund).', '/admin/money')
     failed_payouts = Payout.query.filter_by(status='failed').count()
     if failed_payouts:
         add('error', f'{failed_payouts} payout{"s" if failed_payouts != 1 else ""} failed.', '/admin/money')
@@ -31,6 +35,15 @@ def problems(now=None):
                                    Payout.amount_paise > 0, Payout.created_at < now - timedelta(days=2)).count()
     if old_owed:
         add('warning', f'{old_owed} payout{"s" if old_owed != 1 else ""} owed for more than 2 days.', '/admin/money')
+    from ..models import DeliveryIncident
+    for inc in DeliveryIncident.query.filter(DeliveryIncident.status.in_(('open', 'handover'))).order_by(DeliveryIncident.id):
+        add('error' if inc.status == 'open' else 'warning',
+            f'Delivery problem on {inc.order.code}: ' + ('waiting for a decision' if inc.status == 'open' else 'waiting for the handover'),
+            f'/admin/order/{inc.order_id}')
+    from ..models import PayoutBatch
+    stuck = PayoutBatch.query.filter(PayoutBatch.status == 'sending', PayoutBatch.created_at < now - timedelta(hours=6)).count()
+    if stuck:
+        add('warning', f'{stuck} payout transfer{"s" if stuck != 1 else ""} started over 6 hours ago without a reference.', '/admin/money')
     late = Ticket.query.filter(Ticket.escalated.is_(True), Ticket.status != 'resolved').count()
     if late:
         add('error', f'{late} support request{"s" if late != 1 else ""} past the legal deadline.', '/admin/tickets')

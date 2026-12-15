@@ -71,9 +71,12 @@ def test_daily_flowers_make_tomorrows_order(app, people):
     assert o.subscription_id == s.id and o.slot == 'morning' and o.status == 'pending_payment'
     assert o.subtotal_paise == 6000               # below the ₹150 one-off minimum, allowed for daily
     assert any('Pay by 9 pm' in n.text for n in Notification.query.filter_by(user_id=people['buyer'].id))
+    assert b'Pay for tomorrow' in c.get('/subscriptions').data
     c.post('/subscriptions', data={'id': s.id, 'action': 'pause'})
     assert not db.session.get(Subscription, s.id).active
-    assert b'Pay for tomorrow' in c.get('/subscriptions').data
+    db.session.refresh(o)
+    assert o.status == 'cancelled'                # pausing also drops tomorrow's unpaid order
+    assert b'Pay for tomorrow' not in c.get('/subscriptions').data
 
 
 def test_daily_only_on_chosen_days(app, people):

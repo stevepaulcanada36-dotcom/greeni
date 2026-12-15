@@ -1,7 +1,7 @@
 """Audit phase 6: photo access, rate limits, start-up checks and monitoring."""
 from datetime import timedelta
 
-from app.models import Complaint, GardenPhoto, RateHit, User, db, utcnow
+from app.models import Complaint, GardenPhoto, RateCounter, User, db, utcnow
 from app.services import ratelimit
 from app.services import orders as flow
 
@@ -37,20 +37,20 @@ def test_private_photos_only_for_people_on_the_order(app, people):
 
 
 def test_rate_limit_counts_and_forgets(app, people):
+    now = utcnow()
     for _ in range(5):
-        ratelimit.hit('complaint', 1)
+        ratelimit.hit('complaint', 1, now=now)
     db.session.commit()
     try:
-        ratelimit.hit('complaint', 1)
+        ratelimit.hit('complaint', 1, now=now)
         raise AssertionError('should be limited')
     except ratelimit.Limited:
         pass
-    ratelimit.hit('complaint', 2)                          # someone else is not affected
-    for r in RateHit.query.all():
-        r.created_at = utcnow() - timedelta(days=2)
+    ratelimit.hit('complaint', 2, now=now)                 # someone else is not affected
+    ratelimit.hit('complaint', 1, now=now + timedelta(days=1))   # the next window
     db.session.commit()
-    ratelimit.hit('complaint', 1)                          # the window has passed
-    assert ratelimit.forget_old() == 6
+    assert RateCounter.query.count() == 3
+    assert ratelimit.forget_old(now + timedelta(days=4)) == 3
 
 
 def test_code_guessing_from_one_network_is_limited(app, people):

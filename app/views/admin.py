@@ -3,12 +3,12 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
-from sqlalchemy import func
+from sqlalchemy import func, update
 
-from ..models import AdminLog, Approval, Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
+from ..models import AdminLog, Approval, Complaint, DeliveryIncident, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
 from ..services.money import rupees
 from ..areas import area_name
-from ..services import audit, jobs, monitor
+from ..services import audit, incidents, jobs, monitor
 from ..services import orders as flow
 from ..services import settings as cfg
 from ..services.notify import notify
@@ -175,10 +175,36 @@ def order(order_id):
                 flow.cancel(o, current_user, reason)
                 audit.log(current_user, 'cancel_order', o, {'status': before}, {'status': o.status}, reason)
                 db.session.commit()
+            elif action == 'incident':
+                if not current_user.can('resolve_complaints'):
+                    abort(403)
+                inc = incidents.open_for(o)
+                if inc is None or inc.status != 'open':
+                    raise flow.FlowError('No open delivery problem on this order.')
+                how, note = request.form.get('resolution'), request.form.get('note')
+                at_fault = request.form.get('rider_at_fault') == '1'
+                limit = cfg.get('dual_approval_rupees') * 100
+                if how == 'refund' and o.refundable_paise > limit and audit.approvers_exist(current_user):
+                    if not current_user.can('refunds'):
+                        abort(403)
+                    if not note or len(note.strip()) < 5:
+                        raise flow.FlowError('Write what you checked or agreed.')
+                    audit.request('incident_refund', {'incident_id': inc.id, 'order_id': o.id, 'note': note.strip()[:300],
+                                                      'rider_at_fault': at_fault, 'amount_paise': o.refundable_paise},
+                                  f'Refund lost order {o.code} in full ({rupees(o.refundable_paise)})', current_user)
+                    db.session.commit()
+                    flash(f'Refunds above {rupees(limit)} need a second person. Sent for approval.')
+                else:
+                    rider = db.session.get(User, request.form.get('new_rider', type=int) or 0)
+                    incidents.resolve(inc, current_user, how, note, new_rider=rider,
+                                      new_address=request.form.get('new_address'), rider_at_fault=at_fault)
+                    audit.log(current_user, 'delivery_incident', inc, None,
+                              {'resolution': how, 'new_rider': rider.id if rider else None, 'rider_at_fault': at_fault}, note)
+                    db.session.commit()
             elif action == 'resolve':
                 if not current_user.can('resolve_complaints'):
                     abort(403)
-                c = db.session.get(Complaint, int(request.form['complaint_id']))
+                c = db.session.get(Complaint, request.form.get('complaint_id', type=int) or 0)
                 if not c or c.order_id != o.id:
                     abort(404)
                 amount = round(to_float(request.form.get('refund'), 0) * 100)
@@ -204,7 +230,9 @@ def order(order_id):
     ratings = Rating.query.filter_by(order_id=o.id).all()
     payouts = Payout.query.filter_by(order_id=o.id).all()
     return render_template('admin/order.html', o=o, ratings=ratings, payouts=payouts,
-                           goods_left=flow.goods_left(o))
+                           goods_left=flow.goods_left(o), incident=incidents.open_for(o),
+                           incidents_all=DeliveryIncident.query.filter_by(order_id=o.id).order_by(DeliveryIncident.id).all(),
+                           kinds=incidents.KINDS, free_riders=incidents.staff_riders() if o.status == 'incident' else [])
 
 
 @bp.route('/settings', methods=['GET', 'POST'])
@@ -404,6 +432,9 @@ def _carry_out(a):
     if a.kind == 'refund':
         c = db.session.get(Complaint, data['complaint_id'])
         flow.resolve(c, a.requester, data['amount_paise'])
+    elif a.kind == 'incident_refund':
+        incidents.resolve(db.session.get(DeliveryIncident, data['incident_id']), a.requester, 'refund', data['note'],
+                          rider_at_fault=data['rider_at_fault'])
     elif a.kind == 'settings':
         before = cfg.all_settings()
         for key, v in data.items():
@@ -453,17 +484,36 @@ def money():
     if request.method == 'POST':
         action = request.form.get('action')
         try:
-            if action in ('paid', 'failed'):
+            if action in ('start_payout', 'batch_paid', 'batch_failed', 'batch_cancel'):
                 if not current_user.can('payouts'):
                     abort(403)
-                ids = [int(x) for x in request.form.getlist('payout')]
-                if action == 'paid':
-                    reconcile.mark_paid(ids, current_user, request.form.get('reference'),
-                                        round(to_float(request.form.get('sent'), 0) * 100))
-                    flash('Payout recorded.')
+                if action == 'start_payout':
+                    b = reconcile.start_batch(request.form.getlist('payout'), current_user)
+                    flash(f'Send {rupees(b.amount_paise)} to {b.upi_id} now, then record the reference below.')
                 else:
-                    reconcile.mark_failed(ids, current_user, request.form.get('note'))
-                    flash('Marked failed. It stays on this page until paid.')
+                    from ..models import PayoutBatch
+                    b = db.session.get(PayoutBatch, int(request.form.get('batch', 0))) or abort(404)
+                    if action == 'batch_paid':
+                        reconcile.confirm_batch(b, current_user, request.form.get('reference'),
+                                                round(to_float(request.form.get('sent'), 0) * 100))
+                        flash('Payout recorded.')
+                    else:
+                        reconcile.fail_batch(b, current_user, request.form.get('note'), sent=action == 'batch_failed')
+                        flash('The payouts are owed again.')
+            elif action == 'resolve_exception':
+                if not current_user.can('refunds'):
+                    abort(403)
+                from ..models import PaymentException
+                ex = db.session.get(PaymentException, int(request.form.get('exception', 0))) or abort(404)
+                note = (request.form.get('resolution') or '').strip()
+                if len(note) < 6:
+                    raise reconcile.ReconcileError('Say what was done (for example the manual refund reference).')
+                if db.session.execute(update(PaymentException).where(
+                        PaymentException.id == ex.id, PaymentException.status == 'open').values(
+                        status='resolved', resolved_by=current_user.id, resolution=note[:300],
+                        resolved_at=utcnow())).rowcount != 1:
+                    raise reconcile.ReconcileError('Someone already resolved this.')
+                audit.log(current_user, 'payment_exception', ex, None, {'resolution': note})
             elif action in ('retry_refund', 'refund_by_hand'):
                 if not current_user.can('refunds'):
                     abort(403)
@@ -491,7 +541,10 @@ def money():
         return Response(reconcile.csv_for(day), mimetype='text/csv',
                         headers={'Content-Disposition': f'attachment; filename=greeni-money-{day}.csv'})
     open_refunds = Refund.query.filter(Refund.status.in_(('pending', 'sending', 'failed'))).order_by(Refund.id).all()
-    return render_template('admin/money.html', owed=reconcile.owed(), refunds=open_refunds,
+    from ..models import PaymentException
+    exceptions = PaymentException.query.filter_by(status='open').order_by(PaymentException.id).all()
+    return render_template('admin/money.html', owed=reconcile.owed(), refunds=open_refunds, exceptions=exceptions,
+                           sending=reconcile.sending(),
                            gaps=reconcile.fee_gaps(), day=day, totals=reconcile.daily(day),
                            paid=Payout.query.filter_by(status='paid').order_by(Payout.paid_at.desc()).limit(20).all())
 

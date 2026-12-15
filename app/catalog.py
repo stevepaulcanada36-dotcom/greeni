@@ -44,3 +44,14 @@ def live_categories():
 
 def coming_soon():
     return [(k, v) for k, v, _ in CATEGORIES if not is_on(k)]
+
+
+def unit_step(unit):
+    """The smallest amount a buyer can order: quarter kilos, otherwise whole units (mulam, bunch, piece...)."""
+    return 0.25 if unit == 'kg' else 1
+
+
+def on_step(qty, unit):
+    import math
+    step = unit_step(unit)
+    return math.isfinite(qty) and abs(qty / step - round(qty / step)) < 1e-9

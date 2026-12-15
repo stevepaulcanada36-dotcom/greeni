@@ -32,7 +32,12 @@ def is_open(order, now=None):
 
 
 def send(order, sender, body):
+    from . import ratelimit
     role = role_in(order, sender)
+    try:
+        ratelimit.hit('chat', sender.id)
+    except ratelimit.Limited:
+        raise ChatError('You are sending messages too fast. Wait a few minutes.')
     if role is None:
         raise ChatError('You are not on this order.')
     if not is_open(order):

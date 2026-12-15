@@ -36,9 +36,12 @@ RULES = {
 
 def validate(key, raw):
     """Returns (int value, None) or (None, error text)."""
+    import math
     try:
         value = float(raw)
     except (TypeError, ValueError):
+        return None, 'must be a number'
+    if not math.isfinite(value):
         return None, 'must be a number'
     if value != int(value):
         return None, 'must be a whole number'

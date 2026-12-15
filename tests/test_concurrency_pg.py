@@ -94,3 +94,83 @@ def test_settling_twice_at_once_pays_once(app, people):
     res = race(app, lambda: flow.settle(db.session.get(Order, oid)), lambda: flow.settle(db.session.get(Order, oid)))
     assert sum(1 for r in res if isinstance(r, Exception)) == 1, res
     assert Payout.query.filter_by(order_id=oid, kind='seller').count() == 1
+
+
+def test_two_refund_decisions_cannot_overspend_the_order(app, people):
+    from app.models import Complaint
+    p = people
+    o = flow.create(p['buyer'], [(p['listing'], 3)], 'now', p['buyer'].area_key, '')
+    flow.confirm_payment(o, p['buyer'])
+    flow.accept(o, p['seller'])
+    flow.mark_ready(o, p['seller'])
+    flow.rider_accept(o, p['rider'])
+    flow.pickup(o, p['rider'], {o.items[0].id: 3}, 's.jpg', 'g.jpg', code=o.pickup_otp)
+    flow.deliver(o, p['rider'], o.delivery_otp)
+    goods = o.subtotal_paise
+    c1 = Complaint(order_id=o.id, buyer_id=p['buyer'].id, kind='spoiled', requested_paise=goods)
+    c2 = Complaint(order_id=o.id, buyer_id=p['buyer'].id, kind='damaged', requested_paise=goods)
+    db.session.add_all([c1, c2])
+    o.status = 'disputed'
+    db.session.commit()
+    oid, ids, admin = o.id, (c1.id, c2.id), p['admin'].id
+    db.session.remove()
+
+    def decide(cid):
+        return lambda: flow.resolve(db.session.get(Complaint, cid), db.session.get(User, admin), goods)
+
+    res = race(app, decide(ids[0]), decide(ids[1]))
+    assert not any(isinstance(r, Exception) for r in res), res
+    o = db.session.get(Order, oid)
+    assert o.refunded_paise == goods
+    assert sum(c.refund_paise for c in o.complaints) == goods
+
+
+def test_the_same_sign_in_code_works_once(app, people):
+    from app.services import otp
+    code = otp.send_code('9000000088')
+    db.session.remove()
+    res = race(app, *[(lambda: otp.check_code('9000000088', code)) for _ in range(4)])
+    assert sum(1 for r in res if r is True) == 1, res
+
+
+def test_two_staff_cannot_start_paying_the_same_payouts(app, people):
+    from app.services import reconcile
+    p = people
+    o = flow.create(p['buyer'], [(p['listing'], 3)], 'now', p['buyer'].area_key, '')
+    flow.confirm_payment(o, p['buyer'])
+    flow.accept(o, p['seller'])
+    flow.mark_ready(o, p['seller'])
+    flow.rider_accept(o, p['rider'])
+    flow.pickup(o, p['rider'], {o.items[0].id: 3}, 's.jpg', 'g.jpg', code=o.pickup_otp)
+    flow.deliver(o, p['rider'], o.delivery_otp)
+    flow.settle(o)
+    second = User(phone='9000000002', name='Second', area_key='cbe-rs-puram', is_admin=True, staff_role='operations')
+    db.session.add(second)
+    db.session.commit()
+    pay = [x.id for x in Payout.query.filter_by(order_id=o.id, kind='seller')]
+    staff = [p['admin'].id, second.id]
+    db.session.remove()
+
+    def start(uid):
+        def go():
+            b = reconcile.start_batch(pay, db.session.get(User, uid))
+            db.session.commit()
+            return b.id
+        return go
+
+    res = race(app, start(staff[0]), start(staff[1]))
+    assert sum(1 for r in res if isinstance(r, int)) == 1, res
+    assert Payout.query.get(pay[0]).batch_id in [r for r in res if isinstance(r, int)]
+
+
+def test_two_sweeps_make_one_daily_order(app, people):
+    from datetime import datetime
+    from app.models import Subscription, SubscriptionRun
+    from app.services import subscriptions as subs
+    db.session.add(Subscription(buyer_id=people['buyer'].id, listing_id=people['listing'].id, qty=1))
+    db.session.commit()
+    db.session.remove()
+    evening = datetime(2026, 12, 9, 13, 0)
+    res = race(app, lambda: subs.make_due(evening), lambda: subs.make_due(evening))
+    assert not any(isinstance(r, Exception) for r in res), res
+    assert Order.query.count() == 1 and SubscriptionRun.query.count() == 1

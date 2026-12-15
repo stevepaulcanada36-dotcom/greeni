@@ -26,7 +26,8 @@ from . import money, payments, refunds, strategies
 from .notify import notify
 from . import settings as cfg
 
-ACTIVE = ('placed', 'accepted', 'ready', 'rider', 'picked')
+ACTIVE = ('placed', 'accepted', 'ready', 'rider', 'picked', 'incident', 'handover')
+WITH_RIDER = ('rider', 'picked', 'incident', 'handover')     # a rider holds the job (one at a time)
 LABELS = {
     'pending_payment': 'Waiting for payment',
     'placed': 'Waiting for the seller',
@@ -34,6 +35,8 @@ LABELS = {
     'ready': 'Finding a rider',
     'rider': 'Rider on the way to the seller',
     'picked': 'Out for delivery',
+    'incident': 'Delivery problem: support is on it',
+    'handover': 'Moving to another rider',
     'delivered': 'Delivered',
     'disputed': 'Problem reported',
     'settled': 'Completed',
@@ -156,7 +159,7 @@ def _take_stock(listing, qty, order=None):
 
 # 2. Browse and order
 def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_code=None,
-           subscription_id=None, for_date=None):
+           subscription_id=None, for_date=None, commit=True):
     """lines: [(listing, qty)] or [(listing, qty, with_extra)] from one seller."""
     if not lines:
         raise FlowError('Your cart is empty.')
@@ -183,6 +186,9 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
     for listing, qty, extra in lines:
         if not listing.is_live:
             raise FlowError(f'{listing.item} is sold out.')
+        from ..catalog import on_step, unit_step
+        if not isinstance(qty, (int, float)) or not on_step(qty, listing.unit):
+            raise FlowError(f'{listing.item} is sold in steps of {unit_step(listing.unit):g} {listing.unit}.')
         if qty <= 0 or qty > listing.qty_available:
             raise FlowError(f'Only {listing.qty_available:g} {listing.unit} of {listing.item} left.')
         price, name = listing.price_paise, listing.item
@@ -208,7 +214,8 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
     for listing, qty, _ in lines:          # held while the buyer pays; cancel() gives it back
         _take_stock(listing, qty, order)
     _log(order, buyer, 'Order created')
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return order
 
 
@@ -340,7 +347,7 @@ def mark_ready(order, seller):
 
 # 6. Rider accepts
 def rider_busy(rider):
-    return Order.query.filter(Order.rider_id == rider.id, Order.status.in_(('rider', 'picked'))).first()
+    return Order.query.filter(Order.rider_id == rider.id, Order.status.in_(WITH_RIDER)).first()
 
 
 def rider_accept(order, rider):
@@ -446,6 +453,9 @@ def report_absent(order, rider, calls):
         raise FlowError('This is not your delivery.')
     if order.absent_reported_at:
         raise FlowError('Already reported; wait for the timer.')
+    if not order.rider_at_buyer_at:
+        db.session.execute(update(Order).where(Order.id == order.id, Order.rider_at_buyer_at.is_(None))
+                           .values(rider_at_buyer_at=utcnow()).execution_options(synchronize_session=False))
     calls = int(calls or 0)
     if calls < 2:
         raise FlowError('Call the buyer at least twice first.')
@@ -482,22 +492,26 @@ def mark_absent(order, rider, now=None):
         raise FlowError('First tell us you are at the door and how many times you called.')
     if left > 0:
         raise FlowError(f'Please wait {left} more minute{"s" if left != 1 else ""} for the buyer.')
+    # Status, the not-home flag, the timeline line and the messages are saved in one commit: a crash can't
+    # leave an order "delivered" without the flag.
     _delivered(order, rider, f'Buyer not reachable after {order.absent_calls} calls and a '
-                             f"{cfg.get('absent_wait_minutes')}-minute wait; no refund unless an admin decides otherwise")
-    order.buyer_absent = True
+                             f"{cfg.get('absent_wait_minutes')}-minute wait; no refund unless an admin decides otherwise",
+               commit=False, buyer_absent=True)
     notify(order.buyer, f'{order.code} was marked as not delivered because no one answered. If you were home, '
                         f'report it on the order page within {cfg.get("complaint_hours")} hours.', f'/order/{order.id}',
            channels=('app', 'sms'))
     db.session.commit()
 
 
-def _delivered(order, actor, text):
+def _delivered(order, actor, text, commit=True, from_states='picked', **fields):
     now = utcnow()
-    _move(order, 'picked', 'delivered', delivered_at=now,
-          complaint_deadline=now + timedelta(hours=cfg.get('complaint_hours')))
+    _move(order, from_states, 'delivered', delivered_at=now,
+          complaint_deadline=now + timedelta(hours=cfg.get('complaint_hours')), **fields)
     _log(order, actor, text)
-    notify(order.buyer, f'Order {order.code} delivered. How was it? Rate {order.seller.display_name}.', f'/order/{order.id}')
-    db.session.commit()
+    if not order.buyer_absent:
+        notify(order.buyer, f'Order {order.code} delivered. How was it? Rate {order.seller.display_name}.', f'/order/{order.id}')
+    if commit:
+        db.session.commit()
 
 
 # 9. Check window
@@ -507,7 +521,25 @@ def goods_left(order):
     return max(min(base - taken, order.refundable_paise), 0)
 
 
-def complain(order, buyer, kind, note, photo, requested_paise):
+def _lock(order):
+    """Hold the order's row until this transaction ends (an UPDATE takes the write lock on PostgreSQL and
+    SQLite alike), then read it fresh: anything that adds up refunds on it must call this first."""
+    db.session.execute(update(Order).where(Order.id == order.id).values(id=Order.id)
+                       .execution_options(synchronize_session=False))
+    db.session.refresh(order)
+    db.session.expire(order, ['complaints'])
+
+
+def complain(order, buyer, kind, note, photo, requested_paise, request_key=None):
+    """Report a problem. The same form sent twice (double tap, retry) files one complaint: request_key is unique."""
+    key = (request_key or '').strip()[:40] or None
+    if key:
+        same = Complaint.query.filter_by(request_key=key).first()
+        if same and same.order_id == order.id and same.buyer_id == buyer.id:
+            return same
+    if Complaint.query.filter(Complaint.order_id == order.id, Complaint.kind == kind,
+                              Complaint.status.in_(('open', 'deciding'))).first():
+        raise FlowError('You already reported this problem. We will reply on the order page.')
     _need(order, 'delivered')
     if order.buyer_id != buyer.id:
         raise FlowError('Not your order.')
@@ -522,9 +554,16 @@ def complain(order, buyer, kind, note, photo, requested_paise):
     requested = max(0, min(int(requested_paise), goods_left(order)))
     earlier = Complaint.query.filter_by(buyer_id=buyer.id).count()
     c = Complaint(order=order, buyer_id=buyer.id, kind=kind, note=(note or '')[:300], photo=photo,
-                  requested_paise=requested)
+                  requested_paise=requested, request_key=key)
     db.session.add(c)
-    db.session.flush()
+    try:
+        db.session.flush()
+    except IntegrityError:          # the same form, sent twice at the same moment: the other one won
+        db.session.rollback()
+        same = Complaint.query.filter_by(request_key=key).first()
+        if same and same.buyer_id == buyer.id:
+            return same
+        raise FlowError('Please send the report again.')
     from . import support
     ticket = support.open_ticket(buyer, f"{kind.replace('_', ' ').capitalize()} on {order.code}",
                                  note or kind.replace('_', ' '), 'order_problem', order.id, c.id)
@@ -562,6 +601,7 @@ def resolve(complaint, admin, refund_paise):
         db.session.rollback()
         raise FlowError('Already decided.')
     db.session.expire(complaint)
+    _lock(order)     # two complaints decided at once must not both spend the same refundable balance
     amount = max(0, min(int(refund_paise), goods_left(order)))
     _refund_complaint(order, complaint, amount, admin,
                       'Admin refunded the complaint' if amount else 'Admin rejected the complaint')

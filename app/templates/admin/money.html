@@ -11,14 +11,27 @@
 <tr><td>Paid out to growers and riders</td><td class="n">{{ rupees(totals.paid_out) }}</td></tr></table>
 <p class="mute">Compare with the Razorpay settlement report and your bank statement for the same day.</p></div>
 
+{% if exceptions %}<div class="card" style="border-left:4px solid #c0392b"><h2>Payment problems ({{ exceptions|length }})</h2>
+{% for ex in exceptions %}<form method="post">{{ csrf() }}<input type="hidden" name="exception" value="{{ ex.id }}">
+<p><span class="tag r">{{ ex.kind|replace('_', ' ') }}</span> {{ ex.detail }} <span class="mute">{{ ex.created_at|when }}</span></p>
+{% if current_user.can('refunds') %}<div class="row"><input name="resolution" placeholder="What you did (refund reference, note)" aria-label="Resolution" style="flex:1"><button class="btn sm" name="action" value="resolve_exception">Resolved</button></div>{% endif %}
+</form>{% endfor %}</div>{% endif %}
+
+{% if sending %}<div class="card"><h2>Being sent now ({{ sending|length }})</h2>
+{% for b in sending %}<form method="post" class="card" style="margin:10px 0">{{ csrf() }}<input type="hidden" name="batch" value="{{ b.id }}">
+<div class="row"><b>{{ b.user.display_name }}</b><span class="mute">to {{ b.upi_id }}, started by {{ b.starter.display_name }} {{ b.created_at|when }}</span><b class="n" style="margin-left:auto">{{ rupees(b.amount_paise) }}</b></div>
+{% if current_user.can('payouts') %}
+<div class="row"><input name="sent" type="number" step="0.01" min="0" value="{{ '%.2f' % (b.amount_paise / 100) }}" aria-label="Amount sent" style="width:110px"><input name="reference" placeholder="UPI reference" aria-label="UPI reference" style="flex:1"><button class="btn sm" name="action" value="batch_paid">Paid</button></div>
+<div class="row"><input name="note" placeholder="What happened" aria-label="Note" style="flex:1"><button class="btn sm ghost" name="action" value="batch_failed" title="Money may have left: check the bank">Failed</button><button class="btn sm ghost" name="action" value="batch_cancel" title="Nothing was sent">Not sent</button></div>
+{% endif %}</form>{% endfor %}</div>{% endif %}
+
 <div class="card"><h2>Owed to growers and riders ({{ owed|length }})</h2>
+<p class="mute">Press "Start payment" before you open your bank app: it reserves these payouts so nobody else pays them too.</p>
 {% for u, ps, total in owed %}<form method="post" class="card" style="margin:10px 0">{{ csrf() }}
 <div class="row"><b>{{ u.display_name }}</b><span class="mute">UPI {{ u.upi_id or 'not set' }} ({{ u.upi_name or '' }}), {{ u.phone }}</span><b class="n" style="margin-left:auto">{{ rupees(total) }}</b></div>
-{% for p in ps %}<label class="check"><input type="checkbox" name="payout" value="{{ p.id }}" checked> GR{{ '%05d' % p.order_id }}, {{ p.kind }}, {{ rupees(p.amount_paise) }}{% if p.status == 'failed' %} <span class="tag r">failed: {{ p.note }}</span>{% endif %}</label>{% endfor %}
-{% if current_user.can('payouts') %}
-<div class="row"><input name="sent" type="number" step="0.01" value="{{ '%.2f' % (total / 100) }}" aria-label="Amount sent" style="width:110px"><input name="reference" placeholder="UPI reference" aria-label="UPI reference" style="flex:1"><button class="btn sm" name="action" value="paid">Paid</button></div>
-<div class="row"><input name="note" placeholder="What went wrong" aria-label="Failure note" style="flex:1"><button class="btn sm ghost" name="action" value="failed">Failed</button></div>
-{% endif %}</form>{% else %}<p class="mute">Nothing owed.</p>{% endfor %}</div>
+{% for p in ps %}<label class="check"><input type="checkbox" name="payout" value="{{ p.id }}" checked> GR{{ '%05d' % p.order_id }}, {{ p.kind }}, {{ rupees(p.amount_paise) }}{% if p.status == 'failed' %} <span class="tag r">failed before: {{ p.note }}</span>{% endif %}</label>{% endfor %}
+{% if current_user.can('payouts') %}<button class="btn sm" name="action" value="start_payout">Start payment</button>{% endif %}
+</form>{% else %}<p class="mute">Nothing owed.</p>{% endfor %}</div>
 
 <div class="card"><h2>Refunds not finished ({{ refunds|length }})</h2>
 {% for r in refunds %}<form method="post" class="row">{{ csrf() }}<input type="hidden" name="refund" value="{{ r.id }}">

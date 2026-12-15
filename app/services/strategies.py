@@ -6,7 +6,7 @@ from . import settings as cfg
 
 
 def _free_riders():
-    busy = {o.rider_id for o in Order.query.filter(Order.status.in_(('rider', 'picked')))}
+    busy = {o.rider_id for o in Order.query.filter(Order.status.in_(('rider', 'picked', 'incident', 'handover')))}
     return [u for u in User.query.filter_by(rider_status='approved', rider_online=True, is_banned=False)
             if u.id not in busy]
 

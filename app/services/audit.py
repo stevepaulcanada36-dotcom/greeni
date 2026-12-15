@@ -2,6 +2,8 @@
 (large refunds, money settings) need a second staff member to approve them."""
 import json
 
+from sqlalchemy import update
+
 from ..models import AdminLog, Approval, User, db, utcnow
 
 
@@ -40,8 +42,14 @@ def decide(approval, approver, approve, note=''):
         raise ApprovalError('A different person must approve this.')
     if not approver.can('approve_changes'):
         raise ApprovalError("Your role can't approve this.")
-    approval.status = 'approved' if approve else 'rejected'
-    approval.decided_by, approval.decided_at, approval.note = approver.id, utcnow(), (note or '')[:200]
+    # Claimed with a conditional UPDATE: two staff pressing Approve at once can't both carry it out.
+    won = db.session.execute(update(Approval).where(Approval.id == approval.id, Approval.status == 'pending').values(
+        status='approved' if approve else 'rejected', decided_by=approver.id, decided_at=utcnow(),
+        note=(note or '')[:200]).execution_options(synchronize_session=False)).rowcount
+    if won != 1:
+        db.session.rollback()
+        raise ApprovalError('Already decided.')
+    db.session.refresh(approval)
     log(approver, f"{'approve' if approve else 'reject'}_{approval.kind}", approval, reason=note)
     return approval
 

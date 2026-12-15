@@ -81,25 +81,54 @@ def retry_unfinished(now=None):
     return sum(process(ev.id, now) == 'processed' for ev in rows)
 
 
+def _exception(kind, detail, order=None, payment_id=None, refund_id=None, amount=None):
+    """A payment problem for a person to resolve at /admin/money. One row per problem, however often the
+    gateway repeats the webhook."""
+    from ..models import PaymentException
+    key = f'{kind}:{payment_id or ""}:{refund_id or ""}'[:100]
+    if PaymentException.query.filter_by(dedupe_key=key).first():
+        return
+    db.session.add(PaymentException(kind=kind, detail=detail[:300], order_id=order.id if order else None,
+                                    gateway_payment_id=payment_id, gateway_refund_id=refund_id,
+                                    amount_paise=amount, dedupe_key=key))
+    from .notify import notify
+    from ..models import User
+    for staff in User.query.filter_by(is_admin=True).all():
+        if staff.can('refunds'):
+            notify(staff, f'Payment problem: {detail[:120]}', '/admin/money')
+
+
 def _handle(kind, payload):
     if kind == 'payment.captured':
         p = payload['payment']['entity']
         order = Order.query.filter_by(gateway_order_id=p.get('order_id')).first()
+        amount = int(p.get('amount', 0))
         if order is None:
-            return None, f"no order for {p.get('order_id')}"
-        if int(p['amount']) != order.paid_paise:
+            # Money arrived for an order we don't know: nobody gets flowers for it. Refund it by hand.
+            _exception('unknown_order', f"Payment {p['id']} of {money.rupees(amount)} is for gateway order "
+                                        f"{p.get('order_id')}, which isn't in Greeni", payment_id=p['id'], amount=amount)
+            return None, 'payment exception'
+        if amount != order.paid_paise or p.get('currency', 'INR') != 'INR':
             # Can't happen through Checkout (the amount is fixed on the gateway order); never place it if it does.
-            db.session.add(Event(order_id=order.id, text=f"Payment {p['id']} was for {money.rupees(int(p['amount']))}, "
-                                                          f"not {money.rupees(order.paid_paise)}: check it in Razorpay"))
-            return order, 'amount mismatch'
+            what = 'currency_mismatch' if p.get('currency', 'INR') != 'INR' else 'amount_mismatch'
+            _exception(what, f"Payment {p['id']} on {order.code} was {p.get('currency', 'INR')} {amount / 100:.2f}, "
+                             f"expected INR {order.paid_paise / 100:.2f}", order, p['id'], amount=amount)
+            db.session.add(Event(order_id=order.id, text=f"Payment {p['id']} did not match this order: see Money"))
+            return order, 'payment exception'
         fee = p.get('fee')
         return order, flow.take_gateway_payment(order, p['id'], int(fee) if fee is not None else None)
     if kind in ('refund.processed', 'refund.failed'):
         r = payload['refund']['entity']
-        ledger = refunds.gateway_update(r['id'], 'processed' if kind == 'refund.processed' else 'failed')
+        key = (r.get('notes') or {}).get('greeni_refund')
+        ledger = refunds.gateway_update(r['id'], 'processed' if kind == 'refund.processed' else 'failed', key)
         order = ledger.order if ledger else Order.query.filter_by(payment_ref=r.get('payment_id')).first()
+        if ledger is None:
+            # A refund Greeni has no record of (made in the dashboard, or by another system): check it.
+            _exception('refund_unmatched', f"Refund {r['id']} of {money.rupees(int(r['amount']))} on payment "
+                                           f"{r.get('payment_id')} ({kind}) has no matching Greeni refund",
+                       order, r.get('payment_id'), r['id'], int(r['amount']))
         if order is None:
-            return None, 'refund for an unknown payment'
+            return None, 'payment exception'
         if kind == 'refund.failed':
             text = f"Refund {r['id']} of {money.rupees(int(r['amount']))} FAILED in Razorpay: refund the buyer by hand"
         else:

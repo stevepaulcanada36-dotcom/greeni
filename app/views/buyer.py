@@ -119,7 +119,7 @@ def cart_info():
 
 
 def step_for(listing):
-    return 0.25 if listing.unit == 'kg' else 1
+    return catalog.unit_step(listing.unit)
 
 
 @bp.app_context_processor
@@ -479,7 +479,8 @@ def order(order_id):
                 ratelimit.hit('complaint', current_user.id)
                 photo = photos.save(request.files.get('photo'))
                 amount = round((to_float(request.form.get('amount'), 0)) * 100)
-                flow.complain(o, current_user, request.form.get('kind'), request.form.get('note'), photo, amount)
+                flow.complain(o, current_user, request.form.get('kind'), request.form.get('note'), photo, amount,
+                              request_key=request.form.get('request_key'))
                 flash('Problem reported.')
             elif action == 'rate':
                 from ..services import reviews
@@ -503,8 +504,9 @@ def order(order_id):
     to_review = [it for it in o.items if it.listing_id and it.id not in reviewed and not o.buyer_absent]
     d = distance_km(o.seller.area_key, o.drop_area)
     return render_template('buyer/order.html', o=o, accept_minutes=cfg.get('accept_minutes'), rated=rated, can_cancel=flow.buyer_can_cancel(o),
-                           steps=flow.STEPS[:6], now_step=flow.STEPS.index(o.status) if o.status in flow.STEPS else -1,
-                           goods_left=flow.goods_left(o), eta=eta_minutes(d), to_review=to_review)
+                           steps=flow.STEPS[:6], now_step=flow.STEPS.index('picked' if o.status in ('incident', 'handover') else o.status) if o.status in flow.STEPS + ['incident', 'handover'] else -1,
+                           goods_left=flow.goods_left(o), eta=eta_minutes(d), to_review=to_review,
+                           request_key=__import__('secrets').token_hex(16))
 
 
 # ---- daily flowers ----
@@ -552,11 +554,14 @@ def subscriptions():
         action = request.form.get('action')
         if action == 'pause':
             s.active = not s.active
+            if not s.active:
+                subs.stop_tomorrow(s, current_user, 'Daily flowers paused')
         elif action == 'stop':
-            db.session.delete(s)
+            s.active, s.stopped_at = False, utcnow()
+            subs.stop_tomorrow(s, current_user, 'Daily flowers stopped')
         db.session.commit()
         return redirect(url_for('buyer.subscriptions'))
-    rows = Subscription.query.filter_by(buyer_id=current_user.id).order_by(Subscription.id.desc()).all()
+    rows = Subscription.query.filter_by(buyer_id=current_user.id, stopped_at=None).order_by(Subscription.id.desc()).all()
     due = Order.query.filter(Order.buyer_id == current_user.id, Order.subscription_id.isnot(None),
                              Order.status == 'pending_payment').all()
     return render_template('buyer/subscriptions.html', rows=rows, due=due, describe=subs.describe_days,

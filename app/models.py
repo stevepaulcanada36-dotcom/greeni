@@ -119,6 +119,7 @@ class OtpCode(db.Model):
     used = db.Column(db.Boolean, default=False)
     ip = db.Column(db.String(45), index=True)   # who asked, for the per-address limit
     created_at = db.Column(db.DateTime, default=utcnow)
+    superseded = db.Column(db.Boolean, default=False)   # a newer code was sent; this one can never be used
 
 
 class Listing(db.Model):
@@ -155,8 +156,8 @@ class Listing(db.Model):
 class Order(db.Model):
     # A rider holds at most one job at a time, enforced by the database (orders.rider_accept also checks).
     __table_args__ = (db.Index('uq_order_rider_active', 'rider_id', unique=True,
-                               sqlite_where=db.text("status IN ('rider', 'picked')"),
-                               postgresql_where=db.text("status IN ('rider', 'picked')")),
+                               sqlite_where=db.text("status IN ('rider', 'picked', 'incident', 'handover')"),
+                               postgresql_where=db.text("status IN ('rider', 'picked', 'incident', 'handover')")),
                       # one daily-flower order per subscription per morning, even if two sweeps race
                       db.Index('uq_order_subscription_day', 'subscription_id', 'for_date', unique=True))
     id = db.Column(db.Integer, primary_key=True)
@@ -183,6 +184,8 @@ class Order(db.Model):
     gateway_fee_paise = db.Column(db.Integer)          # what the gateway actually charged (from Razorpay), for reconciliation
     for_date = db.Column(db.Date)                      # daily-flower orders: the morning they are for
     # Delivery safeguards
+    rider_at_seller_at = db.Column(db.DateTime)      # the rider tapped "I'm at the gate"
+    rider_at_buyer_at = db.Column(db.DateTime)
     pickup_code_tries = db.Column(db.Integer, default=0)
     delivery_code_tries = db.Column(db.Integer, default=0)
     absent_reported_at = db.Column(db.DateTime)        # rider said the buyer isn't answering; the wait starts here
@@ -261,6 +264,7 @@ class Complaint(db.Model):
     status = db.Column(db.String(10), default='open')  # open | refunded | rejected
     created_at = db.Column(db.DateTime, default=utcnow)
     resolved_at = db.Column(db.DateTime)
+    request_key = db.Column(db.String(40), unique=True)   # from the form: a double-tap can't file it twice
 
 
 class Rating(db.Model):
@@ -289,6 +293,7 @@ class Payout(db.Model):
     paid_at = db.Column(db.DateTime)
     paid_by = db.Column(db.Integer, db.ForeignKey('user.id'))
     note = db.Column(db.String(200))
+    batch_id = db.Column(db.Integer, db.ForeignKey('payout_batch.id'), index=True)   # the transfer it is part of
 
 
 class Follow(db.Model):
@@ -346,6 +351,7 @@ class Subscription(db.Model):
     address_note = db.Column(db.String(200), default='')
     active = db.Column(db.Boolean, default=True)
     last_made = db.Column(db.Date)        # the delivery date of the last order made
+    stopped_at = db.Column(db.DateTime)   # stopped for good (kept for the history of its mornings)
     created_at = db.Column(db.DateTime, default=utcnow)
 
     buyer = db.relationship('User')
@@ -514,6 +520,7 @@ class Ticket(db.Model):
     acknowledged_at = db.Column(db.DateTime)
     resolved_at = db.Column(db.DateTime)
     resolution = db.Column(db.String(300))
+    reopened = db.Column(db.Integer, default=0)      # times the person wrote again after it was resolved
     user = db.relationship('User', foreign_keys=[user_id])
     messages = db.relationship('TicketMessage', order_by='TicketMessage.id', lazy=True)
 
@@ -533,12 +540,14 @@ class TicketMessage(db.Model):
     sender = db.relationship('User')
 
 
-class RateHit(db.Model):
-    """One counted action for rate limits. Stored in the database so limits hold across server processes."""
+class RateCounter(db.Model):
+    """Rate-limit counts in fixed time windows, raised with one conditional UPDATE so two requests at the
+    same moment can't both slip under the limit (works across server processes)."""
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(80), nullable=False)
-    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
-    __table_args__ = (db.Index('ix_rate_hit_key_time', 'key', 'created_at'),)
+    window_start = db.Column(db.DateTime, nullable=False)
+    count = db.Column(db.Integer, nullable=False, default=0)
+    __table_args__ = (db.UniqueConstraint('key', 'window_start', name='uq_rate_counter_window'),)
 
 
 class ItemReview(db.Model):
@@ -573,3 +582,79 @@ class PushSubscription(db.Model):
     p256dh = db.Column(db.String(200), nullable=False)
     auth = db.Column(db.String(60), nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class PaymentException(db.Model):
+    """Money the gateway reports that doesn't match an order: a person must look at each one."""
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(30), nullable=False)    # amount_mismatch | currency_mismatch | unknown_order | refund_unmatched
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'))
+    gateway_payment_id = db.Column(db.String(40))
+    gateway_refund_id = db.Column(db.String(40))
+    amount_paise = db.Column(db.Integer)
+    detail = db.Column(db.String(300))
+    status = db.Column(db.String(10), default='open', index=True)   # open | resolved
+    resolved_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    resolution = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    resolved_at = db.Column(db.DateTime)
+    dedupe_key = db.Column(db.String(100), unique=True)   # one row per problem, however often the webhook repeats
+
+
+class SubscriptionRun(db.Model):
+    """One morning of one subscription. The run row and its order are saved in one transaction, so a crash
+    leaves neither (and the next sweep tries again), never a claimed morning without an order."""
+    id = db.Column(db.Integer, primary_key=True)
+    subscription_id = db.Column(db.Integer, db.ForeignKey('subscription.id'), nullable=False)
+    for_date = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(15), nullable=False)   # order_created | skipped | cancelled
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'))
+    reason = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    __table_args__ = (db.UniqueConstraint('subscription_id', 'for_date', name='uq_subscription_run_day'),)
+
+
+class PayoutBatch(db.Model):
+    """One UPI transfer to one person. Starting a batch claims its payouts in the database, so two staff
+    can't both send money for the same payouts; the batch is paid only when someone records the reference."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    amount_paise = db.Column(db.Integer, nullable=False)
+    status = db.Column(db.String(10), default='sending', index=True)   # sending | paid | failed | cancelled
+    upi_id = db.Column(db.String(80))                  # where it was sent, as it was at the time
+    reference = db.Column(db.String(60))
+    note = db.Column(db.String(200))
+    started_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    confirmed_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    finished_at = db.Column(db.DateTime)
+    user = db.relationship('User', foreign_keys=[user_id])
+    starter = db.relationship('User', foreign_keys=[started_by])
+
+
+class DeliveryIncident(db.Model):
+    """Something went wrong after pickup: breakdown, accident, damage, can't find or reach the address, or the
+    buyer can't show the delivery code. Support decides; if the goods move to another rider, the handover
+    is recorded (who had them, who took them, in what condition)."""
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    note = db.Column(db.String(300))
+    photo = db.Column(db.String(60))
+    reported_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    from_rider_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)   # had the goods
+    to_rider_id = db.Column(db.Integer, db.ForeignKey('user.id'))                     # takes them over
+    handover_code = db.Column(db.String(6))
+    handover_photo = db.Column(db.String(60))
+    handover_condition = db.Column(db.String(200))
+    handed_over_at = db.Column(db.DateTime)
+    status = db.Column(db.String(10), default='open', index=True)   # open | handover | resolved
+    resolution = db.Column(db.String(20))      # continue | reassign | delivered | refund
+    resolution_note = db.Column(db.String(300))
+    rider_at_fault = db.Column(db.Boolean)
+    resolved_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    resolved_at = db.Column(db.DateTime)
+    order = db.relationship('Order')
+    from_rider = db.relationship('User', foreign_keys=[from_rider_id])
+    to_rider = db.relationship('User', foreign_keys=[to_rider_id])

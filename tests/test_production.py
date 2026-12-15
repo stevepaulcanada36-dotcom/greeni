@@ -175,9 +175,10 @@ def test_code_is_texted_not_shown(app, sms_on):
 
 
 def test_failed_sms_does_not_use_up_a_try(app, sms_on):
-    with pytest.raises(ValueError, match="couldn't send"):
-        otp.send_code('9800000099')
-    assert OtpCode.query.count() == 0
+    for _ in range(4):        # failed sends don't count towards the 3-per-10-minutes limit
+        with pytest.raises(ValueError, match="couldn't send"):
+            otp.send_code('9800000099')
+    assert all(r.superseded for r in OtpCode.query.all())    # an SMS that arrives late can't sign anyone in
 
 
 def test_one_network_cannot_text_many_phones(app, sms_on):
@@ -213,8 +214,11 @@ class FakeRazorpay:
             self.orders[gid] = body
             return {'id': gid, 'amount': body['amount']}
         if method == 'GET' and '/refunds' in path:
-            pid = path.split('/')[2]
-            return {'items': [{'id': rid, 'notes': n} for rid, (p, n) in self.notes.items() if p == pid]}
+            from urllib.parse import parse_qs, urlparse
+            pid, q = path.split('/')[2], parse_qs(urlparse(path).query)
+            count, skip = int(q.get('count', ['10'])[0]), int(q.get('skip', ['0'])[0])
+            items = [{'id': rid, 'notes': n} for rid, (p, n) in self.notes.items() if p == pid]
+            return {'items': items[skip:skip + count]}
         if method == 'GET' and path.startswith('/payments/'):
             return self.payments[path.split('/')[2]]
         if method == 'POST' and path.endswith('/capture'):
@@ -415,3 +419,60 @@ def test_failed_refund_webhook_is_flagged_on_the_order(app, people, rzp):
 def test_real_server_needs_postgres_and_legal_identity():
     errors, _ = problems(_cfg())
     assert any('PostgreSQL' in e for e in errors) and any('LEGAL_NAME' in e for e in errors)
+
+
+# ---------- Payment problems (second review) ----------
+
+def _placed(app, people, rzp):
+    c, o, _ = _order_and_pay_page(app, people)
+    pid = rzp.pay(o.gateway_order_id, o.paid_paise)
+    _webhook(c, 'payment.captured', {'payment': {'entity': rzp.payments[pid]}}, 'ev_paid')
+    db.session.refresh(o)
+    return c, o, pid
+
+
+def test_wrong_amount_or_unknown_payment_goes_to_the_exception_queue(app, people, rzp):
+    from app.models import PaymentException
+    c, o, _ = _order_and_pay_page(app, people)
+    pid = rzp.pay(o.gateway_order_id, o.paid_paise - 100)
+    for i in range(2):        # the gateway repeats webhooks
+        _webhook(c, 'payment.captured', {'payment': {'entity': rzp.payments[pid]}}, f'ev_amt{i}')
+    db.session.refresh(o)
+    assert o.status == 'pending_payment'
+    ex = PaymentException.query.one()
+    assert ex.kind == 'amount_mismatch' and ex.order_id == o.id
+    _webhook(c, 'payment.captured', {'payment': {'entity': {'id': 'pay_x', 'order_id': 'order_zz', 'amount': 500,
+                                                            'currency': 'INR'}}}, 'ev_unknown')
+    assert PaymentException.query.filter_by(kind='unknown_order').count() == 1
+    a = app.test_client()
+    login(a, people['admin'].phone)
+    assert b'Payment problems (2)' in a.get('/admin/money').data
+    a.post('/admin/money', data={'action': 'resolve_exception', 'exception': ex.id, 'resolution': 'Refunded by hand rfnd_9'})
+    db.session.refresh(ex)
+    assert ex.status == 'resolved' and ex.resolved_by == people['admin'].id
+
+
+def test_refund_webhook_before_we_saved_the_id_is_matched_by_key(app, people, rzp):
+    from app.models import PaymentException, Refund
+    c, o, pid = _placed(app, people, rzp)
+    rzp.lose_answer = True          # Razorpay makes the refund but our request times out
+    flow.cancel(o, people['admin'], 'Out of stock')
+    r = Refund.query.one()
+    assert r.gateway_refund_id is None and r.status != 'sent'
+    rid, (_, notes) = next(iter(rzp.notes.items()))
+    _webhook(c, 'refund.processed', {'refund': {'entity': {'id': rid, 'payment_id': pid, 'amount': r.amount_paise,
+                                                           'notes': notes}}}, 'ev_rf')
+    db.session.refresh(r)
+    assert r.gateway_refund_id == rid and r.status == 'processed'
+    assert PaymentException.query.count() == 0
+    _webhook(c, 'refund.processed', {'refund': {'entity': {'id': 'rfnd_dash', 'payment_id': pid, 'amount': 100,
+                                                           'notes': {}}}}, 'ev_rf2')
+    assert PaymentException.query.filter_by(kind='refund_unmatched').count() == 1
+
+
+def test_refund_lookup_reads_past_the_first_hundred(app, people, rzp):
+    from app.services import payments
+    for i in range(150):
+        rzp.notes[f'rfnd_old{i}'] = ('pay_many', {'greeni_refund': f'k{i}'})
+    assert payments.provider().find_refund('pay_many', 'k140') == 'rfnd_old140'
+    assert payments.provider().find_refund('pay_many', 'nope') is None

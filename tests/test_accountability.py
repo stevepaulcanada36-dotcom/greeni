@@ -158,25 +158,41 @@ def test_money_settings_need_approval_others_save(app, people):
 
 
 # Money
-def test_payout_needs_reference_and_exact_amount(app, people):
+def test_payout_is_claimed_then_needs_reference_and_exact_amount(app, people):
+    from app.models import PayoutBatch
     p = people
+    second = second_admin()
     o = picked(p)
     flow.deliver(o, p['rider'], o.delivery_otp)
     flow.settle(o)
     owed = {u.id: (ps, total) for u, ps, total in reconcile.owed()}
     ps, total = owed[p['seller'].id]
+    ids = [x.id for x in ps]
+    b = reconcile.start_batch(ids, p['admin'])
+    db.session.commit()
+    with pytest.raises(reconcile.ReconcileError, match='Someone else'):
+        reconcile.start_batch(ids, second)                 # can't be paid twice
+    assert p['seller'].id not in {u.id for u, _, _ in reconcile.owed()}
     with pytest.raises(reconcile.ReconcileError, match='reference'):
-        reconcile.mark_paid([x.id for x in ps], p['admin'], '', total)
-    with pytest.raises(reconcile.ReconcileError, match='owed'):
-        reconcile.mark_paid([x.id for x in ps], p['admin'], 'UPI123456', total - 100)
-    reconcile.mark_paid([x.id for x in ps], p['admin'], 'UPI123456', total)
+        reconcile.confirm_batch(b, p['admin'], '', total)
+    with pytest.raises(reconcile.ReconcileError, match='transfer is'):
+        reconcile.confirm_batch(b, p['admin'], 'UPI123456', total - 100)
+    reconcile.confirm_batch(b, second, 'UPI123456', total)
     db.session.commit()
     assert all(x.status == 'paid' and x.reference == 'UPI123456' for x in ps)
-    assert p['seller'].id not in {u.id for u, _, _ in reconcile.owed()}
+    with pytest.raises(reconcile.ReconcileError, match='already finished'):
+        reconcile.confirm_batch(b, p['admin'], 'UPI999999', total)
     a = client_for(app, p['admin'])
     assert a.get('/admin/money').status_code == 200
     csv = a.get('/admin/money?csv=1').data.decode()
     assert 'payout_seller' in csv and 'UPI123456' in csv
+    # a transfer that was never sent puts the payouts back
+    rider_ps, _ = owed[p['rider'].id]
+    p['rider'].upi_id = 'arun@ok'
+    b2 = reconcile.start_batch([x.id for x in rider_ps], p['admin'])
+    reconcile.fail_batch(b2, p['admin'], 'Bank app down', sent=False)
+    db.session.commit()
+    assert p['rider'].id in {u.id for u, _, _ in reconcile.owed()} and b2.status == 'cancelled'
 
 
 # Support

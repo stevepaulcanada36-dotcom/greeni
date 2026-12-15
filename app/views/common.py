@@ -71,7 +71,10 @@ def get_order(order_id, *roles):
 
 
 def to_float(value, default=None):
+    """A finite number from a form, or default. 'nan', 'inf' and huge values count as not a number."""
+    import math
     try:
-        return float(value)
+        v = float(value)
     except (TypeError, ValueError):
         return default
+    return v if math.isfinite(v) and abs(v) < 1e7 else default
