@@ -1,5 +1,5 @@
 """Database models. Money is stored in paise (integer) to avoid rounding errors."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
@@ -11,6 +11,11 @@ db = SQLAlchemy()
 def utcnow():
     # Stored naive in UTC so SQLite and Postgres behave the same.
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def india_today():
+    """Today's date in India. The server runs on UTC, which is still yesterday until 5:30 am there."""
+    return (utcnow() + timedelta(hours=5, minutes=30)).date()
 
 
 class User(UserMixin, db.Model):

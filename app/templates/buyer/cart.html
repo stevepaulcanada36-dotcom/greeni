@@ -43,6 +43,6 @@
 <div class="card row">{{ icon('shield') }}<div class="mute" style="flex:1">You can cancel for free until the grower accepts. Payment is held until 3 hours after delivery.</div></div>
 <div class="paybar"><div class="amt"><b>{{ rupees(topay) }}</b><span class="mute">Total</span></div><button class="btn" form="checkout" {{ 'disabled' if subtotal < min_order }}>Proceed to pay {{ icon('chev') }}</button></div>
 {% else %}
-{% call empty('Your cart is empty', 'Flowers picked this morning by your neighbours are a tap away.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Browse flowers</a>{% endcall %}
+{% call empty('Your cart is empty', 'Flowers from your neighbours\' gardens are a tap away.') %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Browse flowers</a>{% endcall %}
 {% endif %}
 {% endblock %}

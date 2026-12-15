@@ -179,9 +179,8 @@ def cart_add():
 # ---- browsing ----
 
 def india_today():
-    """Today's date in India. The server runs on UTC, which is still yesterday until 5:30 am here."""
-    from ..models import utcnow
-    return (utcnow() + timedelta(hours=5, minutes=30)).date()
+    from .. import models
+    return models.india_today()
 
 
 SORTS = [('near', 'Nearest'), ('fast', 'Fastest delivery'), ('fresh', 'Freshest'), ('price', 'Price: low to high'),
@@ -328,6 +327,7 @@ def home():
                            followed_stores=[s for s in stores if s['followed']], eta=eta_minutes,
                            page=page, more=more,
                            fresh_today=fresh_today, collections=list(FLOWER_COLLECTIONS.values()),
+                           complaint_hours=cfg.get('complaint_hours'),
                            free_note=cfg.get('min_order') * 100)
 
 

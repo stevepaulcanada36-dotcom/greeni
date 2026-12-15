@@ -3,7 +3,7 @@ Application factory in the style of tcp_platform."""
 import logging
 import os
 import time
-from datetime import date, timedelta
+from datetime import timedelta
 
 import click
 from flask import Flask, abort, render_template, request
@@ -13,7 +13,7 @@ from flask_wtf.csrf import CSRFProtect
 
 from . import areas
 from .config import config_map
-from .models import Order, User, db, utcnow
+from .models import Order, User, db, india_today, utcnow
 from .services import money
 from .services.notify import unread_count
 from .services import orders as flow
@@ -152,7 +152,7 @@ def create_app(config_name=None):
             'area_groups': areas.grouped(),
             'status_label': flow.LABELS,
             'payment_is_test': app.config['PAYMENT_PROVIDER'] == 'simulated',
-            'today': date.today,
+            'today': india_today,
             'unread': unread_count(current_user) if current_user.is_authenticated else 0,
         }
 

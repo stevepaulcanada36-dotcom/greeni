@@ -60,3 +60,19 @@ def test_picked_today_uses_the_date_in_india(app, people, monkeypatch):
     assert buyer.india_today().isoformat() == '2026-12-15'
     people['listing'].harvest_date = buyer.india_today()
     db.session.commit()
+
+
+def test_no_page_promises_flowers_were_picked_this_morning(app, people):
+    from .test_accountability import client_for
+    for page in (app.test_client().get('/login').data, client_for(app, people['buyer']).get('/').data,
+                 client_for(app, people['buyer']).get('/cart').data):
+        text = page.decode()
+        assert 'picked this morning' not in text and "today's picking" not in text
+    assert 'within 3 hours of delivery' in client_for(app, people['buyer']).get('/').data.decode()
+
+
+def test_new_listing_defaults_to_india_harvest_date(app, people, monkeypatch):
+    from datetime import datetime
+    from app import models
+    monkeypatch.setattr(models, 'utcnow', lambda: datetime(2026, 12, 14, 20, 30))   # 2 am on 15 Dec in India
+    assert models.india_today().isoformat() == '2026-12-15'

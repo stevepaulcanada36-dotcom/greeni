@@ -2,7 +2,7 @@
 covers it, so growers and riders are paid in full."""
 from datetime import date
 
-from ..models import Order, Promo
+from ..models import Order, Promo, india_today
 from . import money
 
 
@@ -12,7 +12,7 @@ class PromoError(Exception):
 
 def discount_for(promo, buyer, goods_paise, fee_paise, today=None):
     """Paise off for this cart, or raise PromoError with a reason the buyer can read."""
-    today = today or date.today()
+    today = today or india_today()
     if not promo or not promo.active or (promo.expires_on and promo.expires_on < today):
         raise PromoError('This coupon is not valid.')
     if goods_paise < promo.min_order * 100:

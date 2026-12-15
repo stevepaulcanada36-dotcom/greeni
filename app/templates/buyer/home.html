@@ -79,5 +79,5 @@
 <div class="shelf">{% for st in stores %}{{ store_card(st) }}{% endfor %}</div>
 {% endif %}
 
-<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>Picked today, checked at pickup</b><div class="mute">Flowers come off sale at 9 pm, so you always get today's picking. The rider checks the count or weight. Report a problem with a photo within 3 hours.</div></div></div>
+<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>Harvest date shown, checked at pickup</b><div class="mute">Flower listings come off sale at 9 pm (listed after 6 pm, at 9 pm the next day), and each shows when it was picked. The rider checks the count or weight. Report a problem with a photo within {{ complaint_hours }} hour{{ 's' if complaint_hours != 1 }} of delivery.</div></div></div>
 {% endblock %}

@@ -5,7 +5,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from flask_login import current_user
 from sqlalchemy import func
 
-from ..models import Follow, Listing, Order, Payout, Post, User, db, utcnow
+from ..models import Follow, Listing, Order, Payout, Post, User, db, india_today, utcnow
 from ..services.notify import notify
 from ..services import orders as flow
 from ..services import photos
@@ -141,7 +141,7 @@ def edit(listing_id=None):
         f = request.form
         price, qty = to_float(f.get('price')), to_float(f.get('qty'))
         try:
-            harvest = date.fromisoformat(f.get('harvest_date')) if f.get('harvest_date') else date.today()
+            harvest = date.fromisoformat(f.get('harvest_date')) if f.get('harvest_date') else india_today()
         except ValueError:
             harvest = None
         errors = []
@@ -153,7 +153,7 @@ def edit(listing_id=None):
             errors.append('Enter a price per unit.')
         if qty is None or qty < 0 or qty > 500:
             errors.append('Enter how much you have.')
-        if harvest is None or harvest > date.today() + timedelta(days=1):
+        if harvest is None or harvest > india_today():
             errors.append('Harvest date can be today or earlier.')
         photo = None
         try:
@@ -199,7 +199,7 @@ def edit(listing_id=None):
             return redirect(url_for('seller.listings'))
     held = flow.held_qty(l.id) if l else 0
     return render_template('seller/edit.html', l=l, held=held, units=catalog.UNITS, cats=catalog.live_categories(),
-                           soon=catalog.coming_soon(), uses=catalog.USES, today=date.today().isoformat())
+                           soon=catalog.coming_soon(), uses=catalog.USES, today=india_today().isoformat())
 
 
 @bp.route('/toggle/<int:listing_id>', methods=['POST'])
@@ -301,7 +301,7 @@ def new_post():
             flash('Posted. It shows as a story in the shop for 24 hours.')
             return redirect(url_for('seller.posts'))
     return render_template('seller/post_form.html', listings=mine, kinds=POST_KINDS,
-                           today=date.today().isoformat())
+                           today=india_today().isoformat())
 
 
 @bp.route('/post/<int:post_id>/delete', methods=['POST'])
