@@ -1,15 +1,14 @@
 """Sample data for trying Greeni locally. Names, numbers and prices are made up."""
 import os
+import shutil
 import uuid
 from datetime import date, timedelta
 
 from flask import current_app
-from PIL import Image, ImageDraw
-
 from .models import Listing, User, db, utcnow
 
 # Launch is flowers and pooja leaves only (no FSSAI needed). Each item:
-# name, category, unit, price in rupees, quantity, colour, uses.
+# name, category, unit, price in rupees, quantity, colour (unused now that the seed has photos), uses.
 SELLERS = [
     ('9000000001', 'Lakshmi R', 'cbe-rs-puram', [
         ('Jasmine (malli)', 'flower', 'mulam', 30, 25, (250, 250, 240), 'hair,pooja'),
@@ -47,39 +46,40 @@ SELLERS = [
 ]
 
 
-def _photo(color):
+# Real, freely licensed photos in app/static/photos (credits.json lists each photographer).
+PHOTOS = {
+    'Jasmine (malli)': 'jasmine', 'Jasmine (Madurai malli)': 'jasmine', 'Mullai': 'mullai',
+    'Marigold (samanthi)': 'marigold', 'Marigold (orange)': 'marigold-orange', 'Tulsi': 'tulsi', 'Thulasi': 'tulsi',
+    'Rose (nattu)': 'rose-red', 'Rose (paneer)': 'rose-pink', 'Kanakambaram': 'kanakambaram',
+    'Hibiscus (sembaruthi)': 'hibiscus', 'Chrysanthemum (sevanthi)': 'chrysanthemum', 'Nandiyavattai': 'nandiyavattai',
+    'Vilvam leaves': 'vilvam', 'Lotus': 'lotus', 'Arali': 'arali', 'Sampangi': 'sampangi',
+}
+
+
+def _photo(key):
+    """Copy a sample photo into the upload folder, as if the grower had uploaded it."""
     folder = current_app.config['UPLOAD_FOLDER']
     os.makedirs(folder, exist_ok=True)
-    import math
-    img = Image.new('RGB', (640, 640), (226, 238, 224))
-    d = ImageDraw.Draw(img)
-    edge = tuple(max(0, c - 60) for c in color)
-    for cx, cy, r in ((220, 250, 110), (430, 300, 95), (300, 450, 100)):   # a small cluster of blooms
-        for k in range(8):
-            a = k * math.pi / 4
-            px, py = cx + math.cos(a) * r * .55, cy + math.sin(a) * r * .55
-            d.ellipse((px - r * .45, py - r * .45, px + r * .45, py + r * .45), fill=color, outline=edge, width=3)
-        d.ellipse((cx - r * .3, cy - r * .3, cx + r * .3, cy + r * .3), fill=(250, 200, 40), outline=edge, width=3)
     name = uuid.uuid4().hex + '.jpg'
-    img.save(os.path.join(folder, name), 'JPEG', quality=80)
+    shutil.copy(os.path.join(current_app.static_folder, 'photos', key + '.jpg'), os.path.join(folder, name))
     return name
 
 
-POSTS = [  # phone, kind, caption, linked item, ready in days, colour
-    ('9000000001', 'ready', 'Jasmine buds picked at 6 am. 25 mulam ready, they open by evening.', 'Jasmine (malli)', None, (250, 250, 240)),
-    ('9000000002', 'growing', 'Kanakambaram plants full of buds. More strings in about 3 days.', None, 3, (255, 120, 60)),
-    ('9000000003', 'ready', 'Sevanthi for Friday pooja. Fresh and bright.', 'Chrysanthemum (sevanthi)', None, (250, 220, 60)),
-    ('9000000011', 'ready', 'Madurai malli from our Mylapore terrace, picked at 5:30 am for temple mornings.', 'Jasmine (Madurai malli)', None, (250, 250, 240)),
-    ('9000000004', 'tip', 'Tip: keep jasmine strings in a damp cloth in a cool place, not the fridge door.', None, None, (245, 245, 230)),
+POSTS = [  # phone, kind, caption, linked item, ready in days, photo
+    ('9000000001', 'ready', 'Jasmine buds picked at 6 am. 25 mulam ready, they open by evening.', 'Jasmine (malli)', None, 'jasmine'),
+    ('9000000002', 'growing', 'Kanakambaram plants full of buds. More strings in about 3 days.', None, 3, 'kanakambaram'),
+    ('9000000003', 'ready', 'Sevanthi for Friday pooja. Fresh and bright.', 'Chrysanthemum (sevanthi)', None, 'chrysanthemum'),
+    ('9000000011', 'ready', 'Madurai malli from our Mylapore terrace, picked at 5:30 am for temple mornings.', 'Jasmine (Madurai malli)', None, 'jasmine'),
+    ('9000000004', 'tip', 'Tip: keep jasmine strings in a damp cloth in a cool place, not the fridge door.', None, None, 'hero-evening'),
 ]
 
 
 def _seed_posts(buyer):
     from .models import Follow, Post
-    for phone, kind, caption, item, days, color in POSTS:
+    for phone, kind, caption, item, days, pic in POSTS:
         u = User.query.filter_by(phone=phone).one()
         l = Listing.query.filter_by(seller_id=u.id, item=item).first() if item else None
-        db.session.add(Post(author=u, kind=kind, caption=caption, photo=_photo(color), listing=l,
+        db.session.add(Post(author=u, kind=kind, caption=caption, photo=_photo(pic), listing=l,
                             ready_on=date.today() + timedelta(days=days) if days else None))
     first = User.query.filter_by(phone='9000000001').one()
     db.session.add(Follow(follower_id=buyer.id, seller_id=first.id))
@@ -108,10 +108,10 @@ def seed():
         u = User(phone=phone, name=name, area_key=area, seller_status='active', mode='sell',
                  upi_id=name.split()[0].lower() + '@okbank', upi_name=name, home_checked=True)
         db.session.add(u)
-        for i, (item, cat, unit, price, qty, color, uses) in enumerate(items):
+        for i, (item, cat, unit, price, qty, _colour, uses) in enumerate(items):
             db.session.add(Listing(seller=u, item=item, category=cat, unit=unit, price_paise=price * 100,
                                    qty_available=qty, harvest_date=date.today() - timedelta(days=i % 2),
-                                   photo=_photo(color), note='Picked at 6 am. No sprays.', uses=uses,
+                                   photo=_photo(PHOTOS[item]), note='Picked at 6 am. No sprays.', uses=uses,
                                    expires_at=utcnow() + timedelta(days=2)))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))

@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Photo credits · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') if current_user.is_authenticated else url_for('auth.login') %}{% set back_title = 'Photo credits' %}{% set back_sub = 'Sample photos in the demo shop' %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<div class="sec pad"><p class="mute">The demo shop uses freely licensed photos. Real growers upload their own. Thank you to these photographers.</p></div>
+<div class="card" style="margin:0 16px 16px">
+{% for name, c in photos.items() %}<div class="credit"><img src="{{ url_for('static', filename='photos/' ~ name ~ '.jpg') }}" alt="" loading="lazy"><div><b>{{ c.title }}</b><div class="mute">by {{ c.by or 'unknown' }} · {{ c.license }} · <a href="{{ c.source }}" rel="noopener" target="_blank">source</a></div></div></div>{% endfor %}
+</div>
+{% endblock %}

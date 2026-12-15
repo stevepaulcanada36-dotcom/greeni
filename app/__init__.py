@@ -3,7 +3,7 @@ Application factory in the style of tcp_platform."""
 import logging
 import os
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import click
 from flask import Flask, render_template, send_from_directory
@@ -12,7 +12,7 @@ from flask_wtf.csrf import CSRFProtect
 
 from . import areas
 from .config import config_map
-from .models import Order, User, db
+from .models import Order, User, db, utcnow
 from .services import money
 from .services.notify import unread_count
 from .services import orders as flow
@@ -73,6 +73,19 @@ def create_app(config_name=None):
     @app.route('/healthz')
     def health():
         return {'ok': True}
+
+    @app.route('/credits')
+    def credits():
+        import json
+        with open(os.path.join(app.static_folder, 'photos', 'credits.json'), encoding='utf-8') as fh:
+            photos = json.load(fh)
+        return render_template('shared/credits.html', photos=photos)
+
+    @app.template_global('day_part')
+    def day_part():
+        """Morning, afternoon or evening in India, for the home banner and greeting."""
+        h = (utcnow() + timedelta(hours=5, minutes=30)).hour
+        return 'morning' if 4 <= h < 12 else 'afternoon' if h < 17 else 'evening'
 
     @app.context_processor
     def helpers():

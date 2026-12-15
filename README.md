@@ -67,11 +67,11 @@ Tests: `.venv\Scripts\python -m pytest -q`
 
 - Live demo: https://greeni-demo.onrender.com (Render free plan, Singapore). Sign-in codes are shown on screen and payments are simulated. The sample data is rebuilt on every deploy and restart, so testers can't break it for long. The first visit after a quiet spell takes about a minute while the free server wakes.
   Coimbatore: buyer 9000000005, growers 9000000001-4, rider 9000000009. Chennai: buyer 9000000015, growers 9000000011-13, rider 9000000019. Admin 9000000000.
-- Videos: `demo/record.py` drives the app in a phone frame and adds an Indian English voiceover (Microsoft Edge neural voice), then joins them with ffmpeg. It uses its own fresh database under `demo/out`.
+- Videos: `demo/record.py` drives the app in a phone frame, adds an ElevenLabs voiceover (the built-in George voice, or `GREENI_VOICE_ID`), then joins them with ffmpeg. It uses its own fresh database under `demo/out`. Put `ELEVENLABS_API_KEY` in `.env` (`demo/set-key.ps1` does it without showing the key); the key needs Text to Speech access. Narration is cached per line, so re-recording only spends credits on changed lines. `--free` uses a free Microsoft voice instead.
 
       pip install edge-tts playwright && playwright install chromium
-      python demo/record.py intro   # about 75 s
+      python demo/record.py intro   # about 70 s
       python demo/record.py demo    # about 4 min walkthrough: buyer, grower, rider, admin
 
   Each video comes with an `.srt` caption file.
-
+- Photos: the sample shop uses freely licensed photos (CC0, CC BY, CC BY-SA) from Flickr and the WordPress photo directory, found through Openverse. They live in `app/static/photos`, and `credits.json` there names each photographer, licence and source; the app shows them at `/credits` (Account, Photo credits). Real growers upload their own.
