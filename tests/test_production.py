@@ -46,8 +46,23 @@ def test_razorpay_needs_all_three_secrets():
     assert sum('needs RAZORPAY' in e for e in errors) == 2
 
 
+LIVE = dict(PAYMENT_PROVIDER='razorpay', RAZORPAY_KEY_ID='rzp_live_key', RAZORPAY_KEY_SECRET=SECRET,
+            RAZORPAY_WEBHOOK_SECRET=HOOK, SMS_PROVIDER='msg91', MSG91_AUTH_KEY='k', MSG91_OTP_TEMPLATE_ID='t',
+            SQLALCHEMY_DATABASE_URI='postgresql://x', LEGAL_NAME='Greeni Pvt Ltd', LEGAL_ADDRESS='Chennai',
+            SUPPORT_EMAIL='s@x', SUPPORT_PHONE='1', GRIEVANCE_OFFICER='A', GRIEVANCE_EMAIL='g@x')
+
+
+def test_a_real_server_refuses_test_mode_razorpay_keys():
+    errors, _ = problems(_cfg(**LIVE))
+    assert errors == []
+    errors, _ = problems(_cfg(**{**LIVE, 'RAZORPAY_KEY_ID': 'rzp_test_abc'}))
+    assert any('test-mode key' in e for e in errors)
+    errors, _ = problems(_cfg(**{**LIVE, 'RAZORPAY_KEY_ID': 'rzp_test_abc', 'OTP_DEV_MODE': True}))
+    assert errors == []                                        # the demo may use test keys
+
+
 def test_fully_configured_real_server_starts():
-    errors, warnings = problems(_cfg(PAYMENT_PROVIDER='razorpay', RAZORPAY_KEY_ID=KEY, RAZORPAY_KEY_SECRET=SECRET,
+    errors, warnings = problems(_cfg(PAYMENT_PROVIDER='razorpay', RAZORPAY_KEY_ID='rzp_live_key', RAZORPAY_KEY_SECRET=SECRET,
                                      RAZORPAY_WEBHOOK_SECRET=HOOK, SMS_PROVIDER='msg91', MSG91_AUTH_KEY='k',
                                      MSG91_OTP_TEMPLATE_ID='t', STORAGE='s3', S3_BUCKET='b', S3_ACCESS_KEY_ID='a',
                                      S3_SECRET_ACCESS_KEY='s', ADMIN_PHONE='9876543210', SWEEP_TOKEN='tok',
