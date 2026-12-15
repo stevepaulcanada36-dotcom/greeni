@@ -34,20 +34,44 @@ Missing from the comparison, but it blocks everything else: **there are no datab
 
 ---
 
-## 2. Step 0: migrations (do first)
+## 2. Step 0: migrations (done)
 
-- Add `Flask-Migrate` to `requirements.txt`; set up `Migrate(app, db)` in `app/__init__.py`.
-- `flask db init`, then one baseline migration of today's schema.
-- `render.yaml`: build runs `flask db upgrade` instead of `init-db`. The demo service keeps rebuilding SQLite
-  with `seed-demo`.
-- Tests keep using `create_all()` on in-memory SQLite. Add one test that runs `flask db upgrade` on an empty
-  database and compares it with the models (catches a forgotten migration).
+- `Flask-Migrate` is in `requirements.txt` and set up in `app/__init__.py`, in batch mode so SQLite can
+  alter tables. Migrations live in `migrations/versions`: `0001_baseline` is the schema as of `fc50ede`.
+- `app/schema.py:ensure_schema` upgrades to the latest migration. A database made by the old `create_all()`
+  (tables but no `alembic_version`) is first marked as `0001_baseline`, so its data is kept.
+- `flask init-db` (used by `render.yaml`) and `flask seed-demo` (used by the demo service) both call it, so no
+  build command had to change. Development (`python run.py`) upgrades on start. Production never changes
+  the schema at start-up, only in the build.
+- Tests still use `create_all()` on in-memory SQLite. `tests/test_migrations.py` checks that the migrations
+  build exactly what the models describe, and that an old database is adopted with its data kept.
+- **For every model change from now on:** `flask --app run db migrate -m "what changed"`, read the generated
+  file, then commit it with the model change. The test fails if a migration is forgotten.
 
 ---
 
 ## 3. P0: must be done before real customers
 
-### P0.1 Race-safe stock, rider assignment and payouts
+### P0.1 Race-safe stock, rider assignment and payouts (done)
+
+Built as planned below, with these details:
+- `_move` takes a `lost` message ("Another rider took this job.", "This order was already paid out.") and a
+  `clash` message for when a database rule refuses the change.
+- `complain` claims the order before recording a complaint, so a complaint and a payout can't both happen.
+  `resolve` claims the complaint (status `deciding`), so two admins can't both refund it.
+- `pickup` checks all weights before claiming the order.
+- Migration `0002_race_guards` adds the one-job-per-rider index (SQLite and Postgres) and a unique
+  `(order_id, kind)` on `Payout`, so even a missed check can't pay an order twice.
+- The sweep skips an order that someone else changed first, instead of stopping.
+- Views roll back the database session whenever they show a `FlowError`.
+- Daily-flower orders still get 3 hours to pay, so they hold stock that long. Other orders get `pay_minutes`
+  (15, editable in admin settings).
+- The tests in `tests/test_races.py` don't use threads: SQLite locks its whole file, which turns a real race
+  into a "database is locked" error. Instead, the slower request gets an out-of-date copy of the order or
+  listing, which is exactly what it holds in a real race, and the database must refuse its change. A
+  threaded test on Postgres is still worth adding in CI.
+
+The original plan:
 
 **Problem.** `confirm_payment` checks `qty <= qty_available` and then subtracts it. `rider_accept`, `accept`,
 `cancel` and `settle` read the status and then write it. Gunicorn runs 4 threads, and `sweep()` can run in two

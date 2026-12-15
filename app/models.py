@@ -108,6 +108,10 @@ class Listing(db.Model):
 
 
 class Order(db.Model):
+    # A rider holds at most one job at a time, enforced by the database (orders.rider_accept also checks).
+    __table_args__ = (db.Index('uq_order_rider_active', 'rider_id', unique=True,
+                               sqlite_where=db.text("status IN ('rider', 'picked')"),
+                               postgresql_where=db.text("status IN ('rider', 'picked')")),)
     id = db.Column(db.Integer, primary_key=True)
     buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
@@ -215,6 +219,7 @@ class Rating(db.Model):
 
 
 class Payout(db.Model):
+    __table_args__ = (db.UniqueConstraint('order_id', 'kind', name='uq_payout_order_kind'),)  # one payout of each kind
     id = db.Column(db.Integer, primary_key=True)
     order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'))  # empty for our own share

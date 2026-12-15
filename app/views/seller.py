@@ -162,6 +162,7 @@ def act(order_id):
             flow.rate(o, current_user, 'buyer', request.form.get('stars'), request.form.get('note'))
             flash('Thanks for rating.')
     except flow.FlowError as e:
+        db.session.rollback()
         flash(str(e))
     return redirect(url_for('seller.orders'))
 

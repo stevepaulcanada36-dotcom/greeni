@@ -86,6 +86,7 @@ def job(order_id):
                 flash('Thanks for rating.')
                 return redirect(url_for('rider.jobs'))
         except (flow.FlowError, ValueError) as e:
+            db.session.rollback()
             flash(str(e))
         return redirect(url_for('rider.job', order_id=o.id))
     rated =Rating.query.filter_by(order_id=o.id, from_id=current_user.id).first() is not None

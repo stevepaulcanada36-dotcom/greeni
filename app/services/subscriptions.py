@@ -56,6 +56,8 @@ def make_due(now=None):
                               f"Pay by 9 pm to confirm.", f'/pay/{o.id}', channels=('app', 'sms'))
             made += 1
         except flow.FlowError as e:
+            db.session.rollback()          # drop the half-made order; remember the day so it isn't retried
+            sub.last_made = tomorrow
             notify(sub.buyer, f"No {l.item} order for tomorrow: {e}", '/subscriptions')
         db.session.commit()
     return made

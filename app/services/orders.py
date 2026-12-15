@@ -5,12 +5,21 @@ Any step before pickup can end in 'cancelled' (full refund). A complaint
 during the check window moves 'delivered' to 'disputed' until an admin decides.
 Every change writes an Event row, which is both the buyer's tracking
 timeline and the audit log.
+
+Race safety: every status change is claimed in the database with
+UPDATE ... WHERE status IN (expected), so when two requests act on one order
+at once (two riders accepting, a sweep running twice), exactly one wins and
+the other gets a FlowError. Stock is taken the same way when the order is
+created (held while the buyer pays) and given back if it is cancelled.
 """
 import secrets
 from datetime import timedelta
 
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+
 from ..areas import area_name, distance_km
-from ..models import Complaint, Event, Order, OrderItem, Payout, Rating, db, utcnow
+from ..models import Complaint, Event, Listing, Order, OrderItem, Payout, Rating, db, utcnow
 from . import money, payments, strategies
 from .notify import notify
 from . import settings as cfg
@@ -42,6 +51,39 @@ def _log(order, actor, text):
 def _need(order, *states):
     if order.status not in states:
         raise FlowError(f'This order is {LABELS.get(order.status, order.status).lower()}.')
+
+
+def _move(order, from_states, to, lost='This order was just updated. Refresh and try again.', clash=None, **fields):
+    """Change the status only if it is still one of from_states, checked by the database itself.
+    Call it before changing anything else on the order: on failure the whole transaction is rolled back.
+    clash is the message when a database rule refuses the change (a rider already on another job)."""
+    if isinstance(from_states, str):
+        from_states = (from_states,)
+    values = {'status': to, **fields}
+    try:
+        res = db.session.execute(update(Order).where(Order.id == order.id, Order.status.in_(from_states))
+                                 .values(**values).execution_options(synchronize_session=False))
+    except IntegrityError:
+        db.session.rollback()
+        raise FlowError(clash or lost)
+    if res.rowcount != 1:
+        db.session.rollback()
+        raise FlowError(lost)
+    db.session.expire(order)   # read fresh values (and complaints) from here on
+
+
+def _take_stock(listing, qty):
+    """Subtract qty only if that much is still there, in one statement, so two buyers can't both get it."""
+    res = db.session.execute(update(Listing).where(Listing.id == listing.id, Listing.qty_available >= qty)
+                             .values(qty_available=Listing.qty_available - qty)
+                             .execution_options(synchronize_session=False))
+    if res.rowcount != 1:
+        db.session.rollback()
+        db.session.refresh(listing)
+        left = max(listing.qty_available, 0)
+        raise FlowError(f'{listing.item} just sold out.' if left <= 0 else
+                        f'Only {left:g} {listing.unit} of {listing.item} left.')
+    db.session.expire(listing)
 
 
 # 2. Browse and order
@@ -92,6 +134,8 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
         except promos.PromoError as e:
             raise FlowError(str(e))
     db.session.add(order)
+    for listing, qty, _ in lines:          # held while the buyer pays; cancel() gives it back
+        _take_stock(listing, qty)
     _log(order, buyer, 'Order created')
     db.session.commit()
     return order
@@ -100,13 +144,9 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
 # 3. Pay: the gateway holds the money
 def confirm_payment(order, buyer):
     _need(order, 'pending_payment')
-    for it in order.items:
-        if not it.listing or not it.listing.is_live or it.qty > it.listing.qty_available:
-            raise FlowError(f'{it.item} sold out while you were paying.')
+    _move(order, 'pending_payment', 'placed', paid_at=utcnow(),
+          lost='This order is no longer waiting for payment.')   # stock was already held at create()
     order.payment_ref = payments.provider().charge(order)
-    for it in order.items:
-        it.listing.qty_available = round(it.listing.qty_available - it.qty, 3)
-    order.status, order.paid_at = 'placed', utcnow()
     order.delivery_otp = f'{secrets.randbelow(10**4):04d}'
     order.pickup_otp = f'{secrets.randbelow(10**4):04d}'
     _log(order, buyer, f'Paid {money.rupees(order.paid_paise)}; money held until the check window ends')
@@ -117,15 +157,21 @@ def confirm_payment(order, buyer):
 
 def _restock(order):
     for it in order.items:
-        if it.listing:
-            it.listing.qty_available = round(it.listing.qty_available + it.qty, 3)
+        if it.listing_id:
+            db.session.execute(update(Listing).where(Listing.id == it.listing_id)
+                               .values(qty_available=Listing.qty_available + it.qty)
+                               .execution_options(synchronize_session=False))
+            if it.listing:
+                db.session.expire(it.listing)
 
 
 def cancel(order, actor, reason):
-    """Full refund of what was paid. Only before pickup."""
+    """Full refund of what was paid. Only before pickup. Held or sold stock goes back on sale."""
     _need(order, 'pending_payment', *ACTIVE[:-1])
-    if order.status != 'pending_payment':
-        _restock(order)
+    was = order.status
+    _move(order, was, 'cancelled', cancelled_at=utcnow(), cancel_reason=reason)
+    _restock(order)
+    if was != 'pending_payment':
         refund = order.paid_paise - order.refunded_paise
         payments.provider().refund(order, refund, reason)
         order.refunded_paise += refund
@@ -135,7 +181,6 @@ def cancel(order, actor, reason):
             notify(order.seller, f'Order {order.code} cancelled: {reason}.', '/sell/orders')
     else:
         _log(order, actor, f'Cancelled: {reason}')
-    order.status, order.cancelled_at, order.cancel_reason = 'cancelled', utcnow(), reason
     db.session.commit()
 
 
@@ -150,7 +195,7 @@ def buyer_can_cancel(order, now=None):
 # 4. Seller accepts, 5. Pack
 def accept(order, seller):
     _need(order, 'placed')
-    order.status, order.accepted_at = 'accepted', utcnow()
+    _move(order, 'placed', 'accepted', accepted_at=utcnow())
     _log(order, seller, 'Seller accepted')
     notify(order.buyer, f'{seller.display_name} accepted your order and is packing it.', f'/order/{order.id}')
     db.session.commit()
@@ -162,7 +207,7 @@ def decline(order, seller):
 
 def mark_ready(order, seller):
     _need(order, 'accepted')
-    order.status, order.ready_at = 'ready', utcnow()
+    _move(order, 'accepted', 'ready', ready_at=utcnow())
     _log(order, seller, 'Packed and ready; looking for a rider')
     for r in strategies.match_riders(order):
         notify(r, f'New job near you: earn {money.rupees(order.delivery_fee_paise)}.', '/ride/')
@@ -182,7 +227,8 @@ def rider_accept(order, rider):
         raise FlowError("You can't deliver your own order.")
     if rider_busy(rider):
         raise FlowError('Finish your current delivery first.')
-    order.rider, order.status, order.rider_at = rider, 'rider', utcnow()
+    _move(order, 'ready', 'rider', rider_id=rider.id, rider_at=utcnow(), lost='Another rider took this job.',
+          clash='Finish your current delivery first.')
     _log(order, rider, f'{rider.display_name} is coming to pick up')
     notify(order.buyer, f'{rider.display_name} is on the way to collect your order.', f'/order/{order.id}')
     notify(order.seller, f'{rider.display_name} is coming for {order.code}. Your pickup code is {order.pickup_otp}.',
@@ -202,16 +248,17 @@ def pickup(order, rider, weighed, photo, home_photo=None, code=None):
     first_check = not order.seller.home_checked
     if first_check and not home_photo:
         raise FlowError("First order from this seller: also photograph their garden or tree.")
-    final = 0
     for it in order.items:
         w = weighed.get(it.id)
         if w is None or w < 0:
             raise FlowError(f'Enter the weight for {it.item}.')
-        it.weighed_qty = min(w, it.qty)
+    _move(order, 'rider', 'picked', picked_at=utcnow())
+    final = 0
+    for it in order.items:
+        it.weighed_qty = min(weighed[it.id], it.qty)
         final += round(it.price_paise * it.weighed_qty)
     order.final_subtotal_paise = final
     order.pickup_photo, order.home_photo = photo, home_photo
-    order.status, order.picked_at = 'picked', utcnow()
     short = min(order.subtotal_paise - final, order.refundable_paise)
     if short > 0:
         payments.provider().refund(order, short, 'short weight at pickup')
@@ -248,13 +295,15 @@ def mark_absent(order, rider):
     _need(order, 'picked')
     if order.rider_id != rider.id:
         raise FlowError('This is not your delivery.')
-    order.buyer_absent = True
     _delivered(order, rider, 'Buyer not reachable after calls and a 10-minute wait; no refund')
+    order.buyer_absent = True
+    db.session.commit()
 
 
 def _delivered(order, actor, text):
-    order.status, order.delivered_at = 'delivered', utcnow()
-    order.complaint_deadline = order.delivered_at + timedelta(hours=cfg.get('complaint_hours'))
+    now = utcnow()
+    _move(order, 'picked', 'delivered', delivered_at=now,
+          complaint_deadline=now + timedelta(hours=cfg.get('complaint_hours')))
     _log(order, actor, text)
     notify(order.buyer, f'Order {order.code} delivered. How was it? Rate {order.seller.display_name}.', f'/order/{order.id}')
     db.session.commit()
@@ -277,6 +326,8 @@ def complain(order, buyer, kind, note, photo, requested_paise):
         raise FlowError('The check window has closed.')
     if not photo:
         raise FlowError('Add a photo of the problem.')
+    # Lock the order against a payout running at the same moment: settle() can't move it until this commits.
+    _move(order, 'delivered', 'delivered', lost='This order was just paid out; the check window has closed.')
     requested = max(0, min(int(requested_paise), goods_left(order)))
     earlier = Complaint.query.filter_by(buyer_id=buyer.id).count()
     c = Complaint(order=order, buyer_id=buyer.id, kind=kind, note=(note or '')[:300], photo=photo,
@@ -285,7 +336,7 @@ def complain(order, buyer, kind, note, photo, requested_paise):
     if earlier == 0 and 0 < requested <= cfg.get('auto_refund_limit') * 100:
         _refund_complaint(order, c, requested, buyer, 'Refunded automatically (first small complaint)')
     else:
-        order.status = 'disputed'
+        _move(order, 'delivered', 'disputed')
         _log(order, buyer, 'Problem reported; an admin will decide within 24 hours')
     db.session.commit()
     return c
@@ -303,13 +354,22 @@ def resolve(complaint, admin, refund_paise):
     order = complaint.order
     if complaint.status != 'open':
         raise FlowError('Already decided.')
+    # Claim the decision, so two admins can't both refund the same complaint.
+    res = db.session.execute(update(Complaint).where(Complaint.id == complaint.id, Complaint.status == 'open')
+                             .values(status='deciding').execution_options(synchronize_session=False))
+    if res.rowcount != 1:
+        db.session.rollback()
+        raise FlowError('Already decided.')
+    db.session.expire(complaint)
     amount = max(0, min(int(refund_paise), goods_left(order)))
     _refund_complaint(order, complaint, amount, admin,
                       'Admin refunded the complaint' if amount else 'Admin rejected the complaint')
     notify(order.buyer, f'Your report on {order.code}: ' + (f'{money.rupees(amount)} refunded.' if amount else 'not refunded after review.'),
            f'/order/{order.id}')
-    if not any(c.status == 'open' for c in order.complaints):
-        order.status = 'delivered'
+    db.session.flush()
+    db.session.expire(order, ['complaints'])
+    if order.status == 'disputed' and not any(c.status in ('open', 'deciding') for c in order.complaints):
+        _move(order, 'disputed', 'delivered')
         if utcnow() > order.complaint_deadline:
             settle(order, commit=False)
     db.session.commit()
@@ -318,6 +378,7 @@ def resolve(complaint, admin, refund_paise):
 # 10. Pay out
 def settle(order, commit=True):
     _need(order, 'delivered')
+    _move(order, 'delivered', 'settled', settled_at=utcnow(), lost='This order was already paid out.')
     goods = order.final_subtotal_paise if order.final_subtotal_paise is not None else order.subtotal_paise
     complaint_refunds = sum(c.refund_paise for c in order.complaints)
     s = money.split(goods, order.delivery_fee_paise, order.paid_paise,
@@ -325,7 +386,6 @@ def settle(order, commit=True):
     for kind, user_id in (('seller', order.seller_id), ('rider', order.rider_id),
                           ('platform', None), ('gateway', None)):
         db.session.add(Payout(order_id=order.id, user_id=user_id, kind=kind, amount_paise=s[kind]))
-    order.status, order.settled_at = 'settled', utcnow()
     _log(order, None, f"Paid out: seller {money.rupees(s['seller'])}, rider {money.rupees(s['rider'])}")
     notify(order.seller, f"{money.rupees(s['seller'])} for {order.code} is on its way to your UPI.", '/sell/earnings')
     notify(order.rider, f"{money.rupees(s['rider'])} delivery fee for {order.code} paid.", '/ride/earnings')
@@ -358,27 +418,33 @@ def rate(order, rater, target_role, stars, note=''):
 
 # Timers. Run on requests (no background worker on Render's free tier,
 # like tcp_platform) and by `flask sweep` from a cron job.
+def _try(step, *args):
+    """Run one sweep step; if a user or another sweep changed the order first, skip it."""
+    try:
+        step(*args)
+        return 1
+    except FlowError:
+        db.session.rollback()
+        return 0
+
+
 def sweep(now=None):
     now = now or utcnow()
     done = 0
     accept_by = now - timedelta(minutes=cfg.get('accept_minutes'))
     for o in Order.query.filter(Order.status == 'placed', Order.paid_at < accept_by).all():
-        cancel(o, None, 'Seller did not answer in time')
-        done += 1
+        done += _try(cancel, o, None, 'Seller did not answer in time')
     rider_by = now - timedelta(minutes=cfg.get('rider_minutes'))
     for o in Order.query.filter(Order.status == 'ready', Order.ready_at < rider_by).all():
-        cancel(o, None, 'No rider was free')
-        done += 1
-    stale = now - timedelta(hours=1)
+        done += _try(cancel, o, None, 'No rider was free')
+    stale = now - timedelta(minutes=cfg.get('pay_minutes'))   # unpaid orders give their held stock back
     stale_sub = now - timedelta(hours=3)   # daily-flower orders: until about 9 pm to pay
     for o in Order.query.filter(Order.status == 'pending_payment', Order.created_at < stale).all():
         if o.subscription_id and o.created_at >= stale_sub:
             continue
-        cancel(o, None, 'Payment not completed')
-        done += 1
+        done += _try(cancel, o, None, 'Payment not completed')
     from .subscriptions import make_due
     done += make_due(now)
     for o in Order.query.filter(Order.status == 'delivered', Order.complaint_deadline < now).all():
-        settle(o)
-        done += 1
+        done += _try(settle, o)
     return done

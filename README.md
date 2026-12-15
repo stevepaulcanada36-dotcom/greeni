@@ -50,9 +50,11 @@ Open http://localhost:5000. In test mode the sign-in code appears on screen. The
 
 Tests: `.venv\Scripts\python -m pytest -q`
 
+Changed a model? Run `.venv\Scripts\flask --app run db migrate -m "what changed"`, check the file it writes in `migrations/versions`, and commit it with the change. `python run.py` and `flask init-db` bring the database up to date.
+
 ## Not done yet (needed before real customers)
 
-The full upgrade plan, mapped to files, is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md). Two gaps found while writing it also block launch: there are no database migrations yet, and stock, rider acceptance and payouts can race when two requests arrive at once.
+The full upgrade plan, mapped to files, is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md). Its first two steps are done: database migrations, and race-safe stock, rider acceptance and payouts.
 
 - **Payments are simulated.** No real money moves. A gateway that holds funds and splits payouts (for example Razorpay Route) must be added in `app/services/payments.py`.
 - **No SMS.** Codes show on screen when `OTP_DEV_MODE=true`. Connect an SMS provider in `app/services/otp.py` and set it to `false`.

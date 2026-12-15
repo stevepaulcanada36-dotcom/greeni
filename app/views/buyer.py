@@ -305,6 +305,7 @@ def cart():
             order = flow.create(current_user, [(l, q, str(l.id) in ex) for l, q in lines], request.form.get('slot'),
                                 area, note, promo_code=_cart().get('promo'))
         except flow.FlowError as e:
+            db.session.rollback()
             flash(str(e))
         else:
             if not addr and request.form.get('save_address') and note:
@@ -348,8 +349,10 @@ def pay(order_id):
         try:
             flow.confirm_payment(order, current_user)
         except flow.FlowError as e:
+            # Stock is held when the order is made, so this only happens if the order changed meanwhile
+            # (for example the payment window ran out and it was cancelled).
+            db.session.rollback()
             flash(str(e))
-            flow.cancel(order, current_user, 'Item sold out')
             return redirect(url_for('buyer.order', order_id=order.id))
         return redirect(url_for('buyer.order', order_id=order.id, placed=1))
     return render_template('buyer/pay.html', o=order)
@@ -403,6 +406,7 @@ def order(order_id):
                         flow.rate(o, current_user, role, request.form[role], request.form.get(role + '_note'))
                 flash('Thanks for rating.')
         except (flow.FlowError, ValueError) as e:
+            db.session.rollback()
             flash(str(e))
         return redirect(url_for('buyer.order', order_id=o.id))
     rated = {r.target_role for r in Rating.query.filter_by(order_id=o.id, from_id=current_user.id)}

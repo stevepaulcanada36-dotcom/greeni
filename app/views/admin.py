@@ -105,6 +105,7 @@ def order(order_id):
                     abort(404)
                 flow.resolve(c, current_user, round(to_float(request.form.get('refund'), 0) * 100))
         except flow.FlowError as e:
+            db.session.rollback()
             flash(str(e))
         return redirect(url_for('admin.order', order_id=o.id))
     ratings = Rating.query.filter_by(order_id=o.id).all()
@@ -123,6 +124,7 @@ def settings():
         'sell_fruit': ('Sell fruit (1 = on, only after FSSAI registration)', ''),
         'sub_cutoff_hour': ('Daily flowers: make tomorrow\'s orders at (hour, India time)', 'h'),
         'min_order': ('Minimum order', '₹'), 'radius_km': ('Delivery radius', 'km'),
+        'pay_minutes': ('Unpaid orders cancelled (and stock freed) after', 'min'),
         'accept_minutes': ('Seller must accept within', 'min'),
         'ready_minutes': ('Buyer may cancel if not packed after', 'min'),
         'rider_minutes': ('Cancel if no rider after', 'min'),

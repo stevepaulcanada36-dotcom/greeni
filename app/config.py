@@ -45,6 +45,7 @@ class Config:
         'delivery_per_km': 0,       # extra rupees per km beyond 2 km (0 = flat fee)
         'min_order': 150,           # rupees, goods only
         'radius_km': 5,
+        'pay_minutes': 15,          # unpaid orders are cancelled and their held stock freed
         'accept_minutes': 10,       # seller must accept within
         'ready_minutes': 40,        # buyer may cancel free after this
         'rider_minutes': 10,        # no rider by then: cancel and refund
