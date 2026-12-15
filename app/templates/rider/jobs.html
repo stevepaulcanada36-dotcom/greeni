@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon, empty with context %}
-{% block title %}Jobs · Greeni Rider{% endblock %}
+{% block title %}{{ t('Jobs') }} · Greeni Rider{% endblock %}
 {% block head %}{% if current_user.rider_online %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
-{% block header %}{% set partner_title = 'Greeni Rider' %}{% set partner_sub = area_name(current_user.area_key) %}{% set partner_toggle = url_for('rider.online') %}{% set partner_on = current_user.rider_online %}{% set partner_label = 'Online' if current_user.rider_online else 'Offline' %}{% include '_partner.html' %}{% endblock %}
+{% block header %}{% set partner_title = 'Greeni Rider' %}{% set partner_sub = area_name(current_user.area_key) %}{% set partner_toggle = url_for('rider.online') %}{% set partner_on = current_user.rider_online %}{% set partner_label = t('Online') if current_user.rider_online else t('Offline') %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 {% if current or collecting %}{% set cj = current.id if current else collecting.order_id %}
 <a class="card now" href="{{ url_for('rider.job', order_id=cj) }}"><span class="tag">{{ t('Your delivery') }}</span>
@@ -14,9 +14,9 @@
 {% if current or collecting %}{% elif current_user.rider_online %}<div class="sec pad"><h2>{{ t('Jobs near you') }}</h2></div>
 {% for o, to_pickup, trip in jobs %}
 <form method="post" action="{{ url_for('rider.job', order_id=o.id) }}" class="job">{{ csrf() }}
-<div class="row"><span class="price" style="font-size:22px">{{ rupees(o.delivery_fee_paise) }}</span><span class="mute">{{ t('earning') }}</span><span class="sp tag">{{ (to_pickup + trip)|round(1) }} km total</span></div>
-<div class="route"><div><b>{{ t('Pickup') }}</b> · {{ area_name(o.seller.area_key) }} <span class="mute">({{ to_pickup }} km away)</span></div><div><b>{{ t('Drop') }}</b> · {{ area_name(o.drop_area) }} <span class="mute">({{ trip }} km trip)</span></div></div>
-<p class="mute">{{ o.items|length }} item{{ 's' if o.items|length > 1 }}{% if not o.seller.home_checked %} · first order from this grower: photograph their garden{% endif %}</p>
+<div class="row"><span class="price" style="font-size:22px">{{ rupees(o.delivery_fee_paise) }}</span><span class="mute">{{ t('earning') }}</span><span class="sp tag">{{ t('{n} km total', n=(to_pickup + trip)|round(1)) }}</span></div>
+<div class="route"><div><b>{{ t('Pickup') }}</b> · {{ area_name(o.seller.area_key) }} <span class="mute">({{ t('{n} km away', n=to_pickup) }})</span></div><div><b>{{ t('Drop') }}</b> · {{ area_name(o.drop_area) }} <span class="mute">({{ t('{n} km trip', n=trip) }})</span></div></div>
+<p class="mute">{{ t('1 item') if o.items|length == 1 else t('{n} items', n=o.items|length) }}{% if not o.seller.home_checked %} · {{ t('first order from this grower: photograph their garden') }}{% endif %}</p>
 <button class="btn wide" name="action" value="take" style="margin-top:6px">{{ t('Accept job') }}</button>
 </form>
 {% else %}{% call empty(t('Looking for orders near you'), t('Stay online. This page refreshes every 20 seconds.')) %}{% endcall %}{% endfor %}

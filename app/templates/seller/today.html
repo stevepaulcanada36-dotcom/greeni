@@ -1,10 +1,10 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon, empty with context %}
 {% block title %}{{ t('Today') }} · {{ current_user.shop_name }}{% endblock %}
-{% block header %}{% set partner_title = current_user.shop_name %}{% set partner_sub = ('@' ~ current_user.shop_handle ~ ' · ' if current_user.shop_handle else '') ~ current_user.seller_badge() %}{% include '_partner.html' %}{% endblock %}
+{% block header %}{% set partner_title = current_user.shop_name %}{% set partner_sub = ('@' ~ current_user.shop_handle ~ ' · ' if current_user.shop_handle else '') ~ current_user.seller_badge()|tx %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 {# 1. What needs doing now #}
 {% set waiting, packing, ready, riding = by_status.get('placed', 0), by_status.get('accepted', 0), by_status.get('ready', 0), by_status.get('rider', 0) %}
-{% if waiting %}<a class="alert" href="{{ url_for('seller.orders') }}">{{ icon('alert') }} {{ t('{n} new order(s) to accept', n=waiting) }}{% if accept_by %} · {{ t('by {time}', time=local_time(accept_by)) }}{% endif %} {{ icon('chev') }}</a>{% endif %}
+{% if waiting %}<a class="alert" href="{{ url_for('seller.orders') }}">{{ icon('alert') }} {{ t('1 new order to accept') if waiting == 1 else t('{n} new orders to accept', n=waiting) }}{% if accept_by %} · {{ t('by {time}', time=local_time(accept_by)) }}{% endif %} {{ icon('chev') }}</a>{% endif %}
 <div class="dash">
 <a class="tile {{ 'hot' if waiting }}" href="{{ url_for('seller.orders') }}"><span>{{ t('Orders waiting') }}</span><b>{{ waiting }}</b></a>
 <a class="tile {{ 'hot' if packing }}" href="{{ url_for('seller.orders') }}"><span>{{ t('To pack') }}</span><b>{{ packing }}</b></a>
@@ -13,12 +13,12 @@
 </div>
 
 {# 2. Today's numbers #}
-<div class="sec pad"><h2>{{ t('Today') }}</h2><span class="mute">{{ today().strftime('%a %d %b') }}</span></div>
+<div class="sec pad"><h2>{{ t('Today') }}</h2><span class="mute">{{ day_short(today()) }} {{ t(today().strftime('%b')) }}</span></div>
 <div class="stats"><div class="stat"><span>{{ t('Orders today') }}</span><b>{{ today_count }}</b></div><div class="stat"><span>{{ t('Sold today') }}</span><b>{{ rupees(sold) }}</b></div><div class="stat"><span>{{ t('To be paid to you') }}</span><b>{{ rupees(owed) }}</b></div></div>
 
 {# 3. Booked delivery windows #}
 {% if by_window %}<div class="sec pad"><h2>{{ t('Booked deliveries') }}</h2></div>
-<div class="card">{% for when, os in by_window|dictsort %}<div class="cartrow"><b style="flex:1">{{ when }}</b><span class="tag">{{ t('{n} order(s)', n=os|length) }}</span></div>{% endfor %}
+<div class="card">{% for when, os in by_window|dictsort %}<div class="cartrow"><b style="flex:1">{{ when|tx }}</b><span class="tag">{{ t('1 order') if os|length == 1 else t('{n} orders', n=os|length) }}</span></div>{% endfor %}
 <p class="mute" style="margin:6px 0 0">{{ t('Riders come about an hour before each window. Pack them in time.') }}</p></div>{% endif %}
 
 {# 4. Stock #}

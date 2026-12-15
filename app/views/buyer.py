@@ -454,6 +454,7 @@ def seller_page(user_id):
     d = distance_km(s.area_key, current_user.area_key)
     return render_template('buyer/seller.html', s=s, groups=groups, best=best, q=q, reviews=reviews, followed=followed,
                            followers=followers, dist=d, eta=eta_minutes(d), rating=s.rating('seller'),
+                           far=d is None or d > cfg.get('radius_km'),   # another city: no '1722 min'
                            sales=s.completed_sales())
 
 

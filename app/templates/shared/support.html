@@ -1,15 +1,15 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
-{% block title %}Help · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = 'Help and support' %}{% include '_back.html' %}{% endblock %}
+{% block title %}{{ t('Help') }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = t('Help and support') %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<div class="card"><h2>Contact Greeni</h2>
-<p>{{ icon('phone') }} {{ config.SUPPORT_PHONE or 'Phone number coming soon' }}{% if config.SUPPORT_EMAIL %} · {{ config.SUPPORT_EMAIL }}{% endif %}</p>
-<p class="mute">Grievance officer: {{ config.GRIEVANCE_OFFICER or 'to be named before launch' }}{% if config.GRIEVANCE_EMAIL %}, {{ config.GRIEVANCE_EMAIL }}{% endif %}. We acknowledge every request within 48 hours and resolve it within one month. <a href="{{ url_for('support.legal', page='grievance') }}">How grievances work</a></p></div>
-<form method="post" class="card">{{ csrf() }}<h2>Ask for help</h2>
-<label for="category">About</label><select id="category" name="category">{% for k, v in categories.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
-{% if orders %}<label for="order_id">Order (optional)</label><select id="order_id" name="order_id"><option value="">None</option>{% for o in orders %}<option value="{{ o.id }}" {{ 'selected' if pre_order == o.id }}>{{ o.code }}, {{ o.seller.shop_name }}, {{ o.created_at|when }}</option>{% endfor %}</select>{% endif %}
-<label for="subject">Subject</label><input id="subject" name="subject" maxlength="120" required>
-<label for="body">What happened</label><textarea id="body" name="body" rows="4" maxlength="1000" required></textarea>
-<button class="btn wide" style="margin-top:12px">Send</button></form>
-<div class="card"><h2>Your requests</h2><table>{% for tk in mine %}<tr><td><a href="{{ url_for('support.ticket', ticket_id=tk.id) }}">{{ tk.code }}</a> {{ tk.subject }}<div class="mute">{{ tk.created_at|when }}, {{ {'open': 'Received', 'acknowledged': 'Being handled', 'resolved': 'Resolved'}[tk.status] }}</div></td></tr>{% else %}<tr><td class="mute">None yet.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>{{ t('Contact Greeni') }}</h2>
+<p>{{ icon('phone') }} {{ config.SUPPORT_PHONE or t('Phone number coming soon') }}{% if config.SUPPORT_EMAIL %} · {{ config.SUPPORT_EMAIL }}{% endif %}</p>
+<p class="mute">{{ t('Grievance officer') }}: {{ config.GRIEVANCE_OFFICER or t('to be named before launch') }}{% if config.GRIEVANCE_EMAIL %}, {{ config.GRIEVANCE_EMAIL }}{% endif %}. {{ t('We acknowledge every request within 48 hours and resolve it within one month.') }} <a href="{{ url_for('support.legal', page='grievance') }}">{{ t('How grievances work') }}</a></p></div>
+<form method="post" class="card">{{ csrf() }}<h2>{{ t('Ask for help') }}</h2>
+<label for="category">{{ t('About') }}</label><select id="category" name="category">{% for k, v in categories.items() %}<option value="{{ k }}">{{ v|t }}</option>{% endfor %}</select>
+{% if orders %}<label for="order_id">{{ t('Order (optional)') }}</label><select id="order_id" name="order_id"><option value="">{{ t('None') }}</option>{% for o in orders %}<option value="{{ o.id }}" {{ 'selected' if pre_order == o.id }}>{{ o.code }}, {{ o.seller.shop_name }}, {{ o.created_at|when }}</option>{% endfor %}</select>{% endif %}
+<label for="subject">{{ t('Subject') }}</label><input id="subject" name="subject" maxlength="120" required>
+<label for="body">{{ t('What happened') }}</label><textarea id="body" name="body" rows="4" maxlength="1000" required></textarea>
+<button class="btn wide" style="margin-top:12px">{{ t('Send') }}</button></form>
+<div class="card"><h2>{{ t('Your requests') }}</h2><table>{% for tk in mine %}<tr><td><a href="{{ url_for('support.ticket', ticket_id=tk.id) }}">{{ tk.code }}</a> {{ tk.subject }}<div class="mute">{{ tk.created_at|when }}, {{ t({'open': 'Received', 'acknowledged': 'Being handled', 'resolved': 'Resolved'}[tk.status]) }}</div></td></tr>{% else %}<tr><td class="mute">{{ t('None yet.') }}</td></tr>{% endfor %}</table></div>
 {% endblock %}

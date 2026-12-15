@@ -3,7 +3,7 @@
 {% block header %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
 {% set part = day_part() %}<section class="hero photo" style="--hero:url('{{ url_for('static', filename='photos/hero-' ~ part ~ '.jpg') }}')">
-<div><span class="hi">Good {{ part }}{% if current_user.name %}, {{ current_user.display_name.split(' (')[0].split()[0] }}{% endif %}</span><h2>{{ t("Today's flowers, from home gardens") }}</h2><p>Find nearby growers, check each harvest date and choose flowers for the way you use them.</p></div>
+<div><span class="hi">{% set first = current_user.display_name.split(' (')[0].split()[0] if current_user.name else '' %}{{ t('Good ' ~ part ~ ', {name}', name=first) if first else t('Good ' ~ part) }}</span><h2>{{ t("Today's flowers, from home gardens") }}</h2><p>{{ t('Find nearby growers, check each harvest date and choose flowers for the way you use them.') }}</p></div>
 </section>
 
 <div class="purpose-wrap">
@@ -12,7 +12,7 @@
     {% for c in collections %}
     <a class="purpose-card purpose-{{ c.slug }}" href="{{ url_for('buyer.collection', slug=c.slug) }}">
       <span class="purpose-icon" aria-hidden="true">{{ c.icon }}</span>
-      <span class="purpose-copy"><b>{{ c.short }}</b><small>{{ c.blurb }}</small></span>
+      <span class="purpose-copy"><b>{{ c.short|t }}</b><small>{{ c.blurb|t }}</small></span>
       <span class="purpose-arrow" aria-hidden="true">→</span>
     </a>
     {% endfor %}
@@ -20,26 +20,26 @@
 </div>
 
 {% if stories %}
-<div class="stories" aria-label="Fresh in gardens today">
+<div class="stories" aria-label="{{ t('Fresh in gardens today') }}">
 {% for p in stories %}<a class="story" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}" data-i="{{ loop.index0 }}" data-post="{{ p.id }}"><div class="ring"><span>{{ photo(p.photo, p.author.shop_name) }}</span></div>{{ p.author.shop_name }}</a>{% endfor %}
 </div>
 <dialog id="story" class="storybox" aria-label="{{ t('Garden stories') }}">
 <div class="sbar">{% for p in stories %}<span><i></i></span>{% endfor %}</div>
-<button class="sclose iconbtn" aria-label="Close">{{ icon('x') }}</button>
+<button class="sclose iconbtn" aria-label="{{ t('Close') }}">{{ icon('x') }}</button>
 {% for p in stories %}<div class="slide" hidden>
 <div class="who"><span class="avatar">{{ p.author.shop_name[0] }}</span><div><b>{{ p.author.shop_name }}</b><div>{{ area_name(p.author.area_key).split(',')[0] }} · {{ p.created_at|ago }}</div></div></div>
-<div class="pic">{{ photo(p.photo, p.caption or 'Garden photo') }}{{ post_kind(p) }}</div>
+<div class="pic">{{ photo(p.photo, p.caption or t('Garden photo')) }}{{ post_kind(p) }}</div>
 {% if p.caption %}<p class="cap">{{ p.caption }}</p>{% endif %}
 {% if p.listing and p.listing.is_live and p.author_id != current_user.id %}<div class="shopbar"><div style="flex:1"><b>{{ p.listing.item }}</b><div class="mute">{{ rupees(p.listing.price_paise) }} / {{ unit_label(p.listing.unit) }}</div></div>{{ add_button(p.listing) }}</div>
-{% else %}<a class="btn wide light" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}">See {{ p.author.shop_name }}'s flowers</a>{% endif %}
+{% else %}<a class="btn wide light" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}">{{ t('See flowers from {shop}', shop=p.author.shop_name) }}</a>{% endif %}
 </div>{% endfor %}
-<button class="sprev" aria-label="Previous story"></button><button class="snext" aria-label="Next story"></button>
+<button class="sprev" aria-label="{{ t('Previous story') }}"></button><button class="snext" aria-label="{{ t('Next story') }}"></button>
 </dialog>
 {% endif %}
 
-<nav class="cats" aria-label="Categories">
+<nav class="cats" aria-label="{{ t('Categories') }}">
 {% for k, label in cats %}<a class="cat {{ 'on' if cat == k }}" href="{{ url_for('buyer.home', cat=k) }}" aria-current="{{ 'true' if cat == k else 'false' }}"><i>{{ catart(k) }}</i>{{ label|t }}</a>{% endfor %}
-{% for k, label in soon %}<span class="cat soon" title="Coming soon"><i>{{ catart(k) }}</i>{{ label|t }}<em>{{ t('Soon') }}</em></span>{% endfor %}
+{% for k, label in soon %}<span class="cat soon" title="{{ t('Coming soon') }}"><i>{{ catart(k) }}</i>{{ label|t }}<em>{{ t('Soon') }}</em></span>{% endfor %}
 </nav>
 
 {% set fl = [('','All')] + uses + [('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+')] %}
@@ -56,7 +56,7 @@
 </form></dialog>
 
 {% if fresh_today %}
-<div class="sec pad"><h2>{{ t('Picked today, nearby') }}</h2><span class="mute">{{ fresh_today|length }} fresh listings</span></div>
+<div class="sec pad"><h2>{{ t('Picked today, nearby') }}</h2><span class="mute">{{ t('{n} fresh listings', n=fresh_today|length) }}</span></div>
 <div class="shelf discovery-shelf">{% for l, d in fresh_today %}{{ prod(l, d, eta) }}{% endfor %}</div>
 {% endif %}
 
@@ -66,19 +66,19 @@
 {% endif %}
 
 {% if items %}
-<div class="sec pad"><h2>{{ 'Fresh near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2><span class="mute">{{ items|length }} item{{ 's' if items|length != 1 }}</span></div>
+<div class="sec pad"><h2>{{ t('Fresh near you') if cat == 'all' else t('{name} near you', name=t(dict(cats)[cat])) }}</h2><span class="mute">{{ t('1 item') if items|length == 1 else t('{n} items', n=items|length) }}</span></div>
 <div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
 {% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.home', cat=cat, f=flt or None, s=sort if sort != 'near' else None, page=page + 1, **facets) }}">{{ t('Show more') }}</a></p>{% endif %}
 {% else %}
 {% call empty('No flowers nearby right now', "Nothing listed within reach for this filter. Know someone with a jasmine creeper or a rose garden? Ask them to sell on Greeni.") %}{% endcall %}
 {% endif %}
 
-<a class="card daily" href="{{ url_for('buyer.subscriptions') }}">{{ catart('flower') }}<div style="flex:1"><b>{{ t('Daily pooja flowers') }}</b><div class="mute">{% if subs %}{{ subs }} active. Manage your deliveries.{% else %}Jasmine or marigold at your door every morning, or just on Tuesdays and Fridays. Tap "Daily" on any flower.{% endif %}</div></div>{{ icon('chev') }}</a>
+<a class="card daily" href="{{ url_for('buyer.subscriptions') }}">{{ catart('flower') }}<div style="flex:1"><b>{{ t('Daily pooja flowers') }}</b><div class="mute">{% if subs %}{{ t('{n} active. Manage your deliveries.', n=subs) }}{% else %}{{ t('Jasmine or marigold at your door every morning, or just on Tuesdays and Fridays. Tap "Daily" on any flower.') }}{% endif %}</div></div>{{ icon('chev') }}</a>
 
 {% if stores and cat == 'all' and not flt %}
-<div class="sec pad"><h2>{{ t('Gardens near you') }}</h2><span class="mute">{{ stores|length }} open</span></div>
+<div class="sec pad"><h2>{{ t('Gardens near you') }}</h2><span class="mute">{{ t('{n} open', n=stores|length) }}</span></div>
 <div class="shelf">{% for st in stores %}{{ store_card(st) }}{% endfor %}</div>
 {% endif %}
 
-<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>Harvest date shown, checked at pickup</b><div class="mute">Flower listings come off sale at 9 pm (listed after 6 pm, at 9 pm the next day), and each shows when it was picked. The rider checks the count or weight. Report a problem with a photo within {{ complaint_hours }} hour{{ 's' if complaint_hours != 1 }} of delivery.</div></div></div>
+<div class="card row" style="margin-top:18px">{{ icon('shield') }}<div><b>{{ t('Harvest date shown, checked at pickup') }}</b><div class="mute">{{ t('Flower listings come off sale at 9 pm (listed after 6 pm, at 9 pm the next day), and each shows when it was picked. The rider checks the count or weight.') }} {{ t('Report a problem with a photo within 1 hour of delivery.') if complaint_hours == 1 else t('Report a problem with a photo within {n} hours of delivery.', n=complaint_hours) }}</div></div></div>
 {% endblock %}

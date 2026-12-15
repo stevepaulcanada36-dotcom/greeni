@@ -49,8 +49,9 @@ def send(order, sender, body):
     m = OrderMessage(order_id=order.id, sender_id=sender.id, body=body)
     db.session.add(m)
     others = {order.buyer, order.seller} | ({order.rider} if order.rider else set())
+    who = sender.shop_name if sender.id == order.seller_id else sender.display_name   # a grower is their shop
     for u in others - {sender}:
-        notify(u, f'{sender.display_name} on {order.code}: {body[:80]}', f'/chat/{order.id}')
+        notify(u, f'{who} on {order.code}: {body[:80]}', f'/chat/{order.id}')
     return m
 
 

@@ -1,11 +1,11 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon with context %}
-{% block title %}Earnings · Greeni Rider{% endblock %}
-{% block header %}{% set partner_title = 'Earnings' %}{% set partner_sub = current_user.display_name %}{% include '_partner.html' %}{% endblock %}
+{% block title %}{{ t('Earnings') }} · Greeni Rider{% endblock %}
+{% block header %}{% set partner_title = t('Earnings') %}{% set partner_sub = current_user.display_name %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="stats">
-<div class="stat"><span>Earned so far</span><b>{{ rupees(total) }}</b></div>
-<div class="stat"><span>Deliveries paid</span><b>{{ rows|length }}</b></div>
-<div class="stat"><span>{{ t('Rating') }}</span><b>{{ rating[0] or '–' }}</b><span>{{ current_user.rider_strikes }} strikes</span></div>
+<div class="stat"><span>{{ t('Earned so far') }}</span><b>{{ rupees(total) }}</b></div>
+<div class="stat"><span>{{ t('Deliveries paid') }}</span><b>{{ rows|length }}</b></div>
+<div class="stat"><span>{{ t('Rating') }}</span><b>{{ rating[0] or '–' }}</b><span>{{ t('1 strike') if current_user.rider_strikes == 1 else t('{n} strikes', n=current_user.rider_strikes) }}</span></div>
 </div>
-<div class="card">{% for p in rows %}<div class="cartrow"><span class="avatar" style="width:38px;height:38px">{{ icon('bike') }}</span><div class="t"><b>Order GR{{ '%05d'|format(p.order_id) }}</b><div class="mute">{{ p.created_at|when }}</div></div><b>{{ rupees(p.amount_paise) }}</b></div>{% else %}<p class="mute">No completed deliveries yet. Fees are paid when the buyer's check window ends.</p>{% endfor %}</div>
+<div class="card">{% for p in rows %}<div class="cartrow"><span class="avatar" style="width:38px;height:38px">{{ icon('bike') }}</span><div class="t"><b>{{ t('Order') }} GR{{ '%05d'|format(p.order_id) }}</b><div class="mute">{{ p.created_at|when }}</div></div><b>{{ rupees(p.amount_paise) }}</b></div>{% else %}<p class="mute">{{ t("No completed deliveries yet. Fees are paid when the buyer's check window ends.") }}</p>{% endfor %}</div>
 {% endblock %}

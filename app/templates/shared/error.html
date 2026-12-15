@@ -1,2 +1,2 @@
 {% extends 'base.html' %}{% from 'macros.html' import empty with context %}
-{% block content %}{% call empty(code ~ '', msg) %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">Go home</a>{% endcall %}{% endblock %}
+{% block content %}{% call empty(code ~ '', msg) %}<a class="btn" href="{{ url_for('buyer.home') }}" style="margin-top:12px">{{ t('Go home') }}</a>{% endcall %}{% endblock %}

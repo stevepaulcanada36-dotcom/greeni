@@ -1,22 +1,22 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Receipt {{ o.code }}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px;color:#222}h1{font-size:20px}
+<!doctype html><html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ t('Receipt') }} {{ o.code }}</title>
+<style>body{font-family:system-ui,"Noto Sans Tamil","Noto Sans Devanagari",sans-serif;max-width:640px;margin:24px auto;padding:0 16px;color:#222}h1{font-size:20px}
 .parties{display:flex;gap:24px;margin:16px 0}.parties div{flex:1}.parties b{font-size:16px}table{width:100%;border-collapse:collapse}
 td,th{padding:6px 0;border-bottom:1px solid #ddd;text-align:left}.n{text-align:right}.m{color:#666;font-size:13px}@media print{a{display:none}}</style></head>
 <body>
-<h1>Receipt {{ o.code }}</h1>
-<p class="m">Paid {{ o.paid_at|when }}{% if o.payment_ref %}, payment reference {{ o.payment_ref }}{% endif %}. Status: {{ o.status }}.</p>
+<h1>{{ t('Receipt') }} {{ o.code }}</h1>
+<p class="m">{{ t('Paid') }} {{ o.paid_at|when }}{% if o.payment_ref %}, {{ t('payment reference') }} {{ o.payment_ref }}{% endif %}. {{ t('Status') }}: {{ status_label[o.status] }}.</p>
 <div class="parties">
-<div><span class="m">Sold by</span><br><b>{{ o.seller.garden_name or o.seller.display_name }}</b><br>{{ o.seller.display_name }}<br><span class="m">{{ o.seller.business_address or area_name(o.seller.area_key) }}{% if o.seller.care_phone %}<br>Care: {{ o.seller.care_phone }}{% endif %}</span></div>
-<div><span class="m">Marketplace</span><br><b>{{ config.LEGAL_NAME or 'Greeni' }}</b><br>&nbsp;<br><span class="m">{{ config.LEGAL_ADDRESS }}{% if config.SUPPORT_PHONE %}<br>Support: {{ config.SUPPORT_PHONE }}{% endif %}</span></div>
-<div><span class="m">Bought by</span><br><b>{{ o.buyer.display_name }}</b></div></div>
-<table><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr>
+<div><span class="m">{{ t('Sold by') }}</span><br><b>{{ o.seller.garden_name or o.seller.display_name }}</b><br>{{ o.seller.display_name }}<br><span class="m">{{ o.seller.business_address or area_name(o.seller.area_key) }}{% if o.seller.care_phone %}<br>{{ t('Customer care') }}: {{ o.seller.care_phone }}{% endif %}</span></div>
+<div><span class="m">{{ t('Marketplace') }}</span><br><b>{{ config.LEGAL_NAME or 'Greeni' }}</b><br>&nbsp;<br><span class="m">{{ config.LEGAL_ADDRESS }}{% if config.SUPPORT_PHONE %}<br>{{ t('Support') }}: {{ config.SUPPORT_PHONE }}{% endif %}</span></div>
+<div><span class="m">{{ t('Bought by') }}</span><br><b>{{ o.buyer.display_name }}</b></div></div>
+<table><tr><th>{{ t('Item') }}</th><th class="n">{{ t('Qty') }}</th><th class="n">{{ t('Price') }}</th><th class="n">{{ t('Amount') }}</th></tr>
 {% for it in o.items %}{% set q = it.weighed_qty if it.weighed_qty is not none else it.qty %}<tr><td>{{ it.item }}</td><td class="n">{{ q|qty }} {{ unit_short(it.unit) }}</td><td class="n">{{ rupees(it.price_paise) }}</td><td class="n">{{ rupees((q * it.price_paise)|round|int) }}</td></tr>{% endfor %}
-<tr><td colspan="3">Delivery (charged by Greeni)</td><td class="n">{{ rupees(o.delivery_fee_paise) }}</td></tr>
-{% if o.discount_paise %}<tr><td colspan="3">Coupon {{ o.promo_code }}</td><td class="n">−{{ rupees(o.discount_paise) }}</td></tr>{% endif %}
-{% if o.refunded_paise %}<tr><td colspan="3">Refunded</td><td class="n">−{{ rupees(o.refunded_paise) }}</td></tr>{% endif %}
+<tr><td colspan="3">{{ t('Delivery (charged by Greeni)') }}</td><td class="n">{{ rupees(o.delivery_fee_paise) }}</td></tr>
+{% if o.discount_paise %}<tr><td colspan="3">{{ t('Coupon') }} {{ o.promo_code }}</td><td class="n">−{{ rupees(o.discount_paise) }}</td></tr>{% endif %}
+{% if o.refunded_paise %}<tr><td colspan="3">{{ t('Refunded') }}</td><td class="n">−{{ rupees(o.refunded_paise) }}</td></tr>{% endif %}
 <tr><th colspan="3">{{ t('Total paid') }}</th><th class="n">{{ rupees(o.paid_paise - o.refunded_paise) }}</th></tr></table>
-<p class="m">Home-grown flowers sold by an individual grower through the Greeni marketplace. This is a receipt, not a tax invoice{% if o.seller.gstin %}; ask the grower for a GST invoice{% endif %}.</p>
-<p class="m">Use your browser's Print or Share to save it as a PDF.</p>
-<p><a href="{{ url_for('buyer.order', order_id=o.id) }}">Back to the order</a></p>
+<p class="m">{{ t('Home-grown flowers sold by an individual grower through the Greeni marketplace. This is a receipt, not a tax invoice.') }}{% if o.seller.gstin %} {{ t('Ask the grower for a GST invoice.') }}{% endif %}</p>
+<p class="m">{{ t("Use your browser's Print or Share to save it as a PDF.") }}</p>
+<p><a href="{{ url_for('buyer.order', order_id=o.id) }}">{{ t('Back to the order') }}</a></p>
 </body></html>

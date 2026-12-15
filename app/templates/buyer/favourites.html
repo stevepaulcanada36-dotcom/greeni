@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon, prod, empty with context %}
-{% block title %}Favourites · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = 'Favourites' %}{% include '_back.html' %}{% endblock %}
+{% block title %}{{ t('Favourites') }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = t('Favourites') %}{% include '_back.html' %}{% endblock %}
 {% block content %}
 <div class="sec pad"><h2>{{ t('Saved flowers') }}</h2></div>
 {% if live %}<div class="grid">{% for l, d in live %}{{ prod(l, d, eta) }}{% endfor %}</div>
@@ -9,5 +9,5 @@
 <div class="card">{% for l, d in gone %}<div class="cartrow"><div class="t"><b>{{ l.item }}</b><div class="mute">{{ l.seller.shop_name }}</div></div><a class="btn sm ghost" href="{{ url_for('buyer.seller_page', user_id=l.seller_id) }}">{{ t('Visit garden') }}</a></div>{% endfor %}</div>{% endif %}
 <div class="sec pad"><h2>{{ t('Gardens you follow') }}</h2></div>
 {% if gardens %}<div class="card">{% for g in gardens %}<a class="cartrow" href="{{ url_for('buyer.seller_page', user_id=g.id) }}"><span class="avatar">{{ g.shop_name[0] }}</span><div class="t"><b>{{ g.shop_name }}</b><div class="mute">{{ area_name(g.area_key).split(',')[0] }}</div></div>{{ icon('chev') }}</a>{% endfor %}</div>
-{% else %}<p class="mute pad">Follow a garden to hear when its flowers are ready.</p>{% endif %}
+{% else %}<p class="mute pad">{{ t('Follow a garden to hear when its flowers are ready.') }}</p>{% endif %}
 {% endblock %}

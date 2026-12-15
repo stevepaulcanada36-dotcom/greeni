@@ -368,11 +368,13 @@ def new_post():
                      photo=photo, listing_id=listing.id if listing else None, ready_on=ready_on)
             db.session.add(p)
             db.session.flush()
-            label = {'ready': 'has fresh', 'growing': 'shared what is blooming', 'tip': 'shared a garden tip'}[kind]
-            what = f' {listing.item}' if listing and kind == 'ready' else ''
+            shop = current_user.shop_name      # followers see the shop, never the grower's own name
+            if kind == 'ready':
+                text = f'{shop} has fresh {listing.item}.' if listing else f'{shop} has fresh flowers ready.'
+            else:
+                text = f'{shop} shared what is blooming.' if kind == 'growing' else f'{shop} shared a garden tip.'
             for fol in Follow.query.filter_by(seller_id=current_user.id):
-                notify(db.session.get(User, fol.follower_id),
-                       f'{current_user.display_name} {label}{what}.', f'/post/{p.id}')
+                notify(db.session.get(User, fol.follower_id), text, f'/post/{p.id}')
             db.session.commit()
             flash('Posted. It shows as a story in the shop for 24 hours.')
             return redirect(url_for('seller.posts'))

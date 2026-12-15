@@ -1,6 +1,6 @@
-{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, status, photo, empty with context %}
-{% block title %}Orders · Greeni{% endblock %}
-{% block header %}<header class="hdr"><h1>{{ t('Your orders') }}</h1></header>{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import icon, csrf, status, photo, empty, lang_menu with context %}
+{% block title %}{{ t('Orders') }} · Greeni{% endblock %}
+{% block header %}<header class="hdr"><div class="row1"><h1 style="flex:1">{{ t('Your orders') }}</h1>{{ lang_menu() }}</div></header>{% endblock %}
 {% block content %}
 {% for o in orders %}
 <div class="ocard">

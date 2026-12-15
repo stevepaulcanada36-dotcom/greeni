@@ -1,13 +1,13 @@
 {% extends 'base.html' %}{% from 'macros.html' import icon, prod, empty with context %}
-{% block title %}Search · Greeni{% endblock %}
+{% block title %}{{ t('Search') }} · Greeni{% endblock %}
 {% block header %}{% set autofocus = not q %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
 {% with keep={'q': q} %}{% include 'buyer/_facets.html' %}{% endwith %}
 {% if q or facets %}
-<div class="sec pad"><h2>{{ items|length }} result{{ 's' if items|length != 1 }}{% if q %} for "{{ q }}"{% endif %}</h2></div>
+<div class="sec pad"><h2>{% set n = items|length %}{% if q %}{{ t('1 result for "{q}"', q=q) if n == 1 else t('{n} results for "{q}"', n=n, q=q) }}{% else %}{{ t('1 result') if n == 1 else t('{n} results', n=n) }}{% endif %}</h2></div>
 {% if items %}<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
 {% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.search', q=q or None, page=page + 1, **facets) }}">{{ t('Show more') }}</a></p>{% endif %}
-{% else %}{% call empty('No match nearby', 'Try another name, like "keerai" or "banana", or check back after the morning harvest.') %}{% endcall %}{% endif %}
+{% else %}{% call empty('No match nearby', 'Try another name, like "malli" or "rose", or check back after the morning harvest.') %}{% endcall %}{% endif %}
 {% endif %}
 {% if popular %}
 <div class="sec pad"><h2>{{ t('Available near you') }}</h2></div>

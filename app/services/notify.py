@@ -11,9 +11,10 @@ log = logging.getLogger(__name__)
 class InAppSender:
     """The bell in the app, plus a Web Push to the user's phones when push is set up."""
     def send(self, user, text, url):
-        db.session.add(Notification(user_id=user.id, text=text[:200], url=url))
+        db.session.add(Notification(user_id=user.id, text=text[:200], url=url))   # English; shown translated
         from . import push
-        push.queue(user, text, url)
+        from .. import i18n
+        push.queue(user, i18n.for_user(user, text), url)     # a phone alert: in the recipient's language now
 
 
 class SmsSender:

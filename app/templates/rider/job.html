@@ -1,76 +1,76 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon, stars, timeline with context %}
 {% block title %}{{ o.code }} · Greeni Rider{% endblock %}
-{% block header %}{% set partner_title = status_label[o.status] %}{% set partner_sub = o.code ~ ' · earn ' ~ rupees(fee) ~ (' · ' ~ trip ~ ' km trip' if trip else '') %}{% include '_partner.html' %}{% endblock %}
+{% block header %}{% set partner_title = status_label[o.status] %}{% set partner_sub = o.code ~ ' · ' ~ t('earn {amount}', amount=rupees(fee)) ~ (' · ' ~ t('{n} km trip', n=trip) if trip else '') %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="job"><div class="route">
-<div style="{{ 'opacity:.5' if o.status != 'rider' }}"><b>Pickup · {{ o.seller.shop_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>
-<div style="{{ 'opacity:.5' if o.status not in ('picked',) }}"><b>Drop · {{ o.buyer.display_name }}</b><div class="mute">{{ area_name(o.drop_area) }}{% if o.status == 'picked' %} · {{ o.address_note }}{% endif %}</div></div>
-</div><span class="row" style="gap:6px">{% if config.CALL_BRIDGE_NUMBER %}<a class="tag" href="tel:{{ config.CALL_BRIDGE_NUMBER }}" title="Dial, then enter order number {{ o.id }}">{{ icon('phone') }} Call via Greeni</a>{% endif %}<a class="tag" href="{{ url_for('support.chat', order_id=o.id) }}">{{ icon('chat') }} Chat</a></span></div>
+<div style="{{ 'opacity:.5' if o.status != 'rider' }}"><b>{{ t('Pickup') }} · {{ o.seller.shop_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>
+<div style="{{ 'opacity:.5' if o.status not in ('picked',) }}"><b>{{ t('Drop') }} · {{ o.buyer.display_name }}</b><div class="mute">{{ area_name(o.drop_area) }}{% if o.status == 'picked' %} · {{ o.address_note }}{% endif %}</div></div>
+</div><span class="row" style="gap:6px">{% if config.CALL_BRIDGE_NUMBER %}<a class="tag" href="tel:{{ config.CALL_BRIDGE_NUMBER }}" title="{{ t('Dial, then enter order number {n}', n=o.id) }}">{{ icon('phone') }} {{ t('Call via Greeni') }}</a>{% endif %}<a class="tag" href="{{ url_for('support.chat', order_id=o.id) }}">{{ icon('chat') }} {{ t('Chat') }}</a></span></div>
 
 {% if collecting %}
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<h2>Collect from {{ collecting.from_rider.display_name }}</h2>
-<p class="mute">Meet {{ collecting.from_rider.display_name }} ({{ collecting.from_rider.phone }}), check the flowers, take a photo and enter the 4-digit handover code they give you. Then the delivery is yours.</p>
-<label for="code">Handover code</label><input id="code" name="code" inputmode="numeric" maxlength="4" required style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
-<label for="condition">State of the flowers</label><input id="condition" name="condition" required placeholder="Fresh, 2 strings crushed, wet..." maxlength="200">
-<label for="hphoto">{{ icon('camera') }} Photo of the flowers as you receive them</label><input id="hphoto" name="photo" type="file" accept="image/*" capture="environment" required>
-<button class="btn wide" name="action" value="take_over" style="margin-top:12px">I have the flowers</button>
+<h2>{{ t('Collect from {name}', name=collecting.from_rider.display_name) }}</h2>
+<p class="mute">{{ t('Meet {name} ({phone}), check the flowers, take a photo and enter the 4-digit handover code they give you. Then the delivery is yours.', name=collecting.from_rider.display_name, phone=collecting.from_rider.phone) }}</p>
+<label for="code">{{ t('Handover code') }}</label><input id="code" name="code" inputmode="numeric" maxlength="4" required style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
+<label for="condition">{{ t('State of the flowers') }}</label><input id="condition" name="condition" required placeholder="{{ t('Fresh, 2 strings crushed, wet...') }}" maxlength="200">
+<label for="hphoto">{{ icon('camera') }} {{ t('Photo of the flowers as you receive them') }}</label><input id="hphoto" name="photo" type="file" accept="image/*" capture="environment" required>
+<button class="btn wide" name="action" value="take_over" style="margin-top:12px">{{ t('I have the flowers') }}</button>
 </form>
 {% elif o.status in ('incident', 'handover') %}
 <div class="card" style="border-left:4px solid var(--red)"><h2>{{ status_label[o.status] }}</h2>
-{% if incident %}<p>{{ kinds[incident.kind] }}{% if incident.note %}: {{ incident.note }}{% endif %}</p>{% endif %}
-{% if o.status == 'handover' and incident %}<p>{{ incident.to_rider.display_name }} ({{ incident.to_rider.phone }}) is coming for the flowers. Give them this code once they have the flowers:</p>
+{% if incident %}<p>{{ kinds[incident.kind]|t }}{% if incident.note %}: {{ incident.note }}{% endif %}</p>{% endif %}
+{% if o.status == 'handover' and incident %}<p>{{ t('{name} ({phone}) is coming for the flowers. Give them this code once they have the flowers:', name=incident.to_rider.display_name, phone=incident.to_rider.phone) }}</p>
 <p style="font-size:30px;letter-spacing:.5em;font-weight:800;text-align:center">{{ incident.handover_code }}</p>
-{% else %}<p class="mute">Support will call you. Keep the flowers cool and safe until then.</p>{% endif %}
+{% else %}<p class="mute">{{ t('Support will call you. Keep the flowers cool and safe until then.') }}</p>{% endif %}
 </div>
 {% elif o.status == 'rider' %}
-{% if not o.rider_at_seller_at %}<form method="post" class="card row">{{ csrf() }}<span style="flex:1">At the grower's?</span><button class="btn sm ghost" name="action" value="arrived">{{ t("I've arrived") }}</button></form>
-{% else %}<p class="mute">Arrived at the grower {{ o.rider_at_seller_at|when }}.</p>{% endif %}
+{% if not o.rider_at_seller_at %}<form method="post" class="card row">{{ csrf() }}<span style="flex:1">{{ t("At the grower's?") }}</span><button class="btn sm ghost" name="action" value="arrived">{{ t("I've arrived") }}</button></form>
+{% else %}<p class="mute">{{ t('Arrived at the grower {when}.', when=o.rider_at_seller_at|when) }}</p>{% endif %}
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
-<h2>{{ icon('scale') }} Count or weigh at pickup</h2>
-<p class="mute">Weigh loose flowers on your stamped scale; count strings, pieces and bunches. Show the seller, then enter what you found. The buyer pays only for that.</p>
-{% for it in o.items %}<label for="w{{ it.id }}">{{ it.item }}: ordered {{ it.qty|qty }} {{ unit_short(it.unit) }}</label>
+<h2>{{ icon('scale') }} {{ t('Count or weigh at pickup') }}</h2>
+<p class="mute">{{ t('Weigh loose flowers on your stamped scale; count strings, pieces and bunches. Show the seller, then enter what you found. The buyer pays only for that.') }}</p>
+{% for it in o.items %}<label for="w{{ it.id }}">{{ it.item }}: {{ t('ordered {n}', n=(it.qty|qty) ~ ' ' ~ unit_short(it.unit)) }}</label>
 <input id="w{{ it.id }}" name="w{{ it.id }}" type="number" step="0.01" min="0" value="{{ it.qty|qty }}" required inputmode="decimal">{% endfor %}
-<label for="photo">{{ icon('camera') }} Photo of the scale reading or the counted flowers</label>
+<label for="photo">{{ icon('camera') }} {{ t('Photo of the scale reading or the counted flowers') }}</label>
 <input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
-{% if not o.seller.home_checked %}<label for="home_photo">{{ icon('camera') }} First order from this grower: photo of the garden or tree</label>
+{% if not o.seller.home_checked %}<label for="home_photo">{{ icon('camera') }} {{ t('First order from this grower: photo of the garden or tree') }}</label>
 <input id="home_photo" name="home_photo" type="file" accept="image/*" capture="environment" required>{% endif %}
 <label for="pickup_code">{{ t("Pickup code from the seller's app") }}</label>
-<input id="pickup_code" name="pickup_code" inputmode="numeric" maxlength="4" required placeholder="4 digits" style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
+<input id="pickup_code" name="pickup_code" inputmode="numeric" maxlength="4" required placeholder="{{ t('4 digits') }}" style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
 <button class="btn wide" name="action" value="pickup" style="margin-top:14px">{{ t('Seller agreed · Picked up') }}</button>
 </form>
-<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Flowers not as listed?</summary>
-<form method="post" style="margin-top:10px">{{ csrf() }}<input name="reason" placeholder="Spoiled, wrong item, far less than ordered" aria-label="Reason"><button class="btn warn wide" name="action" value="refuse" style="margin-top:10px">Refuse pickup (buyer refunded)</button></form></details>
+<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">{{ t('Flowers not as listed?') }}</summary>
+<form method="post" style="margin-top:10px">{{ csrf() }}<input name="reason" placeholder="{{ t('Spoiled, wrong item, far less than ordered') }}" aria-label="{{ t('Reason') }}"><button class="btn warn wide" name="action" value="refuse" style="margin-top:10px">{{ t('Refuse pickup (buyer refunded)') }}</button></form></details>
 {% elif o.status == 'picked' %}
-{% if not o.rider_at_buyer_at %}<form method="post" class="card row">{{ csrf() }}<span style="flex:1">At the buyer's door?</span><button class="btn sm ghost" name="action" value="arrived">{{ t("I've arrived") }}</button></form>
-{% else %}<p class="mute">Arrived at the door {{ o.rider_at_buyer_at|when }}.</p>{% endif %}
+{% if not o.rider_at_buyer_at %}<form method="post" class="card row">{{ csrf() }}<span style="flex:1">{{ t("At the buyer's door?") }}</span><button class="btn sm ghost" name="action" value="arrived">{{ t("I've arrived") }}</button></form>
+{% else %}<p class="mute">{{ t('Arrived at the door {when}.', when=o.rider_at_buyer_at|when) }}</p>{% endif %}
 <form method="post" class="card">{{ csrf() }}
-<h2>Hand over and enter the code</h2>
-<p class="mute">Ask {{ o.buyer.display_name }} for the 4-digit code shown in their app.</p>
+<h2>{{ t('Hand over and enter the code') }}</h2>
+<p class="mute">{{ t('Ask {name} for the 4-digit code shown in their app.', name=o.buyer.display_name) }}</p>
 <input id="otp" name="otp" inputmode="numeric" maxlength="4" required aria-label="{{ t("Buyer's 4-digit code") }}" style="font-size:26px;letter-spacing:.5em;text-align:center;font-weight:700">
 <button class="btn wide" name="action" value="deliver" style="margin-top:12px">{{ t('Complete delivery') }}</button>
 </form>
-{% if o.delivery_code_tries %}<p class="mute" style="margin-top:8px">{{ o.delivery_code_tries }} wrong code{{ 's' if o.delivery_code_tries != 1 }} so far. After {{ max_tries }} the order locks and support takes over.</p>{% endif %}
-<details class="card" {{ 'open' if wait_left is not none }}><summary style="cursor:pointer;font-weight:700">Buyer not answering?</summary>
+{% if o.delivery_code_tries %}<p class="mute" style="margin-top:8px">{{ t('1 wrong code so far.') if o.delivery_code_tries == 1 else t('{n} wrong codes so far.', n=o.delivery_code_tries) }} {{ t('After {n} the order locks and support takes over.', n=max_tries) }}</p>{% endif %}
+<details class="card" {{ 'open' if wait_left is not none }}><summary style="cursor:pointer;font-weight:700">{{ t('Buyer not answering?') }}</summary>
 {% if wait_left is none %}
-<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">Call the buyer at least twice, then tell us. We message them at once and start a timer.</p>
-<label for="calls">Calls made</label><input id="calls" name="calls" type="number" min="2" max="10" value="2" required>
-<button class="btn sm" name="action" value="report_absent" style="margin-top:10px">I'm at the door; start the wait</button></form>
+<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">{{ t('Call the buyer at least twice, then tell us. We message them at once and start a timer.') }}</p>
+<label for="calls">{{ t('Calls made') }}</label><input id="calls" name="calls" type="number" min="2" max="10" value="2" required>
+<button class="btn sm" name="action" value="report_absent" style="margin-top:10px">{{ t("I'm at the door; start the wait") }}</button></form>
 {% elif wait_left > 0 %}
-<p class="mute" style="margin-top:10px">The buyer has been messaged. Please wait <b>{{ wait_left }} more minute{{ 's' if wait_left != 1 }}</b> and keep calling. Refresh this page when the time is up.</p>
+<p class="mute" style="margin-top:10px">{{ t('The buyer has been messaged.') }} <b>{{ t('Please wait 1 more minute') if wait_left == 1 else t('Please wait {n} more minutes', n=wait_left) }}</b> {{ t('and keep calling. Refresh this page when the time is up.') }}</p>
 {% else %}
-<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">You waited and called {{ o.absent_calls }} times. The buyer can still dispute this; an admin will check.</p><button class="btn warn wide" name="action" value="absent">Mark buyer not home</button></form>
+<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">{{ t('You waited and called {n} times. The buyer can still dispute this; an admin will check.', n=o.absent_calls) }}</p><button class="btn warn wide" name="action" value="absent">{{ t('Mark buyer not home') }}</button></form>
 {% endif %}</details>
-<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Problem on the way?</summary>
+<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">{{ t('Problem on the way?') }}</summary>
 <form method="post" enctype="multipart/form-data" style="margin-top:10px">{{ csrf() }}
-<p class="mute">Breakdown, accident, damaged flowers, can't find the address, or the buyer is here but can't show the code. Support takes over and calls you.</p>
-<label for="ikind">What happened</label><select id="ikind" name="kind">{% for k, v in kinds.items() %}<option value="{{ k }}">{{ v|t }}</option>{% endfor %}</select>
-<label for="inote">Details</label><input id="inote" name="note" maxlength="300">
-<label for="iphoto">{{ icon('camera') }} Photo (optional)</label><input id="iphoto" name="photo" type="file" accept="image/*" capture="environment">
-<button class="btn warn wide" name="action" value="incident" style="margin-top:10px">Tell support</button></form></details>
+<p class="mute">{{ t("Breakdown, accident, damaged flowers, can't find the address, or the buyer is here but can't show the code. Support takes over and calls you.") }}</p>
+<label for="ikind">{{ t('What happened') }}</label><select id="ikind" name="kind">{% for k, v in kinds.items() %}<option value="{{ k }}">{{ v|t }}</option>{% endfor %}</select>
+<label for="inote">{{ t('Details') }}</label><input id="inote" name="note" maxlength="300">
+<label for="iphoto">{{ icon('camera') }} {{ t('Photo (optional)') }}</label><input id="iphoto" name="photo" type="file" accept="image/*" capture="environment">
+<button class="btn warn wide" name="action" value="incident" style="margin-top:10px">{{ t('Tell support') }}</button></form></details>
 {% elif o.status in ('delivered','settled','disputed') %}
-<div class="card row">{{ icon('shield') }}<div style="flex:1"><b>{{ t('Delivered') }}</b><div class="mute">Your {{ rupees(fee) }} is paid when the buyer's check window ends.</div></div></div>
-{% if not rated and not o.buyer_absent %}<form method="post" class="card">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button class="btn wide" name="action" value="rate" style="margin-top:10px">Send and find next job</button></form>{% endif %}
+<div class="card row">{{ icon('shield') }}<div style="flex:1"><b>{{ t('Delivered') }}</b><div class="mute">{{ t("Your {amount} is paid when the buyer's check window ends.", amount=rupees(fee)) }}</div></div></div>
+{% if not rated and not o.buyer_absent %}<form method="post" class="card">{{ csrf() }}<label>{{ t('Rate the buyer') }}</label>{{ stars('stars') }}<button class="btn wide" name="action" value="rate" style="margin-top:10px">{{ t('Send and find next job') }}</button></form>{% endif %}
 <div class="pad"><a class="btn wide" href="{{ url_for('rider.jobs') }}">{{ t('Back to jobs') }}</a></div>
 {% endif %}
 <details class="card"><summary style="cursor:pointer;font-weight:700">{{ t('Timeline') }}</summary><div style="margin-top:12px">{{ timeline(o) }}</div></details>

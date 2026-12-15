@@ -5,10 +5,10 @@
 {% set cover = (groups.values()|list|sum(start=[]))|selectattr('photo')|first %}{% set shoplink = url_for('buyer.shop', handle=s.shop_handle) if s.shop_handle else url_for('buyer.seller_page', user_id=s.id) %}<section class="shead{{ ' cover' if cover }}">
 {% if cover %}<div class="cov" role="img" aria-label="{{ cover.item }} from {{ s.shop_name }}" style="--cov:url('{{ url_for('media', name=cover.photo) }}')"></div>{% endif %}
 <div class="row" style="align-items:flex-start"><div style="flex:1"><span class="tag kadai">{{ t('Poo Kadai') }}</span><h1>{{ s.shop_name }}</h1><div class="sub">{% if s.shop_handle %}@{{ s.shop_handle }} · {% endif %}{{ area_name(s.area_key).split(',')[0] }}</div>{% if s.garden_about %}<p class="mute" style="margin:6px 0 0">{{ s.garden_about }}</p>{% endif %}</div>
-{% if rating[0] and sales >= 5 %}<div style="text-align:center"><span class="rate" style="font-size:15px;padding:4px 8px">{{ icon('star') }} {{ rating[0] }}</span><div class="mute" style="font-size:12px;margin-top:3px">{{ rating[1] }} ratings</div></div>{% else %}<span class="tag g">{{ s.seller_badge() }}</span>{% endif %}</div>
-<div class="meta"><span class="nowrap">{{ icon('clock') }} {{ eta }} min</span><span class="dot nowrap">{{ dist }} km</span><span class="dot nowrap">{{ followers }} follower{{ 's' if followers != 1 }}</span></div>
-{% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" style="margin-top:12px">{{ csrf() }}<button class="btn sm {{ 'light' if followed else 'ghost' }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ icon('heart') }} {{ 'Following' if followed else 'Follow for harvest alerts' }}</button></form>{% endif %}
-<div class="trust">{{ icon('shield') }}<span>{% if s.home_checked %}A Greeni rider has seen this garden.{% else %}Garden check happens on the first pickup.{% endif %} Payouts go to a UPI name matching the profile.</span></div>
+{% if rating[0] and sales >= 5 %}<div style="text-align:center"><span class="rate" style="font-size:15px;padding:4px 8px">{{ icon('star') }} {{ rating[0] }}</span><div class="mute" style="font-size:12px;margin-top:3px">{{ t('{n} ratings', n=rating[1]) }}</div></div>{% else %}<span class="tag g">{{ s.seller_badge()|tx }}</span>{% endif %}</div>
+<div class="meta">{% if far %}<span class="nowrap">{{ icon('pin') }} {{ t('Outside your delivery area') }}</span>{% else %}<span class="nowrap">{{ icon('clock') }} {{ t('{n} min', n=eta) }}</span><span class="dot nowrap">{{ t('{n} km', n=dist) }}</span>{% endif %}<span class="dot nowrap">{{ t('1 follower') if followers == 1 else t('{n} followers', n=followers) }}</span></div>
+{% if s.id != current_user.id %}<form method="post" action="{{ url_for('buyer.follow', user_id=s.id) }}" style="margin-top:12px">{{ csrf() }}<button class="btn sm {{ 'light' if followed else 'ghost' }}" aria-pressed="{{ 'true' if followed else 'false' }}">{{ icon('heart') }} {{ t('Following') if followed else t('Follow for harvest alerts') }}</button></form>{% endif %}
+<div class="trust">{{ icon('shield') }}<span>{% if s.home_checked %}{{ t('A Greeni rider has seen this garden.') }}{% else %}{{ t('Garden check happens on the first pickup.') }}{% endif %} {{ t('Payouts go to a UPI name matching the profile.') }}</span></div>
 </section>
 {# The menu: search in this shop, section chips that stay on screen, bestsellers, then each section #}
 <form method="get" action="{{ shoplink }}" class="shopsearch" role="search"><input name="q" value="{{ q }}" placeholder="{{ t('Search in this Poo Kadai') }}" aria-label="{{ t('Search in this Poo Kadai') }}">{% if q %}<a href="{{ shoplink }}" class="mute">{{ t('Clear') }}</a>{% endif %}</form>
@@ -16,7 +16,7 @@
 {% macro menu_row(l) %}{% set gone = l.qty_available <= 0 %}
 <div class="mi{{ ' soldout' if gone }}"><div class="txt"><h3 style="display:inline">{{ l.item }}</h3>
 <div class="price" style="margin-top:4px">{{ rupees(l.price_paise) }} <span class="mute" style="font-weight:500">/ {{ t(unit_label(l.unit)) }}</span></div>
-<p>{% if l.colour %}{{ t(colour_label(l.colour)) }} · {% endif %}{% if l.harvest_date %}{{ t('Picked today') if l.harvest_date == today() else t('Picked {d}', d=l.harvest_date.strftime('%d %b')) }}{% endif %}{% if l.use_list %} · {{ l.use_list|map('use_label')|map('t')|join(', ') }}{% endif %}</p>
+<p>{% if l.colour %}{{ t(colour_label(l.colour)) }} · {% endif %}{% if l.harvest_date %}{{ t('Picked today') if l.harvest_date == today() else t('Picked {d}', d=date_short(l.harvest_date)) }}{% endif %}{% if l.use_list %} · {{ l.use_list|map('use_label')|map('t')|join(', ') }}{% endif %}</p>
 {% if l.note %}<p class="mute">{{ l.note }}</p>{% endif %}</div>
 <div class="pic"><a class="img" href="{{ url_for('buyer.item', listing_id=l.id) }}" style="display:block">{{ photo(l.photo, l.item) }}</a>{% if gone %}<span class="sold">{{ t('Sold out') }}</span>{% elif s.id != current_user.id %}{{ add_button(l) }}{% endif %}</div></div>
 {% endmacro %}
@@ -28,8 +28,8 @@
 {% if reviews %}<div class="sec pad"><h2>{{ t('What buyers said') }}</h2></div>
 <div class="card">{% for r in reviews %}<div class="cartrow"><span class="rate">{{ icon('star') }} {{ r.stars }}</span><div class="t">{{ r.note or 'No comment' }}</div><span class="mute">{{ r.created_at|when }}</span></div>{% endfor %}</div>{% endif %}
 <details class="card"><summary style="cursor:pointer"><b>{{ t('Seller details') }}</b></summary>
-<p style="margin-top:8px">{{ s.shop_name }} is run by {{ s.verified_name or s.display_name }}, the seller.</p>
-{% if s.business_address %}<p class="mute">Address: {{ s.business_address }}</p>{% endif %}
-<p class="mute">Customer care: {{ s.care_phone or 'through Greeni Help' }}. Complaints go to Greeni support, who reply within 48 hours.</p>
-<p class="mute">Greeni is the marketplace; this grower is the seller. <a href="{{ url_for('support.legal', page='ranking') }}">How growers are ordered</a></p></details>
+<p style="margin-top:8px">{{ t('{shop} is run by {name}, the seller.', shop=s.shop_name, name=s.verified_name or s.display_name) }}</p>
+{% if s.business_address %}<p class="mute">{{ t('Address') }}: {{ s.business_address }}</p>{% endif %}
+<p class="mute">{{ t('Customer care') }}: {{ s.care_phone or t('through Greeni Help') }}. {{ t('Complaints go to Greeni support, who reply within 48 hours.') }}</p>
+<p class="mute">{{ t('Greeni is the marketplace; this grower is the seller.') }} <a href="{{ url_for('support.legal', page='ranking') }}">{{ t('How growers are ordered') }}</a></p></details>
 {% endblock %}
