@@ -24,6 +24,7 @@ class User(UserMixin, db.Model):
     name = db.Column(db.String(80), default='')
     area_key = db.Column(db.String(40))
     mode = db.Column(db.String(8), default='buy')  # buy | sell | ride
+    lang = db.Column(db.String(2))                 # en | ta (None: the cookie, else English)
     is_admin = db.Column(db.Boolean, default=False)     # can open the admin pages; staff_role says what they may do
     staff_role = db.Column(db.String(12))                # support | operations | admin (empty + is_admin = admin)
     is_banned = db.Column(db.Boolean, default=False)
@@ -36,7 +37,8 @@ class User(UserMixin, db.Model):
     home_checked = db.Column(db.Boolean, default=False)
     seller_strikes = db.Column(db.Integer, default=0)
     # Seller application and verification record
-    garden_name = db.Column(db.String(80))
+    garden_name = db.Column(db.String(80))           # the shop's public name ("Malli Mood"), shown instead of the person
+    shop_handle = db.Column(db.String(24), unique=True)  # @mallimood: lowercase letters, digits, dots, underscores
     garden_about = db.Column(db.String(300))
     business_address = db.Column(db.String(200))    # the address shown to buyers as the law asks: a shop, stall or
                                                     # pickup point the grower chooses, never assumed to be home
@@ -69,6 +71,12 @@ class User(UserMixin, db.Model):
     @property
     def display_name(self):
         return self.name or ('User ' + self.phone[-4:])
+
+    @property
+    def shop_name(self):
+        """What buyers see for a grower: their shop's name, not the person. The verified legal name stays in
+        the shop page's Seller details, as the e-commerce rules require."""
+        return self.garden_name or self.display_name
 
     @property
     def role(self):

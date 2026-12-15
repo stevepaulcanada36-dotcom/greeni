@@ -55,6 +55,17 @@ PHOTOS = {
 }
 
 
+# Each sample grower's Poo Kadai: the shop buyers see, with its @handle and a line about it.
+SHOPS = {
+    '9000000001': ('Malli Mood', 'mallimood', 'Terrace jasmine and samanthi from RS Puram, strung by hand every morning.'),
+    '9000000002': ('Kanaka Corner', 'kanakacorner', 'Kanakambaram and roses from a Saibaba Colony backyard.'),
+    '9000000003': ('Sevanthi Studio', 'sevanthistudio', 'Chrysanthemum and pooja leaves, grown in pots in Gandhipuram.'),
+    '9000000004': ('Thulasi Thottam', 'thulasithottam', 'Tulsi, vilvam and nandiyavattai for daily pooja.'),
+    '9000000011': ('Madurai Malli Club', 'maduraimalli', 'Madurai malli and arali from a Mylapore terrace, near the temple.'),
+    '9000000012': ('Adyar Blooms', 'adyarblooms', 'Marigold and hibiscus from an Adyar garden.'),
+    '9000000013': ('Anna Nagar Poo Spot', 'poospot', 'Roses and sampangi, picked in the evening for the next morning.'),
+}
+
 # Sample flowers' type and colour, as a grower would pick them in the listing form.
 FACETS = {
     'Jasmine (malli)': ('jasmine', 'white'), 'Jasmine (Madurai malli)': ('jasmine', 'white'), 'Mullai': ('mullai', 'white'),
@@ -121,12 +132,33 @@ def _seed_extras(buyer):
                            note='14, 2nd Street, near the Ayyappan temple', is_default=True))
 
 
+def _name_sample_shops():
+    """Give sample growers seeded before Poo Kadai shops existed their shop name and @handle; never overwrites."""
+    named = 0
+    for phone, (name, handle, about) in SHOPS.items():
+        u = User.query.filter_by(phone=phone).first()
+        if u is None or u.shop_handle or User.query.filter_by(shop_handle=handle).first():
+            continue
+        u.garden_name = u.garden_name or name
+        u.garden_about = u.garden_about or about
+        u.shop_handle = handle
+        named += 1
+    if named:
+        db.session.commit()
+    return named
+
+
 def seed():
     if User.query.filter_by(phone='9000000001').first():
-        return 'Sample data already there.'
+        named = _name_sample_shops()
+        return f'Sample data already there; named {named} sample shop(s).' if named else 'Sample data already there.'
     for phone, name, area, items in SELLERS:
         u = User(phone=phone, name=name, area_key=area, seller_status='active', mode='sell',
                  upi_id=name.split()[0].lower() + '@okbank', upi_name=name, home_checked=True)
+        shop = SHOPS.get(phone)
+        if shop:
+            u.garden_name, u.shop_handle, u.garden_about = shop
+        u.verified_name = name
         db.session.add(u)
         for i, (item, cat, unit, price, qty, _colour, uses) in enumerate(items):
             db.session.add(Listing(seller=u, item=item, category=cat, unit=unit, price_paise=price * 100,
