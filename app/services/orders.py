@@ -177,7 +177,7 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
     dist = distance_km(seller.area_key, drop_area)
     if dist is None or dist > cfg.get('radius_km'):
         raise FlowError(f"This seller is outside {cfg.get('radius_km')} km of {area_name(drop_area)}.")
-    order = Order(buyer=buyer, seller=seller, slot=slot if slot in ('now', 'morning') else 'now',
+    order = Order(buyer=buyer, seller=seller, slot=slot if slot in ('now', 'morning', 'evening') else 'now',
                   drop_area=drop_area, address_note=(address_note or '').strip()[:200],
                   commission_pct=cfg.get('commission_pct'), gateway_pct=cfg.get('gateway_pct'),
                   delivery_fee_paise=strategies.delivery_fee_paise(seller.area_key, drop_area),
@@ -213,6 +213,12 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
     db.session.flush()                     # an id for the stock record
     for listing, qty, _ in lines:          # held while the buyer pays; cancel() gives it back
         _take_stock(listing, qty, order)
+    if order.slot != 'now':                # a place in that delivery window, in this same transaction
+        from . import windows
+        try:
+            windows.reserve(order, order.slot, drop_area, for_date=for_date)
+        except windows.WindowFull as e:
+            raise FlowError(str(e))
     _log(order, buyer, 'Order created')
     if commit:
         db.session.commit()
@@ -301,6 +307,8 @@ def cancel(order, actor, reason):
     was = order.status
     _move(order, was, 'cancelled', cancelled_at=utcnow(), cancel_reason=reason)
     _restock(order)
+    from . import windows
+    windows.release(order)                 # its delivery-window place goes back, once
     if was != 'pending_payment':
         refund = order.paid_paise - order.refunded_paise
         if refund > 0:
@@ -698,6 +706,8 @@ def sweep(now=None):
     done += escalate_overdue(now)          # support requests past their 48-hour or one-month deadline
     from .ratelimit import forget_old
     forget_old(now)
+    from . import retention
+    retention.run(now)                     # the deletion periods the privacy page promises
     db.session.commit()
     from .gateway_events import retry_unfinished
     done += retry_unfinished(now)          # webhook events that failed or were cut off by a crash

@@ -13,6 +13,7 @@ from ..services import payments
 from ..services import photos
 from ..services import settings as cfg
 from ..services import strategies
+from ..services import windows
 from ..services import ratelimit
 from ..services.reviews import ReviewError
 from .common import get_order, needs_profile, to_float
@@ -235,6 +236,29 @@ def _sold_counts():
                 .filter(Order.status.in_(('delivered', 'settled'))).group_by(OrderItem.listing_id).all())
 
 
+def facets():
+    """The flower and colour the buyer chose (unknown values ignored), to filter by and to keep in links."""
+    out = {}
+    t, c = request.args.get('type'), request.args.get('colour')
+    if t in catalog.FLOWER_TYPE_LABEL:
+        out['type'] = t
+    if c in catalog.COLOUR_LABEL:
+        out['colour'] = c
+    return out
+
+
+def facet_lists():
+    return {'flower_types': catalog.FLOWER_TYPES, 'colours': catalog.COLOURS}
+
+
+def apply_facets(items, f):
+    if 'type' in f:
+        items = [x for x in items if x[0].flower_type == f['type']]
+    if 'colour' in f:
+        items = [x for x in items if x[0].colour == f['colour']]
+    return items
+
+
 def sort_items(items, how):
     """Sort options from the filter sheet (like the Grub/Uber Eats filter screen)."""
     fresh = lambda l: -(l.harvest_date.toordinal() if l.harvest_date else 0)
@@ -262,7 +286,8 @@ def collection(slug):
     spec = FLOWER_COLLECTIONS.get(slug)
     if spec is None:
         abort(404)
-    items = [x for x in _nearby_listings() if spec['use'] in x[0].use_list]
+    fc = facets()
+    items = apply_facets([x for x in _nearby_listings() if spec['use'] in x[0].use_list], fc)
     sort = request.args.get('s', 'near')
     if sort not in dict(SORTS):
         sort = 'near'
@@ -273,7 +298,7 @@ def collection(slug):
     favs = {f.listing_id for f in Favourite.query.filter_by(user_id=current_user.id)}
     return render_template('buyer/collection.html', collection=spec, items=items, favs=favs,
                            eta=eta_minutes, sort=sort, sorts=SORTS, page=page, more=more,
-                           collections=list(FLOWER_COLLECTIONS.values()))
+                           collections=list(FLOWER_COLLECTIONS.values()), facets=fc, **facet_lists())
 
 
 def again_items(nearby, limit=8):
@@ -298,7 +323,8 @@ def home():
     # Curated shelf is separate from the chosen category/filter results.
     fresh_today = sort_items([x for x in all_items if x[0].harvest_date == india_today()], 'near')[:8]
     following = {f.seller_id for f in Follow.query.filter_by(follower_id=current_user.id)}
-    items = [x for x in all_items if cat == 'all' or x[0].category == cat]
+    fc = facets()
+    items = apply_facets([x for x in all_items if cat == 'all' or x[0].category == cat], fc)
     # Quick filters, like the chips on delivery apps
     if flt == 'today':
         items = [x for x in items if x[0].harvest_date == india_today()]
@@ -328,6 +354,7 @@ def home():
                            page=page, more=more,
                            fresh_today=fresh_today, collections=list(FLOWER_COLLECTIONS.values()),
                            complaint_hours=cfg.get('complaint_hours'),
+                           facets=fc, **facet_lists(),
                            free_note=cfg.get('min_order') * 100)
 
 
@@ -342,21 +369,29 @@ def search():
         if uses:       # "pooja", "wedding": match what the flowers are for, too
             seen = {l.id for l, _ in items}
             items += [x for x in _nearby_listings() if x[0].id not in seen and set(uses) & set(x[0].use_list)]
+    fc = facets()
+    if fc and not q:            # browsing by flower or colour alone
+        items = _nearby_listings()
+    items = apply_facets(items, fc)
     items.sort(key=lambda x: (x[1], x[0].id))
     page = max(request.args.get('page', 1, type=int), 1)
     more = len(items) > page * PAGE
     items = items[:page * PAGE]
     from sqlalchemy import func as _f
-    popular = [r[0] for r in db.session.query(Listing.item).filter(Listing.in_stock.is_(True), Listing.qty_available > 0)
+    popular = [r[0] for r in db.session.query(Listing.item).filter(
+        Listing.in_stock.is_(True), Listing.qty_available > 0, Listing.category.in_(catalog.live_keys()),
+        (Listing.expires_at.is_(None)) | (Listing.expires_at > utcnow()))
                .group_by(Listing.item).order_by(_f.count(Listing.id).desc()).limit(10).all()]
     return render_template('buyer/search.html', q=q, items=items, popular=popular, eta=eta_minutes,
-                           page=page, more=more)
+                           page=page, more=more, facets=fc, **facet_lists())
 
 
 @bp.route('/item/<int:listing_id>')
 @needs_profile
 def item(listing_id):
     l = db.session.get(Listing, listing_id) or abort(404)
+    if not catalog.is_on(l.category) and current_user.id != l.seller_id and not current_user.is_admin:
+        abort(404)              # categories not on sale (food before FSSAI) have no public pages
     d = distance_km(l.seller.area_key, current_user.area_key)
     more = [x for x in Listing.query.filter(Listing.seller_id == l.seller_id, Listing.id != l.id) if x.is_live][:6]
     saved = Favourite.query.filter_by(user_id=current_user.id, listing_id=l.id).first() is not None
@@ -380,8 +415,7 @@ def seller_page(user_id):
     followed = Follow.query.filter_by(follower_id=current_user.id, seller_id=s.id).first() is not None
     followers = Follow.query.filter_by(seller_id=s.id).count()
     d = distance_km(s.area_key, current_user.area_key)
-    posts = Post.query.filter_by(author_id=s.id, hidden=False).order_by(Post.id.desc()).limit(30).all()
-    return render_template('buyer/seller.html', posts=posts, tab=request.args.get('tab', 'menu'), s=s, groups=groups, reviews=reviews, followed=followed,
+    return render_template('buyer/seller.html', s=s, groups=groups, reviews=reviews, followed=followed,
                            followers=followers, dist=d, eta=eta_minutes(d), rating=s.rating('seller'),
                            sales=s.completed_sales())
 
@@ -447,7 +481,8 @@ def cart():
                            eta=eta_minutes(d) if d is not None else None, extras=ex, line_price=line_price,
                            fee=fee, min_order=cfg.get('min_order') * 100, addresses=addresses,
                            promo=promo, discount=discount, promo_error=promo_error, best=best,
-                           last_address=last.address_note if last else '')
+                           last_address=last.address_note if last else '',
+                           windows=windows.choices(current_user.area_key))
 
 
 @bp.route('/pay/<int:order_id>', methods=['GET', 'POST'])

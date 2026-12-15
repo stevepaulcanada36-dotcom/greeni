@@ -5,7 +5,7 @@
 {% block content %}
 {% for o in orders %}
 <div class="job">
-<div class="row"><b>{{ o.code }}</b>{{ status(o) }}<span class="sp mute">{{ o.paid_at|when }}</span><a class="tag" href="{{ url_for('support.chat', order_id=o.id) }}">{{ icon('chat') }} Chat</a></div>
+<div class="row"><b>{{ o.code }}</b>{{ status(o) }}{% if o.delivery_window %}<span class="tag">{{ window_text(o) }}</span>{% endif %}<span class="sp mute">{{ o.paid_at|when }}</span><a class="tag" href="{{ url_for('support.chat', order_id=o.id) }}">{{ icon('chat') }} Chat</a></div>
 <div style="margin:10px 0">{% for it in o.items %}<div class="line"><span>{{ it.item }}</span><span class="n"><b>{{ it.qty|qty }} {{ unit_short(it.unit) }}</b></span></div>{% endfor %}</div>
 <div class="line total" style="font-size:15px"><span>You get</span><span class="n">{{ rupees(((o.final_subtotal_paise if o.final_subtotal_paise is not none else o.subtotal_paise) * (100 - o.commission_pct) / 100)|round|int) }}</span></div>
 {% if o.status == 'placed' %}

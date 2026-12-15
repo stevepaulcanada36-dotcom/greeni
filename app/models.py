@@ -40,6 +40,7 @@ class User(UserMixin, db.Model):
     garden_about = db.Column(db.String(300))
     business_address = db.Column(db.String(200))    # the address shown to buyers as the law asks: a shop, stall or
                                                     # pickup point the grower chooses, never assumed to be home
+    address_consent_at = db.Column(db.DateTime)     # grower confirmed it is not their home, or agreed to show it
     care_phone = db.Column(db.String(15))           # customer-care number shown to buyers (may differ from login)
     gstin = db.Column(db.String(15))                # kept for our records, not shown publicly
     msme_no = db.Column(db.String(30))
@@ -128,6 +129,7 @@ class OtpCode(db.Model):
 
 
 class Listing(db.Model):
+    __table_args__ = (db.Index('ix_listing_facets', 'category', 'flower_type', 'colour'),)
     id = db.Column(db.Integer, primary_key=True)
     seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     item = db.Column(db.String(60), nullable=False)
@@ -140,6 +142,8 @@ class Listing(db.Model):
     qty_available = db.Column(db.Float, nullable=False)
     harvest_date = db.Column(db.Date)
     note = db.Column(db.String(200), default='')
+    flower_type = db.Column(db.String(40))     # catalog.FLOWER_TYPES, chosen by the grower; empty = not said
+    colour = db.Column(db.String(20))          # catalog.COLOURS
     photo = db.Column(db.String(60))
     in_stock = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=utcnow)
@@ -172,7 +176,10 @@ class Order(db.Model):
     status = db.Column(db.String(16), default='pending_payment', index=True)
     drop_area = db.Column(db.String(40))
     address_note = db.Column(db.String(200))   # shown to the rider only after accepting
-    slot = db.Column(db.String(10), default='now')
+    slot = db.Column(db.String(10), default='now')     # now | morning | evening
+    delivery_window_id = db.Column(db.Integer, db.ForeignKey('delivery_window.id'), index=True)
+    window_released_at = db.Column(db.DateTime)        # place given back (cancelled); set once
+    delivery_window = db.relationship('DeliveryWindow')
     subscription_id = db.Column(db.Integer, db.ForeignKey('subscription.id'))
 
     subtotal_paise = db.Column(db.Integer, default=0)        # what the buyer ordered
@@ -663,3 +670,23 @@ class DeliveryIncident(db.Model):
     order = db.relationship('Order')
     from_rider = db.relationship('User', foreign_keys=[from_rider_id])
     to_rider = db.relationship('User', foreign_keys=[to_rider_id])
+
+
+class DeliveryWindow(db.Model):
+    """A delivery time for one area on one day ("Tue 17 Dec, 7–10 am, Mylapore") with a limited number of
+    places. Rows appear with the first booking (services/windows.py); booked_count only moves through
+    conditional UPDATEs."""
+    __table_args__ = (db.UniqueConstraint('area_key', 'service_date', 'code', name='uq_delivery_window'),
+                      db.CheckConstraint('capacity > 0', name='ck_window_capacity'),
+                      db.CheckConstraint('booked_count >= 0', name='ck_window_booked'))
+    id = db.Column(db.Integer, primary_key=True)
+    area_key = db.Column(db.String(40), nullable=False)
+    service_date = db.Column(db.Date, nullable=False, index=True)
+    code = db.Column(db.String(20), nullable=False)          # morning | evening
+    starts_at = db.Column(db.DateTime, nullable=False)
+    ends_at = db.Column(db.DateTime, nullable=False)
+    cutoff_at = db.Column(db.DateTime, nullable=False)
+    capacity = db.Column(db.Integer, nullable=False)
+    booked_count = db.Column(db.Integer, nullable=False, default=0)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, default=utcnow)

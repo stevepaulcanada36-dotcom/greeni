@@ -19,6 +19,13 @@ class LocalStorage:
         with open(os.path.join(folder, name), 'wb') as fh:
             fh.write(data)
 
+    def delete(self, name):
+        path = os.path.join(current_app.config['UPLOAD_FOLDER'], os.path.basename(name))
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass                    # already gone counts as deleted
+
     def response(self, name):
         resp = send_from_directory(current_app.config['UPLOAD_FOLDER'], name, max_age=86400)
         resp.headers['Cache-Control'] = 'private, max-age=86400'
@@ -38,6 +45,9 @@ class S3Storage:
     def put(self, name, data):
         self.client.put_object(Bucket=self.bucket, Key=name, Body=data, ContentType='image/jpeg',
                                CacheControl='private, max-age=86400')
+
+    def delete(self, name):
+        self.client.delete_object(Bucket=self.bucket, Key=name)     # S3 treats a missing key as success
 
     def response(self, name):
         url = self.client.generate_presigned_url('get_object', Params={'Bucket': self.bucket, 'Key': name},
@@ -60,3 +70,7 @@ def put(name, data):
 
 def response(name):
     return backend().response(name)
+
+
+def delete(name):
+    backend().delete(name)

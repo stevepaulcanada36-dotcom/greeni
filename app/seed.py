@@ -55,6 +55,16 @@ PHOTOS = {
 }
 
 
+# Sample flowers' type and colour, as a grower would pick them in the listing form.
+FACETS = {
+    'Jasmine (malli)': ('jasmine', 'white'), 'Jasmine (Madurai malli)': ('jasmine', 'white'), 'Mullai': ('mullai', 'white'),
+    'Marigold (samanthi)': ('marigold', 'yellow'), 'Marigold (orange)': ('marigold', 'orange'),
+    'Rose (nattu)': ('rose', 'red'), 'Rose (paneer)': ('rose', 'pink'), 'Kanakambaram': ('kanakambaram', 'orange'),
+    'Hibiscus (sembaruthi)': ('hibiscus', 'red'), 'Chrysanthemum (sevanthi)': ('chrysanthemum', 'yellow'),
+    'Lotus': ('lotus', 'pink'), 'Arali': ('arali', 'pink'), 'Sampangi': ('sampangi', 'yellow'),
+    'Nandiyavattai': ('other', 'white'),
+}
+
 FALLBACK_PHOTO = 'hero-evening'   # a basket of mixed flowers, for items added without their own photo
 
 
@@ -122,6 +132,8 @@ def seed():
             db.session.add(Listing(seller=u, item=item, category=cat, unit=unit, price_paise=price * 100,
                                    qty_available=qty, harvest_date=date.today() - timedelta(days=i % 2),
                                    photo=_photo(PHOTOS.get(item, FALLBACK_PHOTO)), note='Picked at 6 am. No sprays.', uses=uses,
+                                   flower_type=FACETS.get(item, (None, None))[0] if cat == 'flower' else None,
+                                   colour=FACETS.get(item, (None, None))[1] if cat == 'flower' else None,
                                    expires_at=utcnow() + timedelta(days=2)))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))

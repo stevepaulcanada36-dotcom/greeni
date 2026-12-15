@@ -15,6 +15,11 @@
 <div><label for="price">Price per unit (₹)</label><input id="price" name="price" type="number" min="1" step="1" value="{{ (l.price_paise / 100)|int if l else '' }}" required></div>
 <div><label for="qty">How much you have now</label><input id="qty" name="qty" type="number" min="{{ held }}" step="0.25" value="{{ ((l.qty_available + held)|round(2)) if l else '' }}" required>{% if held %}<span class="mute" style="font-size:12px;display:block">Includes {{ held|qty }} {{ l.unit|unit }} already promised to buyers. They stay set aside.</span>{% endif %}</div>
 </div>
+<div class="row" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:140px"><label for="flower_type">Flower (helps buyers filter)</label>
+<select id="flower_type" name="flower_type"><option value="">Not saying</option>{% for k, v in flower_types %}<option value="{{ k }}" {{ 'selected' if l and l.flower_type == k }}>{{ v }}</option>{% endfor %}</select></div>
+<div style="flex:1;min-width:120px"><label for="colour">Colour</label>
+<select id="colour" name="colour"><option value="">Not saying</option>{% for k, v in colours %}<option value="{{ k }}" {{ 'selected' if l and l.colour == k }}>{{ v }}</option>{% endfor %}</select></div></div>
+<p class="mute" style="margin:4px 0 0">Flowers only; leave both empty for pooja leaves.</p>
 <label>Good for</label>
 <div class="chips" style="padding:0;margin:0;flex-wrap:wrap">{% for k, v in uses %}<label class="chip check"><input type="checkbox" name="uses" value="{{ k }}" {{ 'checked' if l and k in l.use_list }}>{{ v }}</label>{% endfor %}</div>
 <details style="margin-top:12px" {{ 'open' if l and l.extra_name }}><summary style="cursor:pointer;font-weight:700">{{ icon('plus') }} Offer an extra (optional)</summary>

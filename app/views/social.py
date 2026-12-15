@@ -45,6 +45,11 @@ def post(post_id):
     p = db.session.get(Post, post_id)
     if not p or (p.hidden and not current_user.is_admin and p.author_id != current_user.id):
         abort(404)
+    if p.author_id != current_user.id and not current_user.is_admin:
+        # Garden updates are pop-ups in the shop, not pages: open it there while it is up, else the grower's shop
+        if p.created_at > utcnow() - timedelta(hours=24):
+            return redirect(url_for('buyer.home', story=p.id))
+        return redirect(url_for('buyer.seller_page', user_id=p.author_id))
     more = Post.query.filter(Post.author_id == p.author_id, Post.id != p.id, Post.hidden.is_(False)).order_by(
         Post.id.desc()).limit(9).all()
     return render_template('social/post.html', p=p, more=more,

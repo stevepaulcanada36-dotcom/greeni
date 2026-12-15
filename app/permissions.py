@@ -15,6 +15,7 @@ PERMISSIONS = {
     'payouts':           ('operations', 'admin'),
     'refunds':           ('operations', 'admin'),
     'promos':            ('operations', 'admin'),
+    'delivery_windows':  ('operations', 'admin'),
     'approve_changes':   ('operations', 'admin'),   # the second person on large refunds and money settings
     'settings':          ('admin',),
     'staff':             ('admin',),

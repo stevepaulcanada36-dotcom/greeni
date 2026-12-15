@@ -241,9 +241,10 @@ def settings():
     labels = {
         'commission_pct': ('Our commission', '%'), 'delivery_fee': ('Delivery fee, to the rider', '₹'),
         'delivery_per_km': ('Extra delivery fee per km after 2 km (0 = flat)', '₹'),
-        'sell_veg': ('Sell vegetables (1 = on, only after FSSAI registration)', ''),
-        'sell_fruit': ('Sell fruit (1 = on, only after FSSAI registration)', ''),
+        'sell_veg': ('Sell vegetables (1 = on; needs FSSAI_LICENCE set on the server)', ''),
+        'sell_fruit': ('Sell fruit (1 = on; needs FSSAI_LICENCE set on the server)', ''),
         'sub_cutoff_hour': ('Daily flowers: make tomorrow\'s orders at (hour, India time)', 'h'),
+        'window_capacity': ('Orders per area in each delivery window (new windows)', ''),
         'min_order': ('Minimum order', '₹'), 'radius_km': ('Delivery radius', 'km'),
         'pay_minutes': ('Unpaid orders cancelled (and stock freed) after', 'min'),
         'absent_wait_minutes': ('Rider waits at the door before marking the buyer absent', 'min'),
@@ -440,6 +441,28 @@ def _carry_out(a):
         for key, v in data.items():
             cfg.put(key, v)
         audit.log(current_user, 'settings', None, {k: before[k] for k in data}, data, f'approved request #{a.id}')
+
+
+@bp.route('/windows', methods=['GET', 'POST'])
+@needs('view_admin')
+def delivery_windows():
+    from ..models import DeliveryWindow
+    from ..services import windows
+    if request.method == 'POST':
+        if not current_user.can('delivery_windows'):
+            abort(403)
+        w = db.session.get(DeliveryWindow, request.form.get('id', type=int) or 0) or abort(404)
+        before = {'capacity': w.capacity, 'active': w.active}
+        try:
+            windows.set_capacity(w, request.form.get('capacity', type=int) or 0, request.form.get('active') == '1')
+            audit.log(current_user, 'delivery_window', w, before, {'capacity': w.capacity, 'active': w.active})
+            db.session.commit()
+            flash('Window updated.')
+        except ValueError as e:
+            db.session.rollback()
+            flash(str(e))
+        return redirect(url_for('admin.delivery_windows'))
+    return render_template('admin/windows.html', rows=windows.upcoming(), labels=windows.WINDOWS)
 
 
 @bp.route('/log')

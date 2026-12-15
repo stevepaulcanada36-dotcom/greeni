@@ -32,7 +32,7 @@ def second_admin(role='operations'):
 def apply_form(**over):
     f = {'garden_name': 'Kavya terrace', 'garden_about': 'Jasmine and roses on my terrace, picked each morning.',
          'business_address': 'Stall 4, RS Puram flower market', 'care_phone': '', 'id_type': 'aadhaar',
-         'id_last4': '1234', 'upi_id': 'kavya@ok', 'upi_name': 'Kavya', 'agree': 'yes',
+         'id_last4': '1234', 'upi_id': 'kavya@ok', 'upi_name': 'Kavya', 'agree': 'yes', 'address_ok': '1',
          'garden_photo1': (jpeg(), 'a.jpg'), 'garden_photo2': (jpeg(), 'b.jpg')}
     f.update(over)
     return f
@@ -47,11 +47,14 @@ def test_seller_applies_and_waits_for_approval(app, people):
     r = c.post('/sell/start', data=apply_form(garden_photo2=(jpeg(), 'b.jpg'), agree=''),
                content_type='multipart/form-data')
     assert r.status_code == 400 and b'seller agreement' in r.data
+    r = c.post('/sell/start', data=apply_form(address_ok=''), content_type='multipart/form-data')
+    assert r.status_code == 400 and b'not your home' in r.data      # the address must be confirmed
     c.post('/sell/start', data=apply_form(), content_type='multipart/form-data')
     db.session.refresh(u)
     assert u.seller_status == 'pending' and u.agreement_version and GardenPhoto.query.filter_by(user_id=u.id).count() == 2
     assert u.care_phone == u.phone and u.id_last4 == '1234'
     assert c.get('/sell/').status_code in (302, 403)        # can't list until approved
+    assert u.address_consent_at is not None
 
     a = client_for(app, people['admin'])
     assert b'Kavya terrace' in a.get('/admin/people').data

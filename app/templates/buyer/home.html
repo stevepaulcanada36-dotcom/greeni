@@ -21,7 +21,7 @@
 
 {% if stories %}
 <div class="stories" aria-label="Fresh in gardens today">
-{% for p in stories %}<a class="story" href="{{ url_for('social.post', post_id=p.id) }}" data-i="{{ loop.index0 }}"><div class="ring"><span>{{ photo(p.photo, p.author.display_name) }}</span></div>{{ p.author.display_name.split()[0] }}</a>{% endfor %}
+{% for p in stories %}<a class="story" href="{{ url_for('buyer.seller_page', user_id=p.author_id) }}" data-i="{{ loop.index0 }}" data-post="{{ p.id }}"><div class="ring"><span>{{ photo(p.photo, p.author.display_name) }}</span></div>{{ p.author.display_name.split()[0] }}</a>{% endfor %}
 </div>
 <dialog id="story" class="storybox" aria-label="Garden stories">
 <div class="sbar">{% for p in stories %}<span><i></i></span>{% endfor %}</div>
@@ -43,10 +43,11 @@
 </nav>
 
 {% set fl = [('','All')] + uses + [('today','Picked today'),('near','Under 2 km'),('rated','Rated 4+')] %}
-<div class="chips" aria-label="Filters"><button type="button" class="chip sortchip {{ 'on' if sort != 'near' }}" onclick="document.getElementById('sortsheet').showModal()">{{ icon('sliders') }} {{ dict(sorts)[sort] if sort != 'near' else 'Sort' }}</button>{% for k, v in fl %}<a class="chip {{ 'on' if flt == k }}" href="{{ url_for('buyer.home', cat=cat, f=k) if k else url_for('buyer.home', cat=cat) }}">{{ v }}</a>{% endfor %}</div>
+<div class="chips" aria-label="Filters"><button type="button" class="chip sortchip {{ 'on' if sort != 'near' }}" onclick="document.getElementById('sortsheet').showModal()">{{ icon('sliders') }} {{ dict(sorts)[sort] if sort != 'near' else 'Sort' }}</button>{% for k, v in fl %}<a class="chip {{ 'on' if flt == k }}" href="{{ url_for('buyer.home', cat=cat, f=k, **facets) if k else url_for('buyer.home', cat=cat) }}">{{ v }}</a>{% endfor %}</div>
+{% if cat in ('all', 'flower') %}{% with keep={'cat': cat if cat != 'all' else '', 'f': flt, 's': sort if sort != 'near' else ''} %}{% include 'buyer/_facets.html' %}{% endwith %}{% endif %}
 
 <dialog id="sortsheet" class="bsheet" aria-label="Sort and filter">
-<form method="get" action="{{ url_for('buyer.home') }}"><input type="hidden" name="cat" value="{{ cat }}">
+<form method="get" action="{{ url_for('buyer.home') }}"><input type="hidden" name="cat" value="{{ cat }}">{% for k, v in facets.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
 <h2>Sort by</h2>
 <div class="radios">{% for k, v in sorts %}<label><input type="radio" name="s" value="{{ k }}" {{ 'checked' if sort == k }}> {{ v }}</label>{% endfor %}</div>
 <h2 style="margin-top:14px">Good for</h2>
@@ -67,7 +68,7 @@
 {% if items %}
 <div class="sec pad"><h2>{{ 'Fresh near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2><span class="mute">{{ items|length }} item{{ 's' if items|length != 1 }}</span></div>
 <div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
-{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.home', cat=cat, f=flt or None, s=sort if sort != 'near' else None, page=page + 1) }}">Show more</a></p>{% endif %}
+{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.home', cat=cat, f=flt or None, s=sort if sort != 'near' else None, page=page + 1, **facets) }}">Show more</a></p>{% endif %}
 {% else %}
 {% call empty('No flowers nearby right now', "Nothing listed within reach for this filter. Know someone with a jasmine creeper or a rose garden? Ask them to sell on Greeni.") %}{% endcall %}
 {% endif %}

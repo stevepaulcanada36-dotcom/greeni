@@ -420,3 +420,6 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 .foot a{color:inherit;text-decoration:underline}
 .legal h3{margin:14px 0 6px}.legal p,.legal li{line-height:1.55;margin-bottom:6px}.legal ol,.legal ul{padding-left:20px}
 .badge-ad{font-size:11px;font-weight:700;color:#7a5a00;background:#fff3c4;border-radius:6px;padding:1px 6px}
+/* Flower and colour filters: two small pill dropdowns side by side */
+.facets{flex-wrap:nowrap}
+.facets select.chip{width:auto;flex:0 1 auto;max-width:48%;min-width:0;margin:0;padding:6px 26px 6px 12px;height:auto;font-size:13px;border-radius:999px}

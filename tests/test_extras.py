@@ -113,9 +113,9 @@ def test_favourites_and_sorting(app, people):
     db.session.add(rose)
     db.session.commit()
     page = c.get('/?s=price').data
-    assert page.index(b'>Rose<') < page.index(b'>Marigold<')
+    assert page.index(f'/item/{rose.id}"'.encode()) < page.index(f"/item/{people['listing'].id}\"".encode())
     page = c.get('/?s=price_desc').data
-    assert page.index(b'>Marigold<') < page.index(b'>Rose<')
+    assert page.index(f"/item/{people['listing'].id}\"".encode()) < page.index(f'/item/{rose.id}"'.encode())
     for url in ['/?s=fast', '/?s=fresh', '/?s=rated', '/?s=popular', '/addresses']:
         assert c.get(url).status_code == 200, url
 

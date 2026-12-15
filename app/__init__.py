@@ -144,6 +144,10 @@ def create_app(config_name=None):
         h = (utcnow() + timedelta(hours=5, minutes=30)).hour
         return 'morning' if 4 <= h < 12 else 'afternoon' if 12 <= h < 17 else 'evening'   # 0-4 am is evening
 
+    def _window_text(order):
+        from .services import windows
+        return windows.describe(order)
+
     @app.context_processor
     def helpers():
         return {
@@ -153,6 +157,7 @@ def create_app(config_name=None):
             'status_label': flow.LABELS,
             'payment_is_test': app.config['PAYMENT_PROVIDER'] == 'simulated',
             'today': india_today,
+            'window_text': _window_text,
             'unread': unread_count(current_user) if current_user.is_authenticated else 0,
         }
 

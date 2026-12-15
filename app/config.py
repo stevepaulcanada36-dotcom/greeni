@@ -61,6 +61,7 @@ class Config:
     # Who runs Greeni, shown on every page and in the policies (Consumer Protection (E-Commerce) Rules).
     LEGAL_NAME = os.getenv('LEGAL_NAME', '')                 # registered business name
     LEGAL_ADDRESS = os.getenv('LEGAL_ADDRESS', '')           # principal place of business
+    FSSAI_LICENCE = os.getenv('FSSAI_LICENCE', '')           # food categories stay off until this is set
     WEBSITE = os.getenv('WEBSITE', '')
     SUPPORT_PHONE = os.getenv('SUPPORT_PHONE', '')
     SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', '')
@@ -101,6 +102,7 @@ class Config:
         'auto_refund_limit': 100,
         'sell_veg': 0,              # 1 once FSSAI registration is done
         'sell_fruit': 0,            # 1 once FSSAI registration is done
+        'window_capacity': 20,      # orders per area in each delivery window (morning, evening)
         'sub_cutoff_hour': 18,      # daily flower orders for tomorrow are made at this hour (IST)   # first small complaints refunded automatically
     }
 

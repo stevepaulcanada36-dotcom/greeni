@@ -17,7 +17,7 @@
 <h2>Delivery</h2>
 <div class="seg">
 <label><input type="radio" name="slot" value="now" form="checkout" checked><b>{{ icon('clock') }} Now</b><span>about {{ eta }} min</span></label>
-<label><input type="radio" name="slot" value="morning" form="checkout"><b>Tomorrow</b><span>7–10 am, after harvest</span></label>
+{% for code, day, label, left in windows %}<label{% if not left %} class="off" aria-disabled="true"{% endif %}><input type="radio" name="slot" value="{{ code }}" form="checkout" {{ 'disabled' if not left }}><b>{{ 'Today' if day == today() else day.strftime('%a %d') }}</b><span>{{ label }}{% if not left %} · full{% elif left <= 3 %} · {{ left }} left{% endif %}</span></label>{% endfor %}
 </div>
 {% if addresses %}<label>{{ icon('pin') }} Deliver to</label>
 <div class="addrs">{% for a in addresses %}<label class="addr"><input type="radio" name="address_id" value="{{ a.id }}" form="checkout" {{ 'checked' if loop.first }}><span><b>{{ a.label }}</b><span class="mute">{{ a.note }}, {{ area_name(a.area_key).split(',')[0] }}</span></span></label>{% endfor %}

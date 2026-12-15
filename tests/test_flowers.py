@@ -21,8 +21,12 @@ def test_vegetables_and_fruit_are_off_until_fssai(app, people):
     login(s, people['seller'].phone)
     r = s.get('/sell/new').data
     assert b'value="veg"' not in r and b'FSSAI' in r
-    cfg.put('sell_veg', 1)
+    cfg.put('sell_veg', 1)            # a setting alone is not enough
     db.session.commit()
+    assert not veg.is_live and b'Brinjal' not in c.get('/').data
+    assert c.get(f'/item/{veg.id}').status_code == 404
+    assert cfg.validate('sell_veg', '1')[1]            # and the admin form refuses it
+    app.config['FSSAI_LICENCE'] = '12345678901234'     # after FSSAI registration
     assert veg.is_live
     assert b'Brinjal' in c.get('/').data
 
@@ -41,8 +45,14 @@ def test_no_feed_stories_open_in_shop(app, people):
     assert b'id="story"' in home and b'Buds picked at 6' in home
     assert b'Old tip' not in home                     # older than 24 h: profile only
     prof = c.get(f"/seller/{people['seller'].id}?tab=posts").data
-    assert prof.count(b'/post/') >= 2
-    assert c.get(f'/post/{old.id}').status_code == 200
+    assert b'/post/' not in prof and b'Garden posts' not in prof        # no public archive of posts
+    r = c.get(f'/post/{p.id}')                                          # a live story opens in the shop pop-up
+    assert r.status_code == 302 and f'story={p.id}' in r.headers['Location']
+    r = c.get(f'/post/{old.id}')                                        # an old one leads to the grower's shop
+    assert r.status_code == 302 and f"/seller/{people['seller'].id}" in r.headers['Location']
+    s = app.test_client()
+    login(s, people['seller'].phone)
+    assert s.get(f'/post/{old.id}').status_code == 200                  # the grower still sees their own
     assert c.post(f'/post/{p.id}/like').status_code in (404, 405)
 
 

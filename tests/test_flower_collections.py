@@ -23,8 +23,8 @@ def test_purpose_collection_only_shows_matching_live_listings(app, people):
     response = client.get('/collections/pooja')
 
     assert response.status_code == 200
-    assert b'Marigold' in response.data
-    assert b'Rose' not in response.data
+    assert f"/item/{p['listing'].id}\"".encode() in response.data
+    assert f'/item/{other.id}"'.encode() not in response.data
     assert b'Flowers for daily pooja' in response.data
 
 

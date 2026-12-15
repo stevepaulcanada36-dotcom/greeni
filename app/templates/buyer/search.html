@@ -2,10 +2,11 @@
 {% block title %}Search · Greeni{% endblock %}
 {% block header %}{% set autofocus = not q %}{% include 'buyer/_header.html' %}{% endblock %}
 {% block content %}
-{% if q %}
-<div class="sec pad"><h2>{{ items|length }} result{{ 's' if items|length != 1 }} for "{{ q }}"</h2></div>
+{% with keep={'q': q} %}{% include 'buyer/_facets.html' %}{% endwith %}
+{% if q or facets %}
+<div class="sec pad"><h2>{{ items|length }} result{{ 's' if items|length != 1 }}{% if q %} for "{{ q }}"{% endif %}</h2></div>
 {% if items %}<div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
-{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.search', q=q, page=page + 1) }}">Show more</a></p>{% endif %}
+{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.search', q=q or None, page=page + 1, **facets) }}">Show more</a></p>{% endif %}
 {% else %}{% call empty('No match nearby', 'Try another name, like "keerai" or "banana", or check back after the morning harvest.') %}{% endcall %}{% endif %}
 {% endif %}
 {% if popular %}

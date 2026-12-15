@@ -97,6 +97,10 @@
   document.querySelectorAll('.story[data-i]').forEach(function (b) {
     b.addEventListener('click', function (e) { e.preventDefault(); dlg.showModal(); show(+b.dataset.i); });
   });
+  // A link to a story (from a notification) lands on the shop as /?story=<id>: open that story if it is still up
+  var want = new URLSearchParams(location.search).get('story');
+  var hit = want && document.querySelector('.story[data-post="' + want + '"]');
+  if (hit) { dlg.showModal(); show(+hit.dataset.i); }
   dlg.querySelector('.sprev').addEventListener('click', function () { show(cur - 1); });
   dlg.querySelector('.snext').addEventListener('click', function () { show(cur + 1); });
   dlg.querySelector('.sclose').addEventListener('click', close);

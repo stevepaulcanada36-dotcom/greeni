@@ -7,7 +7,7 @@
 {% for u in sellers %}<div class="card">
 <div class="row"><b>{{ u.garden_name or u.display_name }}</b><span class="mute">{{ u.display_name }}, {{ u.phone }}, {{ area_name(u.area_key) }}</span></div>
 <p>{{ u.garden_about }}</p>
-<p class="mute">Address shown to buyers: {{ u.business_address }}. Customer care: {{ u.care_phone or u.phone }}. ID: {{ u.id_type|replace('_', ' ') }} ending {{ u.id_last4 }}{% if u.gstin %}, GSTIN {{ u.gstin }}{% endif %}{% if u.msme_no %}, MSME {{ u.msme_no }}{% endif %}. UPI {{ u.upi_id }} ({{ u.upi_name }}). Agreement {{ u.agreement_version }} accepted {{ u.agreed_at|when }}. Applied {{ u.applied_at|when }}.</p>
+<p class="mute">Address shown to buyers: {{ u.business_address }} {% if u.address_consent_at %}(grower confirmed it is not their home or may be shown, {{ u.address_consent_at|when }}){% else %}<b style="color:var(--red)">(not confirmed: check it is not a home address before approving)</b>{% endif %}. Customer care: {{ u.care_phone or u.phone }}. ID: {{ u.id_type|replace('_', ' ') }} ending {{ u.id_last4 }}{% if u.gstin %}, GSTIN {{ u.gstin }}{% endif %}{% if u.msme_no %}, MSME {{ u.msme_no }}{% endif %}. UPI {{ u.upi_id }} ({{ u.upi_name }}). Agreement {{ u.agreement_version }} accepted {{ u.agreed_at|when }}. Applied {{ u.applied_at|when }}.</p>
 <div class="row" style="gap:8px;flex-wrap:wrap">{% for gp in photos_by[u.id] %}<a href="{{ url_for('media', name=gp.photo) }}" target="_blank"><img src="{{ url_for('media', name=gp.photo) }}" alt="Garden photo" style="width:110px;height:110px;object-fit:cover;border-radius:10px"></a>{% endfor %}</div>
 {% if current_user.can('approve_people') %}
 <form method="post" action="{{ url_for('admin.user_action', user_id=u.id) }}" style="margin-top:10px">{{ csrf() }}

@@ -20,6 +20,7 @@
 <h2 style="margin-top:16px">Shown to buyers</h2>
 <p class="mute">The law asks marketplaces to show a seller's address and a customer-care contact. Use a shop, stall, temple gate or pickup point if you don't want your house shown.</p>
 <label for="business_address">Address to show</label><input id="business_address" name="business_address" maxlength="200" value="{{ form.get('business_address', current_user.business_address or '') }}" required>
+<label class="check"><input type="checkbox" name="address_ok" value="1" required {{ 'checked' if form.get('address_ok') }}> This is a shop, stall or pickup point, not my home, or I agree to show my home address to buyers.</label>
 <label for="care_phone">Customer-care phone (empty = your login number)</label><input id="care_phone" name="care_phone" inputmode="numeric" value="{{ form.get('care_phone', current_user.care_phone or '') }}">
 <h2 style="margin-top:16px">For our records only</h2>
 <label for="id_type">ID we'll check when we call</label><select id="id_type" name="id_type">{% for k, v in ids.items() %}<option value="{{ k }}" {{ 'selected' if form.get('id_type', current_user.id_type) == k }}>{{ v }}</option>{% endfor %}</select>

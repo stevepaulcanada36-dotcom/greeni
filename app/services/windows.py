@@ -1,0 +1,129 @@
+"""Delivery windows: "tomorrow 7–10 am" or "5–8 pm" with a limited number of places per area.
+
+Windows are not set up by hand each day: the first booking for an area and window creates its row with the
+capacity from Settings (window_capacity). Staff can then raise, lower (never below what is booked) or close a
+window at /admin/windows. A place is taken with one conditional UPDATE in the order's own transaction, so two
+checkouts can't both take the last one, and given back exactly once when the order is cancelled.
+"""
+from datetime import datetime, time, timedelta
+
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+
+from ..models import DeliveryWindow, Order, db, utcnow
+from . import settings as cfg
+
+IST = timedelta(hours=5, minutes=30)
+WINDOWS = {   # code: (label, start hour, end hour, booking closes this many hours before the start)
+    'morning': ('7–10 am', 7, 10, 9),       # closes 10 pm the night before: growers pick at dawn
+    'evening': ('5–8 pm', 17, 20, 3),       # closes 2 pm the same day
+}
+
+
+class WindowFull(Exception):
+    pass
+
+
+def _utc(day, hour):
+    return datetime.combine(day, time(hour, 0)) - IST
+
+
+def next_date(code, now=None, for_date=None):
+    """The delivery date this window would be for, if booked now: the first one still open for booking."""
+    now = now or utcnow()
+    _, start, _, closes = WINDOWS[code]
+    if for_date:
+        return for_date
+    day = (now + IST).date()
+    for d in (day, day + timedelta(days=1), day + timedelta(days=2)):
+        if _utc(d, start) - timedelta(hours=closes) > now:
+            return d
+    return None
+
+
+def _row(area, code, day, now):
+    w = DeliveryWindow.query.filter_by(area_key=area, service_date=day, code=code).first()
+    if w is None:
+        _, start, end, closes = WINDOWS[code]
+        try:
+            with db.session.begin_nested():
+                w = DeliveryWindow(area_key=area, service_date=day, code=code, starts_at=_utc(day, start),
+                                   ends_at=_utc(day, end), cutoff_at=_utc(day, start) - timedelta(hours=closes),
+                                   capacity=cfg.get('window_capacity'))
+                db.session.add(w)
+        except IntegrityError:          # another checkout created it a moment ago
+            w = DeliveryWindow.query.filter_by(area_key=area, service_date=day, code=code).one()
+    return w
+
+
+def choices(area, now=None):
+    """For the cart: [(code, day, label, places left or None if closed/full)]."""
+    now = now or utcnow()
+    out = []
+    for code, (label, *_rest) in WINDOWS.items():
+        day = next_date(code, now)
+        if day is None:
+            continue
+        w = DeliveryWindow.query.filter_by(area_key=area, service_date=day, code=code).first()
+        left = cfg.get('window_capacity') if w is None else (w.capacity - w.booked_count if w.active else 0)
+        out.append((code, day, label, max(left, 0)))
+    return out
+
+
+def reserve(order, code, area, for_date=None, now=None):
+    """Take one place for this order, inside the caller's transaction. Raises WindowFull.
+    for_date: orders Greeni makes itself (daily flowers) on their own schedule (sub_cutoff_hour), so the buyer
+    booking cut-off doesn't apply to them; capacity and closed windows still do."""
+    now = now or utcnow()
+    day = next_date(code, now, for_date)
+    if day is None:
+        raise WindowFull('That delivery time is no longer open. Choose another.')
+    w = _row(area, code, day, now)
+    open_ = [DeliveryWindow.id == w.id, DeliveryWindow.active.is_(True),
+             DeliveryWindow.booked_count < DeliveryWindow.capacity]
+    if for_date is None:
+        open_.append(DeliveryWindow.cutoff_at > now)
+    took = db.session.execute(update(DeliveryWindow).where(*open_)
+        .values(booked_count=DeliveryWindow.booked_count + 1).execution_options(synchronize_session=False)).rowcount
+    if took != 1:
+        raise WindowFull(f'{WINDOWS[code][0]} on {day.strftime("%a %d %b")} is full. Choose another time.')
+    order.delivery_window_id = w.id
+    return w
+
+
+def release(order):
+    """Give the place back when the order is cancelled. Safe to call twice: only the first call counts."""
+    if not order.delivery_window_id:
+        return False
+    first = db.session.execute(update(Order).where(Order.id == order.id, Order.window_released_at.is_(None))
+                               .values(window_released_at=utcnow())
+                               .execution_options(synchronize_session=False)).rowcount
+    if first != 1:
+        return False
+    db.session.execute(update(DeliveryWindow).where(DeliveryWindow.id == order.delivery_window_id,
+                                                    DeliveryWindow.booked_count > 0)
+                       .values(booked_count=DeliveryWindow.booked_count - 1)
+                       .execution_options(synchronize_session=False))
+    return True
+
+
+def set_capacity(window, capacity, active):
+    capacity = int(capacity)
+    if capacity < 1:
+        raise ValueError('Capacity must be at least 1.')
+    if capacity < window.booked_count:
+        raise ValueError(f'{window.booked_count} places are already booked; capacity can\'t go below that.')
+    window.capacity, window.active = capacity, bool(active)
+
+
+def upcoming(now=None):
+    today = ((now or utcnow()) + IST).date()
+    return DeliveryWindow.query.filter(DeliveryWindow.service_date >= today).order_by(
+        DeliveryWindow.service_date, DeliveryWindow.code, DeliveryWindow.area_key).all()
+
+
+def describe(order):
+    w = order.delivery_window
+    if w is None:
+        return None
+    return f'{w.service_date.strftime("%a %d %b")}, {WINDOWS.get(w.code, (w.code,))[0]}'

@@ -20,11 +20,12 @@
 
 <div class="sec pad"><h2>{{ 'Available near you' if items else 'Waiting for the next harvest' }}</h2><span class="mute">{{ items|length }} shown</span></div>
 {% if items %}
+{% with keep={'s': sort if sort != 'near' else ''} %}{% include 'buyer/_facets.html' %}{% endwith %}
 <div class="chips" aria-label="Sort collection">
-  {% for key, label in sorts %}<a class="chip {{ 'on' if sort == key }}" href="{{ url_for('buyer.collection', slug=collection.slug, s=key) }}">{{ label }}</a>{% endfor %}
+  {% for key, label in sorts %}<a class="chip {{ 'on' if sort == key }}" href="{{ url_for('buyer.collection', slug=collection.slug, s=key, **facets) }}">{{ label }}</a>{% endfor %}
 </div>
 <div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
-{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.collection', slug=collection.slug, s=sort, page=page + 1) }}">Show more</a></p>{% endif %}
+{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.collection', slug=collection.slug, s=sort, page=page + 1, **facets) }}">Show more</a></p>{% endif %}
 {% else %}
 {% call empty('No matching flowers nearby yet', 'This collection only shows live listings that growers have tagged for this purpose. Try another collection or check back after the next harvest.') %}{% endcall %}
 {% endif %}

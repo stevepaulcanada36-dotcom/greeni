@@ -174,3 +174,26 @@ def test_two_sweeps_make_one_daily_order(app, people):
     res = race(app, lambda: subs.make_due(evening), lambda: subs.make_due(evening))
     assert not any(isinstance(r, Exception) for r in res), res
     assert Order.query.count() == 1 and SubscriptionRun.query.count() == 1
+
+
+def test_two_checkouts_cannot_both_take_the_last_window_place(app, people):
+    from app.models import DeliveryWindow
+    from app.services import settings as cfg
+    cfg.put('window_capacity', 1)
+    people['listing'].qty_available = 50
+    second = User(phone='9000000006', name='Kala', area_key=people['buyer'].area_key)
+    db.session.add(second)
+    db.session.commit()
+    lid, buyers = people['listing'].id, [people['buyer'].id, second.id]
+    db.session.remove()
+
+    def book(uid):
+        def go():
+            b = db.session.get(User, uid)
+            o = flow.create(b, [(db.session.get(Listing, lid), 3)], 'morning', b.area_key, '1 Main Rd')
+            return o.id
+        return go
+
+    res = race(app, book(buyers[0]), book(buyers[1]))
+    assert sum(1 for r in res if isinstance(r, int)) == 1, res
+    assert DeliveryWindow.query.one().booked_count == 1

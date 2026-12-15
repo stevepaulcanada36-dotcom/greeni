@@ -64,6 +64,8 @@ def onboard():
             errors.append('Name your garden and describe what you grow (a sentence or two).')
         if len((f.get('business_address') or '').strip()) < 10:
             errors.append('Enter the address to show buyers: a shop, stall or pickup point is fine.')
+        if f.get('address_ok') != '1':
+            errors.append('Confirm the address shown to buyers is not your home, or that you agree to show it.')
         if not care:
             errors.append('Enter a 10-digit customer-care number.')
         if f.get('id_type') not in ID_TYPES or not (last4.isdigit() or last4.isalnum()) or len(last4) != 4:
@@ -95,7 +97,10 @@ def onboard():
             return render_template('seller/onboard.html', ids=ID_TYPES, version=SELLER_AGREEMENT_VERSION,
                                    form=f, photos=have), 400
         u.garden_name, u.garden_about = f['garden_name'].strip()[:80], f['garden_about'].strip()[:300]
-        u.business_address, u.care_phone = f['business_address'].strip()[:200], care
+        new_address = f['business_address'].strip()[:200]
+        if new_address != u.business_address or not u.address_consent_at:
+            u.address_consent_at = utcnow()
+        u.business_address, u.care_phone = new_address, care
         u.gstin, u.msme_no = gstin or None, (f.get('msme_no') or '').strip()[:30] or None
         u.id_type, u.id_last4 = f['id_type'], last4.upper()
         u.upi_id, u.upi_name = upi_id, upi_name
@@ -149,6 +154,11 @@ def edit(listing_id=None):
             errors.append('Name the item.')
         if not catalog.is_on(f.get('category')) or f.get('unit') not in UNITS:
             errors.append('Choose a type and a unit.')
+        ftype, colour = (f.get('flower_type') or '').strip() or None, (f.get('colour') or '').strip() or None
+        if (ftype and ftype not in catalog.FLOWER_TYPE_LABEL) or (colour and colour not in catalog.COLOUR_LABEL):
+            errors.append('Choose the flower and colour from the lists.')
+        if f.get('category') != 'flower':
+            ftype = colour = None          # leaves have no flower type or colour
         if not price or price <= 0 or price > 5000:
             errors.append('Enter a price per unit.')
         if qty is None or qty < 0 or qty > 500:
@@ -186,6 +196,7 @@ def edit(listing_id=None):
                 record_price(l, current_user)
             l.note = (f.get('note') or '').strip()[:200]
             l.uses = ','.join(u for u in f.getlist('uses') if u in catalog.USE_LABEL)
+            l.flower_type, l.colour = ftype, colour
             extra_price = to_float(f.get('extra_price'))
             if (f.get('extra_name') or '').strip() and extra_price and 0 < extra_price <= 2000:
                 l.extra_name, l.extra_paise = f['extra_name'].strip()[:40], round(extra_price * 100)
@@ -199,7 +210,8 @@ def edit(listing_id=None):
             return redirect(url_for('seller.listings'))
     held = flow.held_qty(l.id) if l else 0
     return render_template('seller/edit.html', l=l, held=held, units=catalog.UNITS, cats=catalog.live_categories(),
-                           soon=catalog.coming_soon(), uses=catalog.USES, today=india_today().isoformat())
+                           soon=catalog.coming_soon(), uses=catalog.USES, today=india_today().isoformat(),
+                           flower_types=catalog.FLOWER_TYPES, colours=catalog.COLOURS)
 
 
 @bp.route('/toggle/<int:listing_id>', methods=['POST'])

@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, empty with context %}
+{% block title %}Delivery windows · Greeni Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Delivery windows" %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+<div class="card"><p class="mute">Windows open by themselves with the first booking, with the capacity from Settings. Change one here: raise or lower its places (never below what is booked) or close it to new bookings.</p></div>
+{% for w in rows %}<form method="post" class="card row" style="flex-wrap:wrap;gap:8px">{{ csrf() }}<input type="hidden" name="id" value="{{ w.id }}">
+<div style="flex:1;min-width:180px"><b>{{ w.service_date.strftime('%a %d %b') }}, {{ labels[w.code][0] if w.code in labels else w.code }}</b><div class="mute">{{ area_name(w.area_key) }} · {{ w.booked_count }} of {{ w.capacity }} booked{% if not w.active %} · closed{% endif %}</div></div>
+<input name="capacity" type="number" min="1" max="500" value="{{ w.capacity }}" aria-label="Capacity" style="width:90px">
+<label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if w.active }}> Open</label>
+<button class="btn sm">Save</button></form>
+{% else %}{% call empty('No windows yet', 'They appear when buyers book a morning or evening delivery.') %}{% endcall %}{% endfor %}
+{% endblock %}
