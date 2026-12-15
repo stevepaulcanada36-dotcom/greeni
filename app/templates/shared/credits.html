@@ -4,6 +4,6 @@
 {% block content %}
 <div class="sec pad"><p class="mute">The demo shop uses freely licensed photos. Real growers upload their own. Thank you to these photographers.</p></div>
 <div class="card" style="margin:0 16px 16px">
-{% for name, c in photos.items() %}<div class="credit"><img src="{{ url_for('static', filename='photos/' ~ name ~ '.jpg') }}" alt="" loading="lazy"><div><b>{{ c.title }}</b><div class="mute">by {{ c.by or 'unknown' }} · {{ c.license }} · <a href="{{ c.source }}" rel="noopener" target="_blank">source</a></div></div></div>{% endfor %}
+{% for name, c in photos.items() %}<div class="credit"><img src="{{ url_for('static', filename='photos/' ~ name ~ '.jpg') }}" alt="" loading="lazy"><div><b>{{ c.title }}</b><div class="mute">by {{ c.by or 'unknown' }} · <a href="{{ c.license_url }}" rel="license noopener" target="_blank">{{ c.license }}</a> · <a href="{{ c.source }}" rel="noopener" target="_blank">original</a>{% if c.changes %} · {{ c.changes }}{% endif %}</div></div></div>{% endfor %}
 </div>
 {% endblock %}

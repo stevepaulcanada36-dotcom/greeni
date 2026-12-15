@@ -56,12 +56,23 @@ PHOTOS = {
 }
 
 
+FALLBACK_PHOTO = 'hero-evening'   # a basket of mixed flowers, for items added without their own photo
+
+
 def _photo(key):
-    """Copy a sample photo into the upload folder, as if the grower had uploaded it."""
+    """Copy a sample photo into the upload folder, as if the grower had uploaded it.
+    A missing photo falls back to a general one, so a new sample item never breaks the deploy's seed step."""
+    photos = os.path.join(current_app.static_folder, 'photos')
+    src = os.path.join(photos, f'{key}.jpg')
+    if not os.path.exists(src):
+        current_app.logger.warning('seed: no photo %r, using %s', key, FALLBACK_PHOTO)
+        src = os.path.join(photos, FALLBACK_PHOTO + '.jpg')
+        if not os.path.exists(src):
+            return None
     folder = current_app.config['UPLOAD_FOLDER']
     os.makedirs(folder, exist_ok=True)
     name = uuid.uuid4().hex + '.jpg'
-    shutil.copy(os.path.join(current_app.static_folder, 'photos', key + '.jpg'), os.path.join(folder, name))
+    shutil.copy(src, os.path.join(folder, name))
     return name
 
 
@@ -111,7 +122,7 @@ def seed():
         for i, (item, cat, unit, price, qty, _colour, uses) in enumerate(items):
             db.session.add(Listing(seller=u, item=item, category=cat, unit=unit, price_paise=price * 100,
                                    qty_available=qty, harvest_date=date.today() - timedelta(days=i % 2),
-                                   photo=_photo(PHOTOS[item]), note='Picked at 6 am. No sprays.', uses=uses,
+                                   photo=_photo(PHOTOS.get(item, FALLBACK_PHOTO)), note='Picked at 6 am. No sprays.', uses=uses,
                                    expires_at=utcnow() + timedelta(days=2)))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))

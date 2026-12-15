@@ -85,7 +85,7 @@ def create_app(config_name=None):
     def day_part():
         """Morning, afternoon or evening in India, for the home banner and greeting."""
         h = (utcnow() + timedelta(hours=5, minutes=30)).hour
-        return 'morning' if 4 <= h < 12 else 'afternoon' if h < 17 else 'evening'
+        return 'morning' if 4 <= h < 12 else 'afternoon' if 12 <= h < 17 else 'evening'   # 0-4 am is evening
 
     @app.context_processor
     def helpers():
