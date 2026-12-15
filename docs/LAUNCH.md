@@ -90,7 +90,10 @@ half-configured.
       "Payment problems" there too: they are payments or refunds that didn't match an order.
 - [ ] Delivery windows: buyers can book tomorrow 7–10 am or 5–8 pm (or today's evening before 2 pm). Each area
       takes "Orders per area in each delivery window" (Settings, default 20). Raise, lower or close a window at
-      `/admin/windows` when riders or growers can't cover it.
+      `/admin/windows` when riders or growers can't cover it. Riders see window orders an hour before the window;
+      growers have until 3 hours before it to accept.
+- [ ] Payouts: if the bank app shows an error after you pressed send, use "Failed, check bank". The payout stays
+      reserved until you check the bank and record it as paid (with the reference) or "Not sent".
 - [ ] Food: leave `FSSAI_LICENCE` empty until FSSAI registration is done. Until then vegetables and fruit can't be
       switched on, even from Settings.
 - [ ] Delivery problems: riders can report a breakdown, accident, damaged flowers, a wrong address, or a buyer who
