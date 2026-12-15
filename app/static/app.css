@@ -403,3 +403,16 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 :root[data-theme="dark"] .coupon,:root[data-theme="dark"] .addr:has(input:checked),:root[data-theme="dark"] .note.new{background:#16251b}
 :root[data-theme="dark"] .card.daily{background:linear-gradient(90deg,#2a2412,var(--card))}
 :root[data-theme="dark"] .extra{background:#2a2412;border-color:#5c4a1c;color:#f3d38b}
+
+/* Real photos: home banner by time of day, grower cover, credits */
+.hero.photo{min-height:178px;align-items:flex-end;background:linear-gradient(180deg,rgba(0,0,0,.05) 20%,rgba(0,0,0,.68)),var(--hero) center/cover,#12823f}
+.hero.photo p{color:#eef7f0}
+.hero.photo h2,.hero.photo p{text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.hero .hi{display:inline-block;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.22);backdrop-filter:blur(4px);padding:3px 10px;border-radius:99px;margin-bottom:8px}
+.shead.cover{padding-top:0;overflow:hidden}
+.shead .cov{margin:0 -16px 14px;height:150px;background:var(--cov) center/cover,var(--gbg)}
+.credit{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.credit:last-child{border-bottom:0}
+.credit img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
+.credit b{font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:15em}
+.credit .mute{font-size:12.5px}

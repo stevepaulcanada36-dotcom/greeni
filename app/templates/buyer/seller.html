@@ -2,7 +2,8 @@
 {% block title %}{{ s.display_name }} · Greeni{% endblock %}
 {% block header %}{% set back_url = url_for('buyer.home') %}{% set back_title = s.display_name %}{% set back_sub = area_name(s.area_key) %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<section class="shead">
+{% set cover = (groups.values()|list|sum(start=[]))|selectattr('photo')|first %}<section class="shead{{ ' cover' if cover }}">
+{% if cover %}<div class="cov" role="img" aria-label="{{ cover.item }} from {{ s.display_name }}'s garden" style="--cov:url('{{ url_for('media', name=cover.photo) }}')"></div>{% endif %}
 <div class="row" style="align-items:flex-start"><div style="flex:1"><h1>{{ s.display_name }}</h1><div class="sub">Home garden · {{ area_name(s.area_key).split(',')[0] }}</div></div>
 {% if rating[0] and sales >= 5 %}<div style="text-align:center"><span class="rate" style="font-size:15px;padding:4px 8px">{{ icon('star') }} {{ rating[0] }}</span><div class="mute" style="font-size:12px;margin-top:3px">{{ rating[1] }} ratings</div></div>{% else %}<span class="tag g">{{ s.seller_badge() }}</span>{% endif %}</div>
 <div class="meta"><span class="nowrap">{{ icon('clock') }} {{ eta }} min</span><span class="dot nowrap">{{ dist }} km</span><span class="dot nowrap">{{ followers }} follower{{ 's' if followers != 1 }}</span></div>
