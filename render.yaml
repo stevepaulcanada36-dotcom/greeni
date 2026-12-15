@@ -48,6 +48,34 @@ services:
         sync: false
       - key: S3_SECRET_ACCESS_KEY
         sync: false
+      - key: LEGAL_NAME
+        sync: false
+      - key: LEGAL_ADDRESS
+        sync: false
+      - key: WEBSITE
+        sync: false
+      - key: SUPPORT_PHONE
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: GRIEVANCE_OFFICER
+        sync: false
+      - key: GRIEVANCE_EMAIL
+        sync: false
+      - key: GRIEVANCE_PHONE
+        sync: false
+      - key: DARK_PATTERN_AUDIT_DATE
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_CONTACT
+        sync: false
+      - key: CALL_BRIDGE_NUMBER
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: greeni-db

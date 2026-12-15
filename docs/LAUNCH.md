@@ -2,7 +2,8 @@
 
 The code for a real launch is in place: Razorpay payments, refunds and webhooks, SMS sign-in codes through
 MSG91, private photo storage on Cloudflare R2 (or S3), a scheduler for timeouts and payouts, start-up checks,
-security headers and database migrations. What is left needs accounts, money or legal paperwork in your
+security headers, database migrations, grower and rider verification, staff roles with an admin log,
+payout reconciliation, support tickets with grievance deadlines and draft policy pages. What is left needs accounts, money or legal paperwork in your
 name. A real server **refuses to start** until the required keys are set, so nothing can launch
 half-configured.
 
@@ -73,7 +74,22 @@ half-configured.
 - [ ] Check the admin dashboard: "Scheduler last ran ... ago".
 - Page visits also run the timers at most once a minute, as a backup.
 
-## 7. Final checks before the first real order
+## 7. Staff, monitoring and optional extras
+
+- [ ] Give each staff member the narrowest role at `/admin/staff` (Support, Operations, Administrator). With
+      two or more Operations/Administrator staff, large refunds and money settings need a second person.
+- [ ] Sentry (sentry.io, free tier): create a Python project and set `SENTRY_DSN`, so errors alert someone.
+- [ ] After each deploy, run `flask check` in the Render shell: it tests the database, Razorpay and photo storage.
+- [ ] Optional phone alerts: run `flask vapid-keys` once, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and
+      `VAPID_CONTACT` (a mailto: address). Never commit the keys.
+- [ ] Optional masked calls: rent a number-masking line (Exotel, Knowlarity...) that bridges calls by order
+      number, and set `CALL_BRIDGE_NUMBER`. Without it, people use order chat.
+- [ ] Each morning, check `/admin/` "Needs attention" and `/admin/money`; pay growers and riders, then record
+      each UPI reference.
+- [ ] Retention: the privacy page promises deletion periods (complaint photos 1 year, codes 1 day). A deletion
+      job for them is not built yet; delete by hand until it is.
+
+## 8. Final checks before the first real order
 
 - [ ] One real ₹1-₹10 test order end to end: pay by UPI, cancel, see the refund arrive.
 - [ ] One order delivered and settled; send the Payout by UPI.

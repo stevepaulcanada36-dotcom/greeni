@@ -54,11 +54,11 @@ Changed a model? Run `.venv\Scripts\flask --app run db migrate -m "what changed"
 
 ## Not done yet (needed before real customers)
 
-The code for a real launch is built: Razorpay payments, refunds and webhooks; SMS sign-in codes through MSG91; private photo storage on Cloudflare R2 or S3; a scheduler for timeouts and payouts; start-up checks; security headers; database migrations; and race-safe stock and payouts. What's left are accounts and paperwork in the owner's name, listed step by step in [docs/LAUNCH.md](docs/LAUNCH.md). A real server (`OTP_DEV_MODE=false`) refuses to start until they're set. The full upgrade plan is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
+The code for a real launch is built: Razorpay payments with a refund outbox and retried webhooks; SMS sign-in codes through MSG91; private photo storage on Cloudflare R2 or S3; a scheduler for timeouts and payouts; grower and rider verification; staff roles, an admin log and two-person approval for large refunds; payout reconciliation; support tickets with the legal grievance deadlines; draft policy pages; rate limits, error reporting and a problems panel; database migrations; and race-safe stock and payouts, tested on PostgreSQL. What's left are accounts and paperwork in the owner's name, listed step by step in [docs/LAUNCH.md](docs/LAUNCH.md). A real server (`OTP_DEV_MODE=false`) refuses to start until they're set. The full upgrade plan is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
 
-- **Payouts are sent by hand.** Settled orders record what each grower and rider is owed; automatic split payouts (Razorpay Route) are next.
-- **Rider ID checks are manual.** An admin approves riders after checking ID, licence and training offline.
-- **Masked calling, push notifications and live map tracking** aren't built. Pages refresh every 20–30 seconds instead.
+- **Payouts are sent by hand.** `/admin/money` lists what each grower and rider is owed; staff record the UPI reference after paying. Automatic split payouts (Razorpay Route) are not built.
+- **ID checks happen offline.** Staff call growers and meet riders, then record the checks in the app.
+- **Calls and live tracking.** Buyer, grower and rider talk through order chat. Masked calls need a number-masking line (`CALL_BRIDGE_NUMBER`); phone alerts need Web Push keys (`flask vapid-keys`). There is no live map.
 - **Web app, not a store app.** It works in a phone browser and can be added to the home screen. A web page can't force camera-only photos; the camera opens by default.
 - **Legal:** docs/COMPLIANCE.md maps the Consumer Protection (E-Commerce) Rules and the dark-pattern guidelines to what the app does. Growers show buyers an address of their choice and a care number; ID and tax numbers are kept, not displayed. The policy pages are drafts for a lawyer to review. FSSAI licensing is needed before food items.
 

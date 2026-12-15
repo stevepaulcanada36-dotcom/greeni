@@ -18,7 +18,15 @@ paise; every order change goes through `app/services/orders.py`, which writes an
 | P0.4 Photo storage | Done (`services/storage.py`: local or S3/R2, private links, pixel limit) |
 | P0.5 Scheduler | Done (`POST /internal/sweep`, `JobRun`, `.github/workflows/sweep.yml`) |
 | P0.6 Paid database and backups | Owner's decision; `render.yaml` asks for paid plans |
-| Hardening | Start-up checks (`app/checks.py`), security headers, HTTPS proxy handling, health check with database, 413 and 500 pages |
+| Hardening | Start-up checks (`app/checks.py`, now also PostgreSQL and the legal identity), security headers, HTTPS proxy handling, health check with database, 413 and 500 pages |
+| Production audit, phase 1 (safety) | Done (migration 0004): buyer-not-home needs 2 calls and a wait, then can be disputed; wrong codes lock after 5; rider distance enforced; growers edit stock on hand with a ledger (`StockMove`); refunds go through an outbox (`Refund`, `services/refunds.py`) and are never sent twice; webhooks are stored first and retried (`services/gateway_events.py`); one daily-flower order per morning; settings have limits |
+| P1.2 Grower verification | Done: application with garden photos, address to show, care number, ID last 4, GSTIN/MSME, agreement version; admin approves or rejects with a reason; verified names locked. Riders: ID, licence and training ticked at approval |
+| P1.7 Staff roles and admin log | Done: support / operations / administrator (`app/permissions.py`), `AdminLog` with before and after values, two-person approval for large refunds and money settings (`Approval`) |
+| Money and support | Done: `/admin/money` (owed vs sent with UPI reference, failed refunds, fee differences, daily CSV); support tickets with 48-hour acknowledge and 1-month resolve deadlines, escalation, staff notes |
+| E-commerce rules | Done in code, lawyer to review: identity footer, draft policy pages, ranking page, honest "was" prices, receipts naming the grower, dark-pattern self-audit (`docs/COMPLIANCE.md`) |
+| Phase 6 (hardening) | Done (migration 0005): per-photo access, database rate limits, request IDs and JSON logs, optional Sentry, problems panel and `flask check`, PostgreSQL CI job with real two-thread race tests |
+| P1.3, P1.5, P1.6 and medium items | Done (migration 0006): from/to status on every event, per-flower freshness reviews, order chat with hidden numbers (optional masked call line), SQL filtering and pagination, no per-grower queries, optional Web Push |
+| Not built (deferred by the audit) | Several growers in one checkout, Razorpay Route automatic payouts, live map tracking, forecasting, a store app |
 
 Accounts and keys the owner must set up: [LAUNCH.md](LAUNCH.md).
 
