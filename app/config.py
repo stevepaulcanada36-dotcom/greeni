@@ -108,6 +108,8 @@ class Config:
 
 
 class DevelopmentConfig(Config):
+    # Only for demo/record.py, which shows its own local copy inside a phone frame. Never read in production.
+    ALLOW_FRAMING = os.getenv('GREENI_ALLOW_FRAMING') == '1'
     DEBUG = True
 
 

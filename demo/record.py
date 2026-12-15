@@ -110,7 +110,8 @@ def start_app(work):
     db = os.path.join(work, 'demo.db')
     env = dict(os.environ, DATABASE_URL='sqlite:///' + db.replace('\\', '/'),
                UPLOAD_FOLDER=os.path.join(work, 'uploads'), FLASK_ENV='development',
-               OTP_DEV_MODE='true', PYTHONIOENCODING='utf-8')
+               OTP_DEV_MODE='true', PYTHONIOENCODING='utf-8',
+               GREENI_ALLOW_FRAMING='1')   # this local copy only: shown inside the stage's phone frame
     subprocess.run([PY, '-m', 'flask', '--app', 'run', 'seed-demo'], cwd=ROOT, env=env, check=True,
                    capture_output=True)
     proc = subprocess.Popen([PY, '-m', 'flask', '--app', 'run', 'run', '--port', str(APP_PORT), '--no-reload'],
@@ -286,6 +287,20 @@ def demo_scenes():
         r.scroll(350, 14, 0.06)
         r.wait(1.5)
 
+    def facets(r):
+        r.go('/')
+        r.wait(0.8)
+        r.page.frame('app').evaluate("document.querySelector('.facets').scrollIntoView({block:'center'})")
+        r.wait(1.2)
+        r.app.locator('.facets select[name=colour]').select_option('red')
+        r.wait(2.5)
+        r.page.frame('app').evaluate("document.querySelector('.facets').scrollIntoView({block:'start'})")
+        r.wait(1)
+        r.scroll(300, 12, 0.06)
+        r.wait(2)
+        r.go('/')
+        r.wait(0.5)
+
     jas = {}
 
     def item(r):
@@ -314,7 +329,10 @@ def demo_scenes():
         r.tap(r.app.locator('a.coupon'), 1.6)
         r.tap(r.app.locator('form', has=r.app.locator('input[value="FIRSTBLOOM"]')).get_by_role('button'), 1.5)
         r.scroll(420, 16, 0.06)
-        r.wait(2.5)
+        r.wait(1.5)
+        r.tap(r.app.locator('label', has=r.app.locator('input[name=slot][value^="morning|"]')), 2.0)
+        r.tap(r.app.locator('label', has=r.app.locator('input[name=slot][value^="evening|"]')), 2.0)
+        r.tap(r.app.locator('label', has=r.app.locator('input[name=slot][value="now"]')), 1.5)
 
     def pay(r):
         r.tap(r.app.get_by_role('button', name='Proceed to pay'), 1.6)
@@ -392,10 +410,10 @@ def demo_scenes():
          'One account can buy, sell what you grow, or ride and earn.',
          "Signing in takes a mobile number and a one-time code. The same account can buy, sell what you grow, "
          "or ride and earn.", signin),
-        ('Buyer', "Today's flowers, picked this morning",
+        ('Buyer', "Today's flowers from the gardens next door",
          'Jasmine, marigold, roses and pooja leaves from neighbours within 5 km. Vegetables and fruit come after FSSAI.',
-         "Home is all about the products. Jasmine, marigold, roses and pooja leaves, picked this morning by "
-         "neighbours within five kilometres. Vegetables and fruit are marked coming soon, because they need "
+         "Home is all about the products. Jasmine, marigold, roses and pooja leaves from "
+         "neighbours within five kilometres, each showing the day it was picked. Vegetables and fruit are marked coming soon, because they need "
          "FSSAI approval. Flowers don't, so we launch with flowers.", home),
         ('Chennai', 'Chennai too: Mylapore, Adyar, Anna Nagar',
          'The same app in both launch cities. Each buyer sees gardens within 5 km of home.',
@@ -409,19 +427,23 @@ def demo_scenes():
          'Nearest, fastest, freshest or cheapest. Filter by use: pooja, hair, garlands, gifting.',
          "One sheet sorts by nearest, fastest, freshest or price, and filters by what the flowers are for: "
          "pooja, hair, garlands, decoration or gifting.", sort),
+        ('Buyer', 'Filter by flower and colour',
+         'Growers pick the flower and its colour when they list it, so the filters only show what they really chose.',
+         "Buyers can also narrow it down by flower and colour. Here, red: nattu roses and sembaruthi. Growers choose "
+         "the flower and colour themselves when they list, so nothing is guessed.", facets),
         ('Buyer', 'Every flower, sold the local way',
          'Jasmine by the mulam, roses by the piece. Listings expire at 9 pm, so it is always today\'s.',
          "Every flower is sold the local way: jasmine by the mulam, roses by the piece. Listings expire at "
-         "nine at night, so everything is fresh that day. Tap the heart to save a favourite, then add to cart.", item),
+         "nine at night, so nothing from yesterday is left on sale. Tap the heart to save a favourite, then add to cart.", item),
         ('Buyer', 'Daily pooja flowers on subscription',
          'Pick the days and the amount. Delivered every morning, paid the night before.',
          "Many homes need pooja flowers every single morning. Buyers can subscribe to daily flowers from a grower "
          "they like, and they arrive in the morning slot.", subscribe),
-        ('Checkout', 'Garland extras, coupons, saved address',
-         'Growers can offer one paid extra. Coupons come out of Greeni\'s share, never the grower\'s.',
+        ('Checkout', 'Garland extras, coupons, a delivery time',
+         'Coupons come out of Greeni\'s share, never the grower\'s. Morning and evening windows have limited places per area.',
          "In the cart, the grower offers an extra: tie the jasmine into a garland. Greeni suggests the best coupon, "
-         "and the saved home address makes checkout one tap. Coupons are paid from Greeni's commission, never the "
-         "grower's or the rider's share.", cart),
+         "paid from Greeni's commission, never the grower's or the rider's. Buyers can have it now, or book a "
+         "morning or evening delivery window. Each area has a limited number of places, so riders can keep the promise.", cart),
         ('Checkout', 'Order placed, with a code for the door',
          'Payment is simulated in this demo. The buyer shares the code only when the flowers are in hand.',
          "Payment is simulated for this demo. The order is placed, and the buyer gets a four-digit code to share "
@@ -497,9 +519,9 @@ def intro_scenes():
          'In Chennai and Coimbatore, families grow jasmine, marigold and roses. Most of it never leaves the garden.',
          "In Chennai and Coimbatore, families grow jasmine, marigold and roses at home. Most of it is never sold. "
          "Meanwhile, their neighbours buy flowers for pooja every single morning.", home),
-        ('Buy', 'Picked this morning, at your door in 30 minutes',
+        ('Buy', 'From the garden next door, in about 30 minutes',
          'Buyers order from gardens within 5 km. Add a garland, pay, done.',
-         "Greeni connects them. Buyers order flowers picked this morning from gardens within five kilometres, "
+         "Greeni connects them. Buyers order flowers from gardens within five kilometres, "
          "and get them in about thirty minutes.", buy),
         ('Sell', 'Growers earn from what they pick',
          'List in a minute. Greeni brings the rider and pays UPI after delivery.',
@@ -523,8 +545,7 @@ def run(kind):
     scenes = demo_scenes() if kind == 'demo' else intro_scenes()
     if kind == 'demo':
         open_text = ("This is Greeni. Families in Chennai and Coimbatore grow jasmine, marigold and roses at home. "
-                     "Greeni lets them sell what they picked this morning to neighbours nearby, delivered by a local "
-                     "rider.")
+                     "Greeni lets them sell what they pick to neighbours nearby, delivered by a local rider.")
         open_card = ('Greeni', 'Home-grown flowers from the gardens next door, delivered in about 30 minutes.',
                      'App walkthrough · Chennai and Coimbatore')
         close_text = ("That's Greeni, launching in Chennai and Coimbatore. Try the demo yourself at "

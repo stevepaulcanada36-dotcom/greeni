@@ -122,7 +122,8 @@ def create_app(config_name=None):
     def security_headers(resp):
         h = resp.headers
         h.setdefault('X-Content-Type-Options', 'nosniff')
-        h.setdefault('X-Frame-Options', 'DENY')
+        if not app.config.get('ALLOW_FRAMING'):      # only DevelopmentConfig can set it (demo recordings)
+            h.setdefault('X-Frame-Options', 'DENY')
         h.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
         h.setdefault('Permissions-Policy', 'camera=(self), geolocation=(), microphone=()')
         if not app.debug and not app.testing:

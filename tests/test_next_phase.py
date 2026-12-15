@@ -323,3 +323,12 @@ def test_a_full_window_offers_the_next_day_with_space(app, people):
     with pytest.raises(windows.WindowFull):                 # and it really can't be booked
         windows.reserve(o, 'morning', area, now=now, chosen=first)
     db.session.rollback()
+
+
+def test_pages_cannot_be_framed_unless_a_local_demo_recording_asks(app, monkeypatch):
+    from app.config import DevelopmentConfig, ProductionConfig, TestingConfig
+    assert app.test_client().get('/login').headers.get('X-Frame-Options') == 'DENY'
+    monkeypatch.setenv('GREENI_ALLOW_FRAMING', '1')
+    # the switch exists only on the development config: production and tests can't turn it on
+    assert not hasattr(ProductionConfig, 'ALLOW_FRAMING') and not hasattr(TestingConfig, 'ALLOW_FRAMING')
+    assert hasattr(DevelopmentConfig, 'ALLOW_FRAMING')
