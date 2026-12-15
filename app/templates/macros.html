@@ -50,17 +50,17 @@
 {% macro add_button(l, big=False) %}{% set q = cart.qty.get(l.id, 0) %}
 <div class="add{{ ' big' if big }}" data-id="{{ l.id }}" data-unit="{{ l.unit }}" data-short="{{ unit_short(l.unit) }}">
 {% if q %}<form method="post" action="{{ url_for('buyer.cart_add') }}" class="step js-add">{{ csrf() }}<input type="hidden" name="listing_id" value="{{ l.id }}">
-<button name="op" value="dec" aria-label="One less">−</button><span>{{ q|qty }} {{ unit_short(l.unit) }}</span><button name="op" value="inc" aria-label="One more">+</button></form>
-{% else %}<form method="post" action="{{ url_for('buyer.cart_add') }}" class="js-add">{{ csrf() }}<input type="hidden" name="listing_id" value="{{ l.id }}"><button class="addbtn" name="op" value="inc">ADD</button></form>{% endif %}
+<button name="op" value="dec" aria-label="{{ t('One less') }}">−</button><span>{{ q|qty }} {{ unit_short(l.unit) }}</span><button name="op" value="inc" aria-label="{{ t('One more') }}">+</button></form>
+{% else %}<form method="post" action="{{ url_for('buyer.cart_add') }}" class="js-add">{{ csrf() }}<input type="hidden" name="listing_id" value="{{ l.id }}"><button class="addbtn" name="op" value="inc">{{ t('ADD') }}</button></form>{% endif %}
 </div>{% endmacro %}
 
 {% macro prod(l, d, eta) %}
 <div class="prod">
-<a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">Picked today</span>{% endif %}</a>
+<a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">{{ t('Picked today') }}</span>{% endif %}</a>
 {% if favs is defined %}{{ fav_button(l, l.id in favs) }}{% endif %}
 <span class="eta">{{ icon('clock') }} {{ eta(d) }} min</span>
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}"><h3>{{ l.item }}</h3></a>
-<span class="unit">per {{ unit_label(l.unit) }} · {{ l.seller.display_name.split()[0] }}, {{ d }} km</span>
+<span class="unit">per {{ unit_label(l.unit) }} · {{ l.seller.shop_name }}, {{ d }} km</span>
 {% if l.use_list %}<span class="uses">{% for u in l.use_list[:2] %}<i>{{ {'pooja':'Pooja','hair':'Hair','garland':'Garland','decor':'Decor','gift':'Gift'}[u] }}</i>{% endfor %}</span>{% endif %}
 <div class="foot"><span class="price">{{ rupees(l.price_paise) }}</span>{{ add_button(l) }}</div>
 </div>{% endmacro %}
@@ -69,8 +69,8 @@
 
 {% macro store_card(st) %}
 <a class="store" href="{{ url_for('buyer.seller_page', user_id=st.s.id) }}">
-<div class="cover">{{ photo(st.cover, st.s.display_name) }}<span class="tag">{{ st.n }} item{{ 's' if st.n != 1 }} fresh</span></div>
-<div><h3>{{ st.s.display_name }}</h3>
+<div class="cover">{{ photo(st.cover, st.s.shop_name) }}<span class="tag">{{ st.n }} item{{ 's' if st.n != 1 }} fresh</span></div>
+<div><h3>{{ st.s.shop_name }}</h3>
 <div class="row" style="gap:6px;margin-top:3px">{{ rating_pill(st.rating) }}<span class="sub nowrap">{{ st.eta }} min</span><span class="sub dot nowrap">{{ st.dist }} km</span></div>
 <div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ st['items'][:3]|join(', ') }}</div></div>
 </a>{% endmacro %}
@@ -84,3 +84,5 @@
 
 
 {% macro fav_button(l, saved) %}<form method="post" action="{{ url_for('buyer.favourite', listing_id=l.id) }}" class="fav js-fav">{{ csrf() }}<button class="{{ 'on' if saved }}" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="Save {{ l.item }}">{{ icon('heart') }}</button></form>{% endmacro %}
+
+{% macro lang_switch(cls='') %}<form method="post" action="{{ url_for('auth.set_lang', code='ta' if lang == 'en' else 'en') }}" class="langsw {{ cls }}">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}"><button aria-label="{{ t('Language') }}"><span class="{{ 'on' if lang == 'en' }}">English</span><span class="{{ 'on' if lang == 'ta' }}">தமிழ்</span></button></form>{% endmacro %}

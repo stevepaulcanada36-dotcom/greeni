@@ -13,7 +13,8 @@
 </div>{% endif %}
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
 <h2>Your garden</h2>
-<label for="garden_name">Garden name</label><input id="garden_name" name="garden_name" maxlength="80" value="{{ form.get('garden_name', current_user.garden_name or '') }}" placeholder="Lakshmi's terrace garden" required>
+<label for="garden_name">{{ t('Poo Kadai name') }}</label><input id="garden_name" name="garden_name" maxlength="40" value="{{ form.get('garden_name', current_user.garden_name or '') }}" placeholder="Malli Mood" required>
+<p class="mute" style="margin:4px 0 0">{{ t('Your flower shop on Greeni. Buyers see this name, not yours. Pick your @handle after approval.') }}</p>
 <label for="garden_about">What you grow</label><textarea id="garden_about" name="garden_about" rows="3" maxlength="300" required>{{ form.get('garden_about', current_user.garden_about or '') }}</textarea>
 <label for="garden_photo1">{{ icon('camera') }} Two photos of your garden or plants{% if photos %} ({{ photos }} sent; add more if you like){% endif %}</label>
 <input id="garden_photo1" name="garden_photo1" type="file" accept="image/*"><input name="garden_photo2" type="file" accept="image/*" aria-label="Second garden photo">
@@ -23,7 +24,7 @@
 <label class="check"><input type="checkbox" name="address_ok" value="1" required {{ 'checked' if form.get('address_ok') }}> This is a shop, stall or pickup point, not my home, or I agree to show my home address to buyers.</label>
 <label for="care_phone">Customer-care phone (empty = your login number)</label><input id="care_phone" name="care_phone" inputmode="numeric" value="{{ form.get('care_phone', current_user.care_phone or '') }}">
 <h2 style="margin-top:16px">For our records only</h2>
-<label for="id_type">ID we'll check when we call</label><select id="id_type" name="id_type">{% for k, v in ids.items() %}<option value="{{ k }}" {{ 'selected' if form.get('id_type', current_user.id_type) == k }}>{{ v }}</option>{% endfor %}</select>
+<label for="id_type">ID we'll check when we call</label><select id="id_type" name="id_type">{% for k, v in ids.items() %}<option value="{{ k }}" {{ 'selected' if form.get('id_type', current_user.id_type) == k }}>{{ v|t }}</option>{% endfor %}</select>
 <label for="id_last4">Last 4 characters of that ID</label><input id="id_last4" name="id_last4" maxlength="4" value="{{ form.get('id_last4', current_user.id_last4 or '') }}" required>
 <label for="gstin">GSTIN (if you have one)</label><input id="gstin" name="gstin" maxlength="15" value="{{ form.get('gstin', current_user.gstin or '') }}">
 <label for="msme_no">MSME / Udyam number (if you have one)</label><input id="msme_no" name="msme_no" maxlength="30" value="{{ form.get('msme_no', current_user.msme_no or '') }}">

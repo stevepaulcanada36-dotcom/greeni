@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon, empty with context %}
+{% block title %}{{ t('Today') }} · {{ current_user.shop_name }}{% endblock %}
+{% block header %}{% set partner_title = current_user.shop_name %}{% set partner_sub = ('@' ~ current_user.shop_handle ~ ' · ' if current_user.shop_handle else '') ~ current_user.seller_badge() %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+{# 1. What needs doing now #}
+{% set waiting, packing, ready, riding = by_status.get('placed', 0), by_status.get('accepted', 0), by_status.get('ready', 0), by_status.get('rider', 0) %}
+{% if waiting %}<a class="alert" href="{{ url_for('seller.orders') }}">{{ icon('alert') }} {{ t('{n} new order(s) to accept', n=waiting) }}{% if accept_by %} · {{ t('by {time}', time=local_time(accept_by)) }}{% endif %} {{ icon('chev') }}</a>{% endif %}
+<div class="dash">
+<a class="tile {{ 'hot' if waiting }}" href="{{ url_for('seller.orders') }}"><span>{{ t('Orders waiting') }}</span><b>{{ waiting }}</b></a>
+<a class="tile {{ 'hot' if packing }}" href="{{ url_for('seller.orders') }}"><span>{{ t('To pack') }}</span><b>{{ packing }}</b></a>
+<a class="tile" href="{{ url_for('seller.orders') }}"><span>{{ t('Waiting for rider') }}</span><b>{{ ready }}</b></a>
+<a class="tile" href="{{ url_for('seller.orders') }}"><span>{{ t('On the way') }}</span><b>{{ riding }}</b></a>
+</div>
+
+{# 2. Today's numbers #}
+<div class="sec pad"><h2>{{ t('Today') }}</h2><span class="mute">{{ today().strftime('%a %d %b') }}</span></div>
+<div class="stats"><div class="stat"><span>{{ t('Orders today') }}</span><b>{{ today_count }}</b></div><div class="stat"><span>{{ t('Sold today') }}</span><b>{{ rupees(sold) }}</b></div><div class="stat"><span>{{ t('To be paid to you') }}</span><b>{{ rupees(owed) }}</b></div></div>
+
+{# 3. Booked delivery windows #}
+{% if by_window %}<div class="sec pad"><h2>{{ t('Booked deliveries') }}</h2></div>
+<div class="card">{% for when, os in by_window|dictsort %}<div class="cartrow"><b style="flex:1">{{ when }}</b><span class="tag">{{ t('{n} order(s)', n=os|length) }}</span></div>{% endfor %}
+<p class="mute" style="margin:6px 0 0">{{ t('Riders come about an hour before each window. Pack them in time.') }}</p></div>{% endif %}
+
+{# 4. Stock #}
+<div class="sec pad"><h2>{{ t('My shop') }}</h2><a href="{{ url_for('seller.edit') }}">+ {{ t('Add a flower') }}</a></div>
+<div class="stats"><div class="stat"><span>{{ t('Live now') }}</span><b>{{ live|length }}</b></div><div class="stat"><span>{{ t('Running low') }}</span><b>{{ low|length }}</b></div><div class="stat"><span>{{ t('Followers') }}</span><b>{{ followers }}</b></div></div>
+{% for l in low %}<a class="card row" href="{{ url_for('seller.edit', listing_id=l.id) }}" style="gap:10px"><span style="flex:1"><b>{{ l.item }}</b> <span class="mute">· {{ l.qty_available|qty }} {{ unit_short(l.unit) }} {{ t('left') }}</span></span><span class="tag r">{{ t('Top up') }}</span></a>{% endfor %}
+{% if not total %}{% call empty(t('Your shop is empty'), t('Add your first flower: a photo, a price and how much you have.')) %}<a class="btn" href="{{ url_for('seller.edit') }}" style="margin-top:12px">{{ t('Add a flower') }}</a>{% endcall %}{% endif %}
+
+{# 5. Quick actions #}
+<div class="chips" style="margin-top:12px"><a class="chip" href="{{ url_for('seller.listings') }}">{{ icon('store') }} {{ t('All my flowers') }}</a><a class="chip" href="{{ url_for('seller.new_post') }}">{{ icon('camera') }} {{ t('Post a garden update') }}</a>{% if current_user.shop_handle %}<a class="chip" href="{{ url_for('buyer.shop', handle=current_user.shop_handle) }}">{{ icon('bag') }} {{ t('See my shop') }}</a>{% else %}<a class="chip" href="{{ url_for('seller.shop_settings') }}">{{ icon('tag') }} {{ t('Name your shop') }}</a>{% endif %}</div>
+{% endblock %}

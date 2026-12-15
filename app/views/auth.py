@@ -9,8 +9,19 @@ from ..services import otp
 bp = Blueprint('auth', __name__)
 
 
+def home_for(user):
+    """The dashboard to open after sign-in: the one the person last used, if they still have that role."""
+    if user.mode == 'sell' and user.is_seller:
+        return 'seller.today'
+    if user.mode == 'ride' and user.is_rider:
+        return 'rider.jobs'
+    return 'buyer.home'
+
+
 def _safe_next(target):
-    return target if target and target.startswith('/') and not target.startswith('//') else None
+    # a path on this site only: not //host, and not /\\host, which some browsers read as //host
+    ok = target and target.startswith('/') and not target.startswith(('//', '/\\')) and '\\' not in target
+    return target if ok else None
 
 
 @bp.route('/login', methods=['GET', 'POST'])
@@ -64,7 +75,7 @@ def verify():
         login_user(user, remember=True)
         if not user.name or not user.area_key:
             return redirect(url_for('auth.profile'))
-        return redirect(_safe_next(request.args.get('next')) or url_for('buyer.home'))
+        return redirect(_safe_next(request.args.get('next')) or url_for(home_for(user)))
     return render_template('auth/verify.html', phone=phone, dev_code=session.get('dev_code'))
 
 
@@ -100,12 +111,31 @@ def profile():
 @bp.route('/mode/<mode>', methods=['POST'])
 @login_required
 def switch_mode(mode):
-    targets = {'buy': 'buyer.home', 'sell': 'seller.listings', 'ride': 'rider.jobs'}
+    targets = {'buy': 'buyer.home', 'sell': 'seller.today', 'ride': 'rider.jobs'}
     if mode not in targets:
         return redirect(url_for('buyer.home'))
+    if mode == 'sell' and not current_user.is_seller:         # not approved yet: the application, not the tabs
+        return redirect(url_for('seller.onboard'))
+    if mode == 'ride' and not current_user.is_rider:
+        return redirect(url_for('rider.onboard'))
     current_user.mode = mode
     db.session.commit()
     return redirect(url_for(targets[mode]))
+
+
+@bp.route('/lang/<code>', methods=['POST'])
+def set_lang(code):
+    """Tamil or English, before or after sign-in. Goes back to the page the visitor was on."""
+    from .. import i18n
+    if code not in i18n.LANGS:
+        code = 'en'
+    if current_user.is_authenticated:
+        current_user.lang = code
+        db.session.commit()
+    resp = redirect(_safe_next(request.form.get('next')) or url_for('buyer.home'))
+    resp.set_cookie(i18n.COOKIE, code, max_age=365 * 86400, samesite='Lax', httponly=True,
+                    secure=request.is_secure)
+    return resp
 
 
 @bp.route('/notifications')

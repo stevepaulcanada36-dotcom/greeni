@@ -9,9 +9,9 @@
 <div style="margin:10px 0">{% for it in o.items %}<div class="line"><span>{{ it.item }}</span><span class="n"><b>{{ it.qty|qty }} {{ unit_short(it.unit) }}</b></span></div>{% endfor %}</div>
 <div class="line total" style="font-size:15px"><span>You get</span><span class="n">{{ rupees(((o.final_subtotal_paise if o.final_subtotal_paise is not none else o.subtotal_paise) * (100 - o.commission_pct) / 100)|round|int) }}</span></div>
 {% if o.status == 'placed' %}
-<form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<button class="btn warn" name="action" value="decline">Reject</button><button class="btn" name="action" value="accept" style="flex:1">Accept order</button></form>
+<form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<button class="btn warn" name="action" value="decline">{{ t('Reject') }}</button><button class="btn" name="action" value="accept" style="flex:1">{{ t('Accept order') }}</button></form>
 {% elif o.status == 'accepted' %}
-<form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" style="margin-top:12px">{{ csrf() }}<p class="mute">Wash and pack in a paper or cloth bag.</p><button class="btn wide" name="action" value="ready">Packed, call a rider</button></form>
+<form method="post" action="{{ url_for('seller.act', order_id=o.id) }}" style="margin-top:12px">{{ csrf() }}<p class="mute">{{ t('Wash and pack in a paper or cloth bag.') }}</p><button class="btn wide" name="action" value="ready">{{ t('Packed, call a rider') }}</button></form>
 {% elif o.status == 'rider' %}<div class="otp" style="margin-top:12px">{{ icon('bike') }}<div style="flex:1"><b>{{ o.rider.display_name }} is coming</b><div class="mute">Give the bag only after they tell you this code</div></div><span class="code">{{ o.pickup_otp }}</span></div>
 {% elif o.status == 'ready' %}<p class="mute" style="margin-top:8px">{{ icon('bike') }} Finding a rider near you...</p>
 {% endif %}

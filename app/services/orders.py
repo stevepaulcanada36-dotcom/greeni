@@ -341,7 +341,7 @@ def accept(order, seller):
     _need(order, 'placed')
     _move(order, 'placed', 'accepted', accepted_at=utcnow())
     _log(order, seller, 'Seller accepted')
-    notify(order.buyer, f'{seller.display_name} accepted your order and is packing it.', f'/order/{order.id}')
+    notify(order.buyer, f'{seller.shop_name} accepted your order and is packing it.', f'/order/{order.id}')
     db.session.commit()
 
 
@@ -551,7 +551,7 @@ def _delivered(order, actor, text, commit=True, from_states='picked', **fields):
           complaint_deadline=now + timedelta(hours=cfg.get('complaint_hours')), **fields)
     _log(order, actor, text)
     if not order.buyer_absent:
-        notify(order.buyer, f'Order {order.code} delivered. How was it? Rate {order.seller.display_name}.', f'/order/{order.id}')
+        notify(order.buyer, f'Order {order.code} delivered. How was it? Rate {order.seller.shop_name}.', f'/order/{order.id}')
     if commit:
         db.session.commit()
 

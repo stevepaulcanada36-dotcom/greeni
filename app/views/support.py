@@ -53,7 +53,7 @@ def ticket(ticket_id):
         except support.SupportError as e:
             flash(str(e))
         return redirect(url_for('support.ticket', ticket_id=t.id))
-    return render_template('shared/ticket.html', t=t)
+    return render_template('shared/ticket.html', tk=t)
 
 
 @bp.route('/legal/<page>')

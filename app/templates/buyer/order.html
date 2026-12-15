@@ -3,44 +3,44 @@
 {% block head %}{% if o.status in ('placed','accepted','ready','rider','picked','incident','handover') %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 {% block header %}{% endblock %}
 {% block content %}
-{% if request.args.get('placed') and o.status == 'placed' %}<div class="placed" role="status" onclick="this.remove()"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg></div><h2>Order placed</h2><p>{% if o.delivery_window %}{{ o.seller.display_name }} confirms it before your delivery time.{% else %}{{ o.seller.display_name }} has {{ accept_minutes }} minutes to accept.{% endif %}<br>We'll tell you at every step.</p><span class="mute">Tap to see your order</span></div>{% endif %}
+{% if request.args.get('placed') and o.status == 'placed' %}<div class="placed" role="status" onclick="this.remove()"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg></div><h2>{{ t('Order placed') }}</h2><p>{% if o.delivery_window %}{{ o.seller.shop_name }} confirms it before your delivery time.{% else %}{{ o.seller.shop_name }} has {{ accept_minutes }} minutes to accept.{% endif %}<br>{{ t("We'll tell you at every step.") }}</p><span class="mute">{{ t('Tap to see your order') }}</span></div>{% endif %}
 {% set live = o.status in ('placed','accepted','ready','rider','picked','incident','handover') %}
 <section class="track">
-<div class="row"><a class="iconbtn" href="{{ url_for('buyer.orders') }}" aria-label="Back" style="background:rgba(255,255,255,.15);color:#fff">{{ icon('back') }}</a><span class="sp" style="color:#cdebd8;font-size:13px">{{ o.code }}</span></div>
+<div class="row"><a class="iconbtn" href="{{ url_for('buyer.orders') }}" aria-label="{{ t('Back') }}" style="background:rgba(255,255,255,.15);color:#fff">{{ icon('back') }}</a><span class="sp" style="color:#cdebd8;font-size:13px">{{ o.code }}</span></div>
 <h1 style="margin-top:12px">{{ status_label[o.status] }}</h1>
-<div class="eta">{% if live and o.delivery_window and o.status in ('placed','accepted','ready') %}Delivery {{ window_text(o) }}, from {{ o.seller.display_name }}{% elif live %}Arriving in about {{ eta }} min from {{ o.seller.display_name }}{% elif o.status == 'settled' %}Delivered {{ o.delivered_at|when }}{% elif o.status == 'delivered' %}Delivered. Check your items by {{ o.complaint_deadline|when }}{% elif o.status == 'cancelled' %}{{ o.cancel_reason }}{% else %}{{ o.seller.display_name }}{% endif %}</div>
+<div class="eta">{% if live and o.delivery_window and o.status in ('placed','accepted','ready') %}Delivery {{ window_text(o) }}, from {{ o.seller.shop_name }}{% elif live %}Arriving in about {{ eta }} min from {{ o.seller.shop_name }}{% elif o.status == 'settled' %}Delivered {{ o.delivered_at|when }}{% elif o.status == 'delivered' %}Delivered. Check your items by {{ o.complaint_deadline|when }}{% elif o.status == 'cancelled' %}{{ o.cancel_reason }}{% else %}{{ o.seller.shop_name }}{% endif %}</div>
 {% if now_step >= 0 %}<div class="bar" aria-hidden="true">{% for s in steps %}<i class="{{ 'on' if loop.index0 < now_step or (loop.index0 == now_step and not live) else ('now' if loop.index0 == now_step else '') }}"></i>{% endfor %}</div>
-<div class="stages"><span>Paid</span><span>Accepted</span><span>Packed</span><span>Rider</span><span>On way</span><span>Delivered</span></div>{% endif %}
+<div class="stages"><span>Paid</span><span>Accepted</span><span>{{ t('Packed') }}</span><span>Rider</span><span>On way</span><span>{{ t('Delivered') }}</span></div>{% endif %}
 </section>
 
 {% if live %}
-<div class="card otp">{{ icon('shield') }}<div style="flex:1"><b>Share this code with your rider</b><div class="mute">Only when your order is in your hands</div></div><span class="code" aria-label="Delivery code">{{ o.delivery_otp }}</span></div>
+<div class="card otp">{{ icon('shield') }}<div style="flex:1"><b>{{ t('Share this code with your rider') }}</b><div class="mute">{{ t('Only when your order is in your hands') }}</div></div><span class="code" aria-label="{{ t('Delivery code') }}">{{ o.delivery_otp }}</span></div>
 {% endif %}
 {% if o.rider %}<div class="card person"><span class="avatar">{{ o.rider.display_name[0] }}</span><div style="flex:1"><b>{{ o.rider.display_name }}</b>{% set rr = o.rider.rating('rider') %}<div class="mute">Your Greeni rider{% if rr[0] %} · {{ rr[0] }} ★{% endif %}</div></div>{% if config.CALL_BRIDGE_NUMBER %}<a class="iconbtn" href="tel:{{ config.CALL_BRIDGE_NUMBER }}" title="Dial, then enter order number {{ o.id }}" aria-label="Call the rider through Greeni">{{ icon('phone') }}</a>{% endif %}</div>{% endif %}
-{% if o.status not in ('pending_payment', 'cancelled') %}<a class="card person" href="{{ url_for('support.chat', order_id=o.id) }}"><span class="avatar">{{ icon('chat') }}</span><div style="flex:1"><b>Chat with your grower{{ ' and rider' if o.rider }}</b><div class="mute">Your number stays private</div></div>{{ icon('chev') }}</a>{% endif %}
-<a class="card person" href="{{ url_for('buyer.seller_page', user_id=o.seller_id) }}"><span class="avatar">{{ o.seller.display_name[0] }}</span><div style="flex:1"><b>{{ o.seller.display_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>{{ icon('chev') }}</a>
+{% if o.status not in ('pending_payment', 'cancelled') %}<a class="card person" href="{{ url_for('support.chat', order_id=o.id) }}"><span class="avatar">{{ icon('chat') }}</span><div style="flex:1"><b>Chat with your grower{{ ' and rider' if o.rider }}</b><div class="mute">{{ t('Your number stays private') }}</div></div>{{ icon('chev') }}</a>{% endif %}
+<a class="card person" href="{{ url_for('buyer.seller_page', user_id=o.seller_id) }}"><span class="avatar">{{ o.seller.shop_name[0] }}</span><div style="flex:1"><b>{{ o.seller.shop_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>{{ icon('chev') }}</a>
 
 <div class="card">
 <h2>Bill</h2>
 {% for it in o.items %}<div class="line"><span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ unit_short(it.unit) }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} (ordered {{ it.qty|qty }}){% endif %}</span></span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
-<div class="line"><span>Delivery fee</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div>
-{% if o.refunded_paise %}<div class="line save"><span>Refunded to you</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
+<div class="line"><span>{{ t('Delivery fee') }}</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div>
+{% if o.refunded_paise %}<div class="line save"><span>{{ t('Refunded to you') }}</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
 {% if o.discount_paise %}<div class="line" style="color:var(--g)"><span>Coupon {{ o.promo_code }}</span><span class="n">−{{ rupees(o.discount_paise) }}</span></div>{% endif %}
 <div class="line total"><span>Paid</span><span class="n">{{ rupees(o.paid_paise - o.refunded_paise) }}</span></div>
-{% if o.paid_at %}<p style="margin-top:8px"><a href="{{ url_for('buyer.receipt', order_id=o.id) }}">{{ icon('receipt') }} Receipt</a> · <a href="{{ url_for('support.home', order=o.id) }}">Get help with this order</a></p>{% endif %}
+{% if o.paid_at %}<p style="margin-top:8px"><a href="{{ url_for('buyer.receipt', order_id=o.id) }}">{{ icon('receipt') }} Receipt</a> · <a href="{{ url_for('support.home', order=o.id) }}">{{ t('Get help with this order') }}</a></p>{% endif %}
 {% if o.pickup_photo %}<details style="margin-top:8px"><summary class="mute" style="cursor:pointer">See the scale photo from pickup</summary><div style="margin-top:8px;border-radius:12px;overflow:hidden;max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div></details>{% endif %}
 </div>
 
 {% if o.status in ('delivered','settled','disputed') and ('seller' not in rated or (o.rider_id and 'rider' not in rated) or to_review) %}
 <form method="post" class="card">{{ csrf() }}
-<h2>How was it?</h2>
+<h2>{{ t('How was it?') }}</h2>
 {% for it in to_review %}<fieldset style="border:0;padding:0;margin:0 0 12px"><legend><b>{{ it.item }}</b>: how fresh?</legend>
 <div class="chips" style="padding:0;margin:4px 0">{% for n, w in [(5, 'Very fresh'), (4, 'Fresh'), (3, 'OK'), (2, 'Tired'), (1, 'Wilted')] %}<label class="chip check"><input type="radio" name="fresh_{{ it.id }}" value="{{ n }}"> {{ w }}</label>{% endfor %}</div>
 <label class="check"><input type="checkbox" name="described_{{ it.id }}" value="no"> Not as shown in the photo</label>
 <input name="fresh_note_{{ it.id }}" maxlength="200" placeholder="About this flower (optional)" aria-label="Note about {{ it.item }}"></fieldset>{% endfor %}
-{% if 'seller' not in rated %}<label>{{ o.seller.display_name }}: fresh, right weight, as in the photo?</label>{{ stars('seller') }}<input name="seller_note" placeholder="Tell other neighbours (optional)" style="margin-top:8px">{% endif %}
+{% if 'seller' not in rated %}<label>{{ o.seller.shop_name }}: fresh, right weight, as in the photo?</label>{{ stars('seller') }}<input name="seller_note" placeholder="Tell other neighbours (optional)" style="margin-top:8px">{% endif %}
 {% if o.rider_id and 'rider' not in rated %}<label>Rider {{ o.rider.display_name }}</label>{{ stars('rider') }}{% endif %}
-<button class="btn wide" name="action" value="rate" style="margin-top:12px">Submit rating</button>
+<button class="btn wide" name="action" value="rate" style="margin-top:12px">{{ t('Submit rating') }}</button>
 </form>
 {% endif %}
 
@@ -51,7 +51,7 @@
 <form method="post" enctype="multipart/form-data">{{ csrf() }}
 <p class="mute" style="margin-top:8px">Report by {{ o.complaint_deadline|when }} with a photo.</p>
 <label for="kind">What happened</label>
-<select id="kind" name="kind"><option value="spoiled">Spoiled or not fresh</option><option value="wrong_item">Wrong item</option><option value="short_weight">Less than weighed</option><option value="damaged">Damaged on the way</option><option value="other">Something else</option></select>
+<select id="kind" name="kind"><option value="spoiled">Spoiled or not fresh</option><option value="wrong_item">Wrong item</option><option value="short_weight">Less than weighed</option><option value="damaged">Damaged on the way</option><option value="other">{{ t('Something else') }}</option></select>
 <label for="amount">Refund you're asking for (₹, up to {{ rupees(goods_left) }})</label>
 <input id="amount" name="amount" type="number" min="1" max="{{ goods_left / 100 }}" step="1" required>
 <label for="note">Details</label><textarea id="note" name="note" rows="2"></textarea>
@@ -69,6 +69,6 @@
 </form></details>
 {% endif %}
 
-{% if can_cancel %}<form method="post" class="card">{{ csrf() }}<button class="btn warn wide" name="action" value="cancel">Cancel order (full refund)</button></form>{% endif %}
-<details class="card"><summary style="cursor:pointer;font-weight:700">Order timeline</summary><div style="margin-top:12px">{{ timeline(o) }}</div></details>
+{% if can_cancel %}<form method="post" class="card">{{ csrf() }}<button class="btn warn wide" name="action" value="cancel">{{ t('Cancel order (full refund)') }}</button></form>{% endif %}
+<details class="card"><summary style="cursor:pointer;font-weight:700">{{ t('Order timeline') }}</summary><div style="margin-top:12px">{{ timeline(o) }}</div></details>
 {% endblock %}

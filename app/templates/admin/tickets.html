@@ -4,6 +4,6 @@
 {% block content %}
 <div class="chips"><a class="chip {{ 'on' if show == 'open' }}" href="{{ url_for('admin.tickets') }}">Open</a><a class="chip {{ 'on' if show == 'resolved' }}" href="{{ url_for('admin.tickets', show='resolved') }}">Resolved</a></div>
 <p class="mute pad">Acknowledge within 48 hours and resolve within one month (e-commerce rules). Late ones are escalated.</p>
-<div class="card"><table>{% for t in rows %}<tr><td><a href="{{ url_for('admin.ticket', ticket_id=t.id) }}">{{ t.code }}</a> {{ t.subject }}{% if t.escalated %} <span class="tag r">Late</span>{% endif %}
-<div class="mute">{{ t.user.display_name }}, {{ t.created_at|when }}, {{ t.status }}{% if t.status == 'open' %}, acknowledge by {{ t.ack_due|when }}{% elif t.status != 'resolved' %}, resolve by {{ t.resolve_due|when }}{% endif %}</div></td></tr>{% else %}<tr><td class="mute">Nothing here.</td></tr>{% endfor %}</table></div>
+<div class="card"><table>{% for tk in rows %}<tr><td><a href="{{ url_for('admin.ticket', ticket_id=tk.id) }}">{{ tk.code }}</a> {{ tk.subject }}{% if tk.escalated %} <span class="tag r">Late</span>{% endif %}
+<div class="mute">{{ tk.user.display_name }}, {{ tk.created_at|when }}, {{ tk.status }}{% if tk.status == 'open' %}, acknowledge by {{ tk.ack_due|when }}{% elif tk.status != 'resolved' %}, resolve by {{ tk.resolve_due|when }}{% endif %}</div></td></tr>{% else %}<tr><td class="mute">Nothing here.</td></tr>{% endfor %}</table></div>
 {% endblock %}

@@ -31,13 +31,17 @@ def onboard():
 @bp.route('/')
 @rider_required
 def jobs():
+    """The rider's dashboard: the delivery in hand first, then jobs near them, then today's earnings."""
+    from datetime import datetime, timedelta
+    from ..models import india_today
     current = flow.rider_busy(current_user)
     collecting = incidents.handover_for(current_user)
-    if current or collecting:
-        return redirect(url_for('rider.job', order_id=current.id if current else collecting.order_id))
     radius = cfg.get('radius_km')
     jobs = []
-    if current_user.rider_online:
+    start = datetime.combine(india_today(), datetime.min.time()) - timedelta(hours=5, minutes=30)
+    done_today = Order.query.filter(Order.rider_id == current_user.id, Order.delivered_at >= start).all()
+    earned_today = sum(o.delivery_fee_paise or 0 for o in done_today)
+    if current_user.rider_online and not current and not collecting:
         for o in Order.query.filter(Order.status == 'ready', Order.ready_at <= utcnow()).order_by(Order.ready_at).all():
             if current_user.id in (o.buyer_id, o.seller_id):
                 continue
@@ -46,7 +50,9 @@ def jobs():
             if to_pickup is not None and to_pickup <= radius:
                 jobs.append((o, to_pickup, trip))
         jobs.sort(key=lambda j: j[1])
-    return render_template('rider/jobs.html', jobs=jobs)
+    return render_template('rider/jobs.html', jobs=jobs, current=current, collecting=collecting,
+                           done_today=len(done_today), earned_today=earned_today,
+                           rating=current_user.rating('rider'))
 
 
 @bp.route('/online', methods=['POST'])

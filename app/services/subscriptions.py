@@ -62,7 +62,7 @@ def make_due(now=None):
             o = flow.create(sub.buyer, [(l, sub.qty)], 'morning', sub.buyer.area_key, sub.address_note,
                             min_paise=SUB_MIN_PAISE, subscription_id=sub.id, for_date=tomorrow, commit=False)
             run.order_id, sub.last_made = o.id, tomorrow
-            notify(sub.buyer, f"Tomorrow's {l.item} from {l.seller.display_name}: {money.rupees(o.paid_paise)}. "
+            notify(sub.buyer, f"Tomorrow's {l.item} from {l.seller.shop_name}: {money.rupees(o.paid_paise)}. "
                               f"Pay by 9 pm to confirm.", f'/pay/{o.id}', channels=('app', 'sms'))
             db.session.commit()
             made += 1

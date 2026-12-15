@@ -3,9 +3,9 @@
 {% block header %}{% set partner_title = 'Earnings' %}{% set partner_sub = 'Payouts to ' ~ current_user.upi_id %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="stats">
-<div class="stat"><span>Paid out so far</span><b>{{ rupees(total) }}</b></div>
+<div class="stat"><span>{{ t('Paid out so far') }}</span><b>{{ rupees(total) }}</b></div>
 <div class="stat"><span>Waiting for check window</span><b>{{ held }}</b></div>
-<div class="stat"><span>Rating</span><b>{{ rating[0] or '–' }}</b><span>{{ current_user.seller_badge() }}</span></div>
+<div class="stat"><span>{{ t('Rating') }}</span><b>{{ rating[0] or '–' }}</b><span>{{ current_user.seller_badge() }}</span></div>
 </div>
 <div class="card"><h2>Payouts</h2>
 {% for p in rows %}<div class="cartrow"><span class="avatar" style="width:38px;height:38px">{{ icon('wallet') }}</span><div class="t"><b>Order GR{{ '%05d'|format(p.order_id) }}</b><div class="mute">{{ p.created_at|when }}</div></div><div style="text-align:right"><b>{{ rupees(p.amount_paise) }}</b><div class="mute">{{ 'Sending' if p.status == 'pending' else 'Paid' }}</div></div></div>

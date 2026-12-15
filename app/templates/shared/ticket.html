@@ -1,9 +1,9 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
-{% block title %}{{ t.code }} · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('support.home') %}{% set back_title = t.code %}{% set back_sub = t.subject %}{% include '_back.html' %}{% endblock %}
+{% block title %}{{ tk.code }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('support.home') %}{% set back_title = tk.code %}{% set back_sub = tk.subject %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<div class="card"><p>{{ {'open': 'Received. We reply by ' ~ (t.ack_due|when) ~ '.', 'acknowledged': 'Being handled. Resolved by ' ~ (t.resolve_due|when) ~ ' at the latest.', 'resolved': 'Resolved ' ~ (t.resolved_at|when) ~ '.'}[t.status] }}</p>
-{% if t.resolution %}<p><b>Resolution:</b> {{ t.resolution }}</p>{% endif %}</div>
-{% for m in t.messages if not m.internal %}<div class="card"><b>{{ 'Greeni' if m.from_staff else 'You' }}</b><div class="mute">{{ m.created_at|when }}</div><p style="white-space:pre-wrap">{{ m.body }}</p></div>{% endfor %}
+<div class="card"><p>{{ {'open': 'Received. We reply by ' ~ (tk.ack_due|when) ~ '.', 'acknowledged': 'Being handled. Resolved by ' ~ (tk.resolve_due|when) ~ ' at the latest.', 'resolved': 'Resolved ' ~ (tk.resolved_at|when) ~ '.'}[tk.status] }}</p>
+{% if tk.resolution %}<p><b>Resolution:</b> {{ tk.resolution }}</p>{% endif %}</div>
+{% for m in tk.messages if not m.internal %}<div class="card"><b>{{ 'Greeni' if m.from_staff else 'You' }}</b><div class="mute">{{ m.created_at|when }}</div><p style="white-space:pre-wrap">{{ m.body }}</p></div>{% endfor %}
 <form method="post" class="card">{{ csrf() }}<label for="body">Add a message</label><textarea id="body" name="body" rows="3" required></textarea><button class="btn sm" style="margin-top:8px">Send</button></form>
 {% endblock %}

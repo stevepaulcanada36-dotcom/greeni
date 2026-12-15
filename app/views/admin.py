@@ -605,4 +605,4 @@ def ticket(ticket_id):
             db.session.rollback()
             flash(str(e))
         return redirect(url_for('admin.ticket', ticket_id=t.id))
-    return render_template('admin/ticket.html', t=t, now=utcnow())
+    return render_template('admin/ticket.html', tk=t, now=utcnow())

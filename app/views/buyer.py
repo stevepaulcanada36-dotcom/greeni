@@ -6,7 +6,7 @@ from flask_login import current_user
 from sqlalchemy import update
 
 from ..areas import distance_km
-from ..models import Address, Favourite, Follow, Listing, Order, Post, Promo, Rating, Subscription, User, db, utcnow
+from ..models import Address, Favourite, Follow, Listing, Order, OrderItem, Post, Promo, Rating, Subscription, User, db, utcnow
 from ..services import money
 from ..services import orders as flow
 from ..services import payments
@@ -115,7 +115,7 @@ def cart_info():
     ex = _extras()
     total = sum(round(line_price(l, ex) * q) for l, q in lines)
     return {'count': len(lines), 'total': total, 'total_text': money.rupees(total),
-            'seller': lines[0][0].seller.display_name if lines else '',
+            'seller': lines[0][0].seller.shop_name if lines else '',
             'qty': {l.id: q for l, q in lines}}
 
 
@@ -141,7 +141,7 @@ def cart_add():
             other = db.session.get(User, cart['seller_id'])
             if wants_json:
                 return jsonify(conflict=True, seller=other.display_name if other else 'another grower',
-                               new_seller=l.seller.display_name)
+                               new_seller=l.seller.shop_name)
             flash('Your cart had items from another grower, so it was emptied.')
         cart = {}
     lines = cart.setdefault('lines', {})
@@ -401,21 +401,58 @@ def item(listing_id):
                            was=earlier_price(l), fresh=reviews.summary(l.id), fresh_notes=reviews.recent(l.id))
 
 
+BEST_DAYS, BEST_MIN = 30, 3       # a bestseller: 3+ completed orders in the last 30 days
+
+
+def shop_menu(s, q=None):
+    """A Poo Kadai's menu, like a food-delivery menu: {category key: [listings]} with what's on sale first
+    (newest harvest, then most ordered), sold-out items after it (still today's, shown greyed), and a
+    bestseller shelf from real completed orders. q searches this shop only (name, note, flower, colour)."""
+    from sqlalchemy import func as _f
+    now = utcnow()
+    rows = [l for l in Listing.query.filter_by(seller_id=s.id) if catalog.is_on(l.category)
+            and l.in_stock and (l.expires_at is None or l.expires_at > now)]       # hidden or expired: not shown
+    counts = dict(db.session.query(OrderItem.listing_id, _f.count(_f.distinct(Order.id)))
+                  .join(Order, Order.id == OrderItem.order_id)
+                  .filter(Order.seller_id == s.id, Order.status == 'settled',
+                          Order.settled_at >= now - timedelta(days=BEST_DAYS))
+                  .group_by(OrderItem.listing_id).all())
+    q = (q or '').strip().lower()[:40]
+    if q:
+        def hit(l):
+            words = ' '.join(filter(None, [l.item, l.note, catalog.FLOWER_TYPE_LABEL.get(l.flower_type or ''),
+                                          catalog.COLOUR_LABEL.get(l.colour or '')])).lower()
+            return q in words
+        rows = [l for l in rows if hit(l)]
+    rows.sort(key=lambda l: (l.qty_available <= 0, -(l.harvest_date.toordinal() if l.harvest_date else 0),
+                             -counts.get(l.id, 0), l.item.lower()))
+    groups = {}
+    for l in rows:
+        groups.setdefault(l.category, []).append(l)
+    best = [] if q else sorted((l for l in rows if l.qty_available > 0 and counts.get(l.id, 0) >= BEST_MIN),
+                               key=lambda l: -counts[l.id])[:3]
+    return groups, best, q
+
+
+@bp.route('/shop/<handle>')
+@needs_profile
+def shop(handle):
+    s = User.query.filter_by(shop_handle=(handle or '').lower()).first() or abort(404)
+    return seller_page(s.id)
+
+
 @bp.route('/seller/<int:user_id>')
 @needs_profile
 def seller_page(user_id):
     s = db.session.get(User, user_id)
     if not s or not s.is_seller:
         abort(404)
-    listings = [l for l in Listing.query.filter_by(seller_id=s.id).order_by(Listing.category, Listing.item) if l.is_live]
-    groups = {}
-    for l in listings:
-        groups.setdefault(catalog.LABEL.get(l.category, 'Other'), []).append(l)
+    groups, best, q = shop_menu(s, request.args.get('q'))
     reviews = Rating.query.filter_by(to_id=s.id, target_role='seller').order_by(Rating.id.desc()).limit(10).all()
     followed = Follow.query.filter_by(follower_id=current_user.id, seller_id=s.id).first() is not None
     followers = Follow.query.filter_by(seller_id=s.id).count()
     d = distance_km(s.area_key, current_user.area_key)
-    return render_template('buyer/seller.html', s=s, groups=groups, reviews=reviews, followed=followed,
+    return render_template('buyer/seller.html', s=s, groups=groups, best=best, q=q, reviews=reviews, followed=followed,
                            followers=followers, dist=d, eta=eta_minutes(d), rating=s.rating('seller'),
                            sales=s.completed_sales())
 

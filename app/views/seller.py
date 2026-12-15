@@ -1,5 +1,5 @@
 """Seller side: UPI set-up, listings with in-stock toggle, accept and pack orders, earnings."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
@@ -60,8 +60,14 @@ def onboard():
         care = otp.normalise(f.get('care_phone')) if (f.get('care_phone') or '').strip() else u.phone
         last4 = (f.get('id_last4') or '').strip()
         errors = []
-        if not (f.get('garden_name') or '').strip() or len((f.get('garden_about') or '').strip()) < 20:
-            errors.append('Name your garden and describe what you grow (a sentence or two).')
+        from ..services import shops
+        shop_name = None
+        try:
+            shop_name = shops.clean_name(f.get('garden_name'))
+        except shops.ShopError as e:
+            errors.append(str(e))
+        if len((f.get('garden_about') or '').strip()) < 20:
+            errors.append('Describe what you grow (a sentence or two).')
         if len((f.get('business_address') or '').strip()) < 10:
             errors.append('Enter the address to show buyers: a shop, stall or pickup point is fine.')
         if f.get('address_ok') != '1':
@@ -96,7 +102,7 @@ def onboard():
                 flash(e)
             return render_template('seller/onboard.html', ids=ID_TYPES, version=SELLER_AGREEMENT_VERSION,
                                    form=f, photos=have), 400
-        u.garden_name, u.garden_about = f['garden_name'].strip()[:80], f['garden_about'].strip()[:300]
+        u.garden_name, u.garden_about = shop_name, f['garden_about'].strip()[:300]
         new_address = f['business_address'].strip()[:200]
         if new_address != u.business_address or not u.address_consent_at:
             u.address_consent_at = utcnow()
@@ -126,6 +132,64 @@ def agreement():
 
 
 @bp.route('/')
+@seller_required
+def today():
+    """The grower's home: what needs doing now, then today's numbers, then stock."""
+    from ..services import windows
+    mine = Order.query.filter(Order.seller_id == current_user.id)
+    by_status = dict(db.session.query(Order.status, func.count(Order.id)).filter(
+        Order.seller_id == current_user.id, Order.status.in_(('placed', 'accepted', 'ready', 'rider')))
+        .group_by(Order.status).all())
+    start = datetime.combine(india_today(), datetime.min.time()) - timedelta(hours=5, minutes=30)   # India midnight
+    today_orders = mine.filter(Order.created_at >= start, Order.status.notin_(('pending_payment', 'cancelled'))).all()
+    sold = sum(o.final_subtotal_paise if o.final_subtotal_paise is not None else o.subtotal_paise for o in today_orders)
+    upcoming = mine.filter(Order.delivery_window_id.isnot(None),
+                           Order.status.in_(('placed', 'accepted', 'ready'))).all()
+    by_window = {}
+    for o in upcoming:
+        by_window.setdefault(windows.describe(o), []).append(o)
+    rows = Listing.query.filter_by(seller_id=current_user.id).all()
+    live = [l for l in rows if l.is_live]
+    low = [l for l in live if l.qty_available <= 2]
+    owed = db.session.query(func.coalesce(func.sum(Payout.amount_paise), 0)).filter(
+        Payout.user_id == current_user.id, Payout.kind == 'seller', Payout.status.in_(('pending', 'failed'))).scalar()
+    first_waiting = mine.filter(Order.status == 'placed').order_by(Order.paid_at).first()
+    from ..services import settings as cfg
+    accept_by = windows.accept_by(first_waiting, cfg.get('accept_minutes')) if first_waiting else None
+    return render_template('seller/today.html', by_status=by_status, today_count=len(today_orders), sold=sold,
+                           by_window=by_window, live=live, low=low, total=len(rows), owed=owed,
+                           accept_by=accept_by, local_time=windows.local_time,
+                           followers=Follow.query.filter_by(seller_id=current_user.id).count(),
+                           rating=current_user.rating('seller'))
+
+
+@bp.route('/shop', methods=['GET', 'POST'])
+@seller_required
+def shop_settings():
+    """The shop's public name and @handle. The verified legal name never changes here."""
+    from ..services import audit, shops
+    from sqlalchemy.exc import IntegrityError
+    if request.method == 'POST':
+        before = {'shop_name': current_user.garden_name, 'shop_handle': current_user.shop_handle}
+        try:
+            name = shops.clean_name(request.form.get('shop_name'))
+            handle = shops.clean_handle(request.form.get('shop_handle'), current_user.id)
+            current_user.garden_name, current_user.shop_handle = name, handle
+            audit.log(current_user, 'shop_profile', current_user, before, {'shop_name': name, 'shop_handle': handle})
+            db.session.commit()
+            flash('Shop saved.')
+            return redirect(url_for('seller.today'))
+        except shops.ShopError as e:
+            db.session.rollback()
+            flash(str(e))
+        except IntegrityError:              # someone took the handle a moment ago
+            db.session.rollback()
+            flash('That handle is taken. Try another.')
+    from ..services.shops import suggest_handle
+    return render_template('seller/shop.html', suggestion=current_user.shop_handle or suggest_handle(current_user.garden_name))
+
+
+@bp.route('/flowers')
 @seller_required
 def listings():
     rows = Listing.query.filter_by(seller_id=current_user.id).order_by(Listing.created_at.desc()).all()

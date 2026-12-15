@@ -3,7 +3,7 @@
 :root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1b1e24;--ink2:#3d4350;--mute:#7a808c;--line:#e9ebef;--g:#12823f;--g2:#0c6a32;--gbg:#e8f5ed;--mango:#ff9f1c;--mbg:#fff4e2;--red:#e23744;--rbg:#fdecee;--blue:#2b6fd6;--r:16px;--sh:0 2px 10px rgba(20,30,40,.07)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.45 Outfit,system-ui,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom,0))}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Outfit,"Noto Sans Tamil",system-ui,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom,0))}
 body.has-cart{padding-bottom:calc(140px + env(safe-area-inset-bottom,0))}
 a{color:inherit;text-decoration:none}
 h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em}
@@ -423,3 +423,35 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 /* Flower and colour filters: two small pill dropdowns side by side */
 .facets{flex-wrap:nowrap}
 .facets select.chip{width:auto;flex:0 1 auto;max-width:48%;min-width:0;margin:0;padding:6px 26px 6px 12px;height:auto;font-size:13px;border-radius:999px}
+/* Dashboards: big tap targets for what needs doing now */
+.dash{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.dash .tile{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);color:inherit;text-decoration:none}
+.dash .tile span{font-size:13px;color:var(--mute)}
+.dash .tile b{font-size:28px;line-height:1}
+.dash .tile.hot{border-color:#f59e0b;background:#fff7e6}
+[data-theme=dark] .dash .tile.hot{background:#3a2a0a}
+/* Dashboard switcher for people who buy and also sell or ride */
+.roles{display:flex;gap:6px;padding:8px 16px 0}
+.roles form{flex:1;margin:0}
+.roles button{width:100%;padding:8px 0;border-radius:999px;border:1px solid var(--line,#e5e7eb);background:transparent;font:600 13px Outfit,sans-serif;color:var(--mute);cursor:pointer}
+.roles button.on{background:var(--g,#12823f);border-color:var(--g,#12823f);color:#fff}
+/* Poo Kadai menu: search, section chips that stay on screen, sold-out rows */
+.tag.kadai{background:#fdf2f8;color:#be185d;border:0}
+[data-theme=dark] .tag.kadai{background:#3b0a24;color:#f9a8d4}
+.shopsearch{display:flex;gap:8px;align-items:center;margin:12px 16px 4px}
+.shopsearch input{flex:1;border-radius:999px;padding:10px 14px}
+.menuchips{position:sticky;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--bg,#fff);scrollbar-width:none}
+.menuchips::-webkit-scrollbar{display:none}
+.menuchips a{flex:none;padding:7px 14px;border-radius:999px;border:1px solid var(--line,#e5e7eb);font:600 13px Outfit,sans-serif;color:inherit;text-decoration:none}
+.menuchips a span{color:var(--mute);font-weight:500}
+[id^=cat-],#best{scroll-margin-top:56px}
+.mi.soldout{opacity:.55}
+.mi.soldout img{filter:grayscale(1)}
+.mi .sold{display:block;margin-top:6px;text-align:center;font:700 12px Outfit,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+/* English / Tamil switch */
+.langsw{margin:0}
+.langsw button{display:inline-flex;padding:3px;border-radius:999px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff);cursor:pointer}
+.langsw span{padding:5px 12px;border-radius:999px;font:600 13px Outfit,"Noto Sans Tamil",sans-serif;color:var(--mute)}
+.langsw span.on{background:var(--g,#12823f);color:#fff}
+.langsw.top{position:absolute;top:12px;right:12px;z-index:20}
+.langrow{display:flex;align-items:center;gap:10px;padding:12px 16px}

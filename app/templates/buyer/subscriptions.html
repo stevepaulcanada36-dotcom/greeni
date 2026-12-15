@@ -6,9 +6,9 @@
 {% for s in rows %}
 <div class="card">
 <div class="row">{% if s.listing.photo %}<img src="{{ url_for('media', name=s.listing.photo) }}" alt="" style="width:56px;height:56px;border-radius:12px;object-fit:cover">{% endif %}
-<div style="flex:1"><b>{{ s.listing.item }}</b> <span class="mute">× {{ s.qty|qty }} {{ unit_short(s.listing.unit) }}</span><div class="mute">{{ s.listing.seller.display_name }} · {{ describe(s.day_list) }}</div>
+<div style="flex:1"><b>{{ s.listing.item }}</b> <span class="mute">× {{ s.qty|qty }} {{ unit_short(s.listing.unit) }}</span><div class="mute">{{ s.listing.seller.shop_name }} · {{ describe(s.day_list) }}</div>
 {% if s.active %}{% set nd = next_delivery(s) %}<div class="tag g" style="margin-top:6px">Next: {{ nd.strftime('%a %d %b') if nd else '–' }}</div>{% else %}<div class="tag" style="margin-top:6px">Paused</div>{% endif %}</div></div>
 <form method="post" class="row" style="margin-top:12px;flex-wrap:nowrap">{{ csrf() }}<input type="hidden" name="id" value="{{ s.id }}"><button class="btn sm ghost" name="action" value="pause" style="flex:1">{{ 'Resume' if not s.active else 'Pause' }}</button><button class="btn sm warn" name="action" value="stop" style="flex:1">Stop</button></form>
 </div>
-{% else %}{% call empty('No daily flowers yet', 'Open any flower or pooja leaf and tap "Get it daily". Jasmine every morning, or marigold on Fridays.') %}<a class="btn" href="{{ url_for('buyer.home', cat='flower') }}" style="margin-top:12px">Browse flowers</a>{% endcall %}{% endfor %}
+{% else %}{% call empty('No daily flowers yet', 'Open any flower or pooja leaf and tap "Get it daily". Jasmine every morning, or marigold on Fridays.') %}<a class="btn" href="{{ url_for('buyer.home', cat='flower') }}" style="margin-top:12px">{{ t('Browse flowers') }}</a>{% endcall %}{% endfor %}
 {% endblock %}

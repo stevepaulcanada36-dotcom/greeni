@@ -1,6 +1,6 @@
 <form method="get" class="chips facets" aria-label="Flower and colour" style="gap:6px">
 {% for k, v in keep.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<select name="type" aria-label="Flower" onchange="this.form.submit()" class="chip {{ 'on' if facets.get('type') }}"><option value="">Any flower</option>{% for k, v in flower_types %}<option value="{{ k }}" {{ 'selected' if facets.get('type') == k }}>{{ v }}</option>{% endfor %}</select>
-<select name="colour" aria-label="Colour" onchange="this.form.submit()" class="chip {{ 'on' if facets.get('colour') }}"><option value="">Any colour</option>{% for k, v in colours %}<option value="{{ k }}" {{ 'selected' if facets.get('colour') == k }}>{{ v }}</option>{% endfor %}</select>
-<noscript><button class="chip">Apply</button></noscript>
+<select name="type" aria-label="Flower" onchange="this.form.submit()" class="chip {{ 'on' if facets.get('type') }}"><option value="">{{ t('Any flower') }}</option>{% for k, v in flower_types %}<option value="{{ k }}" {{ 'selected' if facets.get('type') == k }}>{{ v|t }}</option>{% endfor %}</select>
+<select name="colour" aria-label="{{ t('Colour') }}" onchange="this.form.submit()" class="chip {{ 'on' if facets.get('colour') }}"><option value="">{{ t('Any colour') }}</option>{% for k, v in colours %}<option value="{{ k }}" {{ 'selected' if facets.get('colour') == k }}>{{ v|t }}</option>{% endfor %}</select>
+<noscript><button class="chip">{{ t('Apply') }}</button></noscript>
 </form>

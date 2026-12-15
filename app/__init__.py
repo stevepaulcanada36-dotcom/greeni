@@ -11,7 +11,7 @@ from flask_login import LoginManager, current_user, login_required
 from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFProtect
 
-from . import areas
+from . import areas, i18n
 from .config import config_map
 from .models import Order, User, db, india_today, utcnow
 from .services import money
@@ -32,6 +32,7 @@ def create_app(config_name=None):
     from .observability import setup as setup_observability
     from .services import push as _push  # noqa: F401 - registers the send-after-commit hook
     setup_observability(app)
+    i18n.load()
 
     if not app.debug and not app.testing:
         from .checks import problems
@@ -155,10 +156,13 @@ def create_app(config_name=None):
             'rupees': money.rupees,
             'area_name': areas.area_name,
             'area_groups': areas.grouped(),
-            'status_label': flow.LABELS,
+            'status_label': i18n.Labels(flow.LABELS),
             'payment_is_test': app.config['PAYMENT_PROVIDER'] == 'simulated',
             'today': india_today,
             'window_text': _window_text,
+            't': i18n.t,
+            'lang': i18n.current_lang(),
+            'LANGS': i18n.LANGS,
             'unread': unread_count(current_user) if current_user.is_authenticated else 0,
         }
 
@@ -173,6 +177,23 @@ def create_app(config_name=None):
     def unit_filter(code):
         from .catalog import UNIT_LABEL
         return UNIT_LABEL.get(code, code)
+
+    @app.template_global('cat_label')
+    def cat_label(key):
+        from .catalog import LABEL
+        return LABEL.get(key, 'Other')
+
+    @app.template_global('colour_label')
+    def colour_label(key):
+        from .catalog import COLOUR_LABEL
+        return COLOUR_LABEL.get(key, key)
+
+    @app.template_filter('use_label')
+    def use_label(key):
+        from .catalog import USE_LABEL
+        return USE_LABEL.get(key, key)
+
+    app.add_template_filter(i18n.t, 't')
 
     @app.template_global('unit_label')
     def unit_label(code):
