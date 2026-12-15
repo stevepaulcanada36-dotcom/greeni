@@ -52,6 +52,8 @@ services:
         sync: false
       - key: LEGAL_ADDRESS
         sync: false
+      - key: FSSAI_LICENCE      # leave empty until FSSAI registration: vegetables and fruit stay off
+        sync: false
       - key: WEBSITE
         sync: false
       - key: SUPPORT_PHONE

@@ -88,11 +88,16 @@ half-configured.
       first (it reserves those payouts so no one else pays them), send the UPI transfer, then record its reference.
       If the transfer fails, press "Failed" (money may have left: check the bank) or "Not sent". Clear any
       "Payment problems" there too: they are payments or refunds that didn't match an order.
+- [ ] Delivery windows: buyers can book tomorrow 7–10 am or 5–8 pm (or today's evening before 2 pm). Each area
+      takes "Orders per area in each delivery window" (Settings, default 20). Raise, lower or close a window at
+      `/admin/windows` when riders or growers can't cover it.
+- [ ] Food: leave `FSSAI_LICENCE` empty until FSSAI registration is done. Until then vegetables and fruit can't be
+      switched on, even from Settings.
 - [ ] Delivery problems: riders can report a breakdown, accident, damaged flowers, a wrong address, or a buyer who
       can't show the code. They appear on the admin home page; open the order to decide. Refunding a lost order in
       full needs operations staff, and a second person above the two-person limit.
-- [ ] Retention: the privacy page promises deletion periods (complaint photos 1 year, codes 1 day). A deletion
-      job for them is not built yet; delete by hand until it is.
+- [x] Retention: the sweep deletes sign-in codes after 1 day and complaint photos 1 year after the complaint
+      (`services/retention.py`); the complaint and order records stay.
 
 ## 8. Final checks before the first real order
 
