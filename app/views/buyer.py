@@ -6,7 +6,7 @@ from flask_login import current_user
 from sqlalchemy import update
 
 from ..areas import distance_km
-from ..models import Address, Favourite, Follow, Listing, Order, Post, Promo, Rating, Subscription, User, db
+from ..models import Address, Favourite, Follow, Listing, Order, Post, Promo, Rating, Subscription, User, db, utcnow
 from ..services import money
 from ..services import orders as flow
 from ..services import payments
@@ -14,6 +14,7 @@ from ..services import photos
 from ..services import settings as cfg
 from ..services import strategies
 from ..services import ratelimit
+from ..services.reviews import ReviewError
 from .common import get_order, needs_profile, to_float
 
 bp = Blueprint('buyer', __name__)
@@ -29,18 +30,41 @@ def eta_minutes(dist):
     return 20 + round((dist or 0) * 4)
 
 
-def _nearby_listings():
+def _near_areas():
+    """Area keys within the delivery radius of the buyer, with their distance."""
+    from ..areas import AREAS
     radius = cfg.get('radius_km')
-    rows = Listing.query.join(User, Listing.seller_id == User.id).filter(
-        User.seller_status == 'active', User.is_banned.is_(False),
-        Listing.in_stock.is_(True), Listing.qty_available > 0,
-        Listing.seller_id != current_user.id).order_by(Listing.created_at.desc()).all()
-    out = []
-    for l in rows:
-        d = distance_km(l.seller.area_key, current_user.area_key)
-        if l.is_live and d is not None and d <= radius:
-            out.append((l, d))
+    out = {}
+    for key in AREAS:
+        d = distance_km(key, current_user.area_key)
+        if d is not None and d <= radius:
+            out[key] = d
     return out
+
+
+def _nearby_listings(text=None):
+    """Live listings within reach, filtered in SQL (area, stock, expiry, category switches, optional text)."""
+    from sqlalchemy import or_
+    from sqlalchemy.orm import contains_eager
+    near = _near_areas()
+    if not near:
+        return []
+    on = [k for k, _, _ in catalog.CATEGORIES if catalog.is_on(k)]
+    q = Listing.query.join(User, Listing.seller_id == User.id).options(contains_eager(Listing.seller)).filter(
+        User.seller_status == 'active', User.is_banned.is_(False), User.area_key.in_(list(near)),
+        Listing.in_stock.is_(True), Listing.qty_available > 0, Listing.category.in_(on),
+        or_(Listing.expires_at.is_(None), Listing.expires_at > utcnow()),
+        Listing.seller_id != current_user.id)
+    if text:
+        like = f'%{text}%'
+        q = q.filter(or_(Listing.item.ilike(like), Listing.note.ilike(like), User.name.ilike(like)))
+    rows = q.order_by(Listing.created_at.desc()).limit(500).all()
+    from ..services.stats import prefetch
+    prefetch([l.seller_id for l in rows])
+    return [(l, near[l.seller.area_key]) for l in rows]
+
+
+PAGE = 40
 
 
 def _stores(items, following=()):
@@ -220,6 +244,9 @@ def home():
         items = [x for x in items if flt in x[0].use_list]
     sort = request.args.get('s', 'near')
     items = sort_items(items, sort)
+    page = max(request.args.get('page', 1, type=int), 1)
+    more = len(items) > page * PAGE
+    items = items[:page * PAGE]
     stores = _stores(all_items, following)
     again = again_items(all_items)
     favs = {f.listing_id for f in Favourite.query.filter_by(user_id=current_user.id)}
@@ -230,23 +257,30 @@ def home():
                            stories=stories, soon=catalog.coming_soon(), uses=catalog.USES, subs=subs,
                            sort=sort, sorts=SORTS, again=again, favs=favs,
                            followed_stores=[s for s in stores if s['followed']], eta=eta_minutes,
+                           page=page, more=more,
                            free_note=cfg.get('min_order') * 100)
 
 
 @bp.route('/search')
 @needs_profile
 def search():
-    q = (request.args.get('q') or '').strip().lower()
-    items = _nearby_listings()
+    q = (request.args.get('q') or '').strip().lower()[:60]
+    items = []
     if q:
-        items = [x for x in items if q in x[0].item.lower() or q in x[0].seller.display_name.lower()
-                 or q in (x[0].note or '').lower()
-                 or any(q in catalog.USE_LABEL[u].lower() for u in x[0].use_list)]
-    else:
-        items = []
-    items.sort(key=lambda x: x[1])
-    popular = sorted({l.item for l, _ in _nearby_listings()})[:10]
-    return render_template('buyer/search.html', q=q, items=items, popular=popular, eta=eta_minutes)
+        uses = [u for u, label in catalog.USE_LABEL.items() if q in label.lower()]
+        items = _nearby_listings(q)
+        if uses:       # "pooja", "wedding": match what the flowers are for, too
+            seen = {l.id for l, _ in items}
+            items += [x for x in _nearby_listings() if x[0].id not in seen and set(uses) & set(x[0].use_list)]
+    items.sort(key=lambda x: (x[1], x[0].id))
+    page = max(request.args.get('page', 1, type=int), 1)
+    more = len(items) > page * PAGE
+    items = items[:page * PAGE]
+    from sqlalchemy import func as _f
+    popular = [r[0] for r in db.session.query(Listing.item).filter(Listing.in_stock.is_(True), Listing.qty_available > 0)
+               .group_by(Listing.item).order_by(_f.count(Listing.id).desc()).limit(10).all()]
+    return render_template('buyer/search.html', q=q, items=items, popular=popular, eta=eta_minutes,
+                           page=page, more=more)
 
 
 @bp.route('/item/<int:listing_id>')
@@ -256,9 +290,10 @@ def item(listing_id):
     d = distance_km(l.seller.area_key, current_user.area_key)
     more = [x for x in Listing.query.filter(Listing.seller_id == l.seller_id, Listing.id != l.id) if x.is_live][:6]
     saved = Favourite.query.filter_by(user_id=current_user.id, listing_id=l.id).first() is not None
+    from ..services import reviews
     from ..services.compliance import earlier_price
     return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more, saved=saved,
-                           was=earlier_price(l))
+                           was=earlier_price(l), fresh=reviews.summary(l.id), fresh_notes=reviews.recent(l.id))
 
 
 @bp.route('/seller/<int:user_id>')
@@ -447,19 +482,29 @@ def order(order_id):
                 flow.complain(o, current_user, request.form.get('kind'), request.form.get('note'), photo, amount)
                 flash('Problem reported.')
             elif action == 'rate':
+                from ..services import reviews
+                scores = {it.id: (request.form[f'fresh_{it.id}'], request.form.get(f'described_{it.id}') != 'no',
+                                  request.form.get(f'fresh_note_{it.id}'))
+                          for it in o.items if request.form.get(f'fresh_{it.id}')}
+                if scores:
+                    reviews.review_items(o, current_user, scores)
                 for role in ('seller', 'rider'):
                     if request.form.get(role):
                         flow.rate(o, current_user, role, request.form[role], request.form.get(role + '_note'))
+                db.session.commit()
                 flash('Thanks for rating.')
-        except (flow.FlowError, ValueError) as e:
+        except (flow.FlowError, ValueError, ReviewError) as e:
             db.session.rollback()
             flash(str(e))
         return redirect(url_for('buyer.order', order_id=o.id))
     rated = {r.target_role for r in Rating.query.filter_by(order_id=o.id, from_id=current_user.id)}
+    from ..models import ItemReview
+    reviewed = {r.order_item_id for r in ItemReview.query.filter(ItemReview.order_item_id.in_([it.id for it in o.items]))}
+    to_review = [it for it in o.items if it.listing_id and it.id not in reviewed and not o.buyer_absent]
     d = distance_km(o.seller.area_key, o.drop_area)
     return render_template('buyer/order.html', o=o, accept_minutes=cfg.get('accept_minutes'), rated=rated, can_cancel=flow.buyer_can_cancel(o),
                            steps=flow.STEPS[:6], now_step=flow.STEPS.index(o.status) if o.status in flow.STEPS else -1,
-                           goods_left=flow.goods_left(o), eta=eta_minutes(d))
+                           goods_left=flow.goods_left(o), eta=eta_minutes(d), to_review=to_review)
 
 
 # ---- daily flowers ----

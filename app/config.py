@@ -69,6 +69,10 @@ class Config:
     GRIEVANCE_PHONE = os.getenv('GRIEVANCE_PHONE', '')
     DARK_PATTERN_AUDIT_DATE = os.getenv('DARK_PATTERN_AUDIT_DATE', '')   # date of the latest self-audit
 
+    # Optional: a number-masking line (Exotel, Knowlarity...) that connects buyer and rider when they dial it
+    # and enter the order number. Without it, buyer, grower and rider use the in-app chat.
+    CALL_BRIDGE_NUMBER = os.getenv('CALL_BRIDGE_NUMBER', '')
+
     # Optional: error reports to Sentry (https://sentry.io), and Web Push keys (see docs/LAUNCH.md)
     SENTRY_DSN = os.getenv('SENTRY_DSN', '')
     VAPID_PUBLIC_KEY = os.getenv('VAPID_PUBLIC_KEY', '')

@@ -4,6 +4,7 @@
 <head>
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta charset="utf-8">
+{% if current_user.is_authenticated and config.VAPID_PUBLIC_KEY %}<meta name="push-key" content="{{ config.VAPID_PUBLIC_KEY }}"><meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="{{ '#1b1e24' if request.blueprint in ('seller','rider','admin') else '#ffffff' }}">
 <title>{% block title %}Greeni{% endblock %}</title>

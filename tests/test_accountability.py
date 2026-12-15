@@ -262,3 +262,90 @@ def test_new_admin_pages_render(app, people):
     a = client_for(app, people['admin'])
     for url in ['/admin/people', '/admin/approvals', '/admin/log', '/admin/staff', '/admin/money', '/admin/tickets']:
         assert a.get(url).status_code == 200, url
+
+
+# Phase 7: reviews, chat, history, push, listing queries
+def test_freshness_reviews_show_on_the_flower(app, people):
+    p = people
+    o = picked(p)
+    flow.deliver(o, p['rider'], o.delivery_otp)
+    b = client_for(app, p['buyer'])
+    it = o.items[0]
+    b.post(f'/order/{o.id}', data={'action': 'rate', f'fresh_{it.id}': '4', f'fresh_note_{it.id}': 'Lasted three days'})
+    b.post(f'/order/{o.id}', data={'action': 'rate', f'fresh_{it.id}': '1'})      # second try ignored
+    from app.models import ItemReview
+    assert ItemReview.query.count() == 1
+    page = b.get(f"/item/{p['listing'].id}").data
+    assert b'Freshness 4.0/5 (1)' in page and b'Lasted three days' in page
+
+
+def test_order_chat_hides_numbers_and_outsiders(app, people):
+    p = people
+    o = picked(p)
+    db.session.commit()
+    b = client_for(app, p['buyer'])
+    b.post(f'/chat/{o.id}', data={'body': 'Call me on 98765 43210 at the gate'})
+    from app.models import Notification, OrderMessage
+    m = OrderMessage.query.one()
+    assert '98765' not in m.body and '[number hidden]' in m.body
+    assert Notification.query.filter(Notification.user_id == p['rider'].id, Notification.url == f'/chat/{o.id}').count() == 1
+    assert b'number hidden' in client_for(app, p['rider']).get(f'/chat/{o.id}').data
+    stranger = User(phone='9000000031', name='S', area_key='cbe-rs-puram')
+    db.session.add(stranger)
+    db.session.commit()
+    assert client_for(app, stranger).get(f'/chat/{o.id}').status_code == 404
+
+
+def test_every_status_change_is_in_the_history(app, people):
+    from app.models import Event
+    o = picked(people)
+    moves = [(e.from_status, e.to_status) for e in Event.query.filter_by(order_id=o.id).order_by(Event.id)
+             if e.to_status]
+    assert moves == [('pending_payment', 'placed'), ('placed', 'accepted'), ('accepted', 'ready'),
+                     ('ready', 'rider'), ('rider', 'picked')]
+
+
+def test_push_is_sent_only_after_commit(app, people, monkeypatch):
+    from app.models import PushSubscription
+    from app.services import push
+    from app.services.notify import notify
+    app.config.update(VAPID_PUBLIC_KEY='pub', VAPID_PRIVATE_KEY='priv')
+    sent = []
+    monkeypatch.setattr(push, '_send', lambda uid, text, url: sent.append((uid, text)))
+    db.session.add(PushSubscription(user_id=people['buyer'].id, endpoint='https://push.example/1', p256dh='k', auth='a'))
+    db.session.commit()
+    notify(people['buyer'], 'Rolled back', '/')
+    db.session.rollback()
+    notify(people['buyer'], 'Your flowers are on the way', '/')
+    assert sent == []
+    db.session.commit()
+    assert sent == [(people['buyer'].id, 'Your flowers are on the way')]
+    b = client_for(app, people['buyer'])
+    r = b.post('/push/subscribe', json={'endpoint': 'https://push.example/2', 'keys': {'p256dh': 'x', 'auth': 'y'}})
+    assert r.status_code == 200 and PushSubscription.query.count() == 2
+    assert app.test_client().get('/sw.js').status_code == 200
+
+
+def test_home_and_search_query_count_does_not_grow_with_growers(app, people):
+    from sqlalchemy import event as sa_event
+    from app.models import Listing
+    for n in range(12):
+        u = User(phone=f'90000001{n:02d}', name=f'Grower {n}', area_key='cbe-rs-puram', seller_status='active')
+        db.session.add(u)
+        db.session.add(Listing(seller=u, item='Jasmine', category='flower', unit='kg', price_paise=9000,
+                               qty_available=5, photo='x.jpg', expires_at=utcnow() + timedelta(days=1)))
+    db.session.commit()
+    b = client_for(app, people['buyer'])
+    seen = []
+    listener = lambda *a, **k: seen.append(1)
+    sa_event.listen(db.engine, 'before_cursor_execute', listener)
+    try:
+        assert b.get('/search?q=jasm').status_code == 200
+        search_queries = len(seen)
+        seen.clear()
+        assert b.get('/').status_code == 200
+        home_queries = len(seen)
+    finally:
+        sa_event.remove(db.engine, 'before_cursor_execute', listener)
+    assert search_queries <= 12, search_queries
+    assert home_queries <= 25, home_queries

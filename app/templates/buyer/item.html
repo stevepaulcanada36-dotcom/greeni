@@ -6,7 +6,7 @@
 <div class="card">
 <div class="row" style="align-items:flex-start"><div style="flex:1"><h1>{{ l.item }}</h1>
 <div class="mute" style="margin-top:4px">per {{ unit_label(l.unit) }} · {{ l.qty_available|qty }} {{ unit_short(l.unit) }} left{% if l.harvest_date %} · picked {{ 'today' if l.harvest_date == today() else l.harvest_date.strftime('%d %b') }}{% endif %}</div></div>
-<span class="price" style="font-size:22px">{{ rupees(l.price_paise) }}</span>{% if was %} <s class="mute" title="Highest price in the last 30 days">{{ rupees(was) }}</s>{% endif %}</div>
+<span class="price" style="font-size:22px">{{ rupees(l.price_paise) }}</span>{% if fresh %} <span class="tag g" title="{{ fresh[1] }} buyer reviews; {{ fresh[2] }}% said it matched the photo">Freshness {{ fresh[0] }}/5 ({{ fresh[1] }})</span>{% endif %}{% if was %} <s class="mute" title="Highest price in the last 30 days">{{ rupees(was) }}</s>{% endif %}</div>
 {% if l.note %}<p class="sub" style="margin-top:10px">{{ l.note }}</p>{% endif %}
 {% if l.extra_name %}<div class="mute" style="margin-top:8px">{{ icon('plus') }} Option: <b>{{ l.extra_name }}</b> for {{ rupees(l.extra_paise) }} more per {{ unit_label(l.unit) }}. Choose it in your cart.</div>{% endif %}
 <div class="row" style="margin-top:14px">{% if l.is_live and l.seller_id != current_user.id %}{{ add_button(l, big=True) }}{% else %}<span class="tag r">Not available</span>{% endif %}<span class="mute sp">{{ icon('clock') }} about {{ eta }} min</span></div>
@@ -16,4 +16,5 @@
 <div class="card"><div class="row">{{ icon('scale') }}<div style="flex:1">{% if l.unit in ('kg', 'g100') %}<b>Pay for the real weight</b><div class="mute">The rider weighs it on a stamped scale at pickup and photographs the reading. Short weight is refunded to you.</div>{% else %}<b>Counted at pickup</b><div class="mute">The rider counts the {{ 'strings' if l.unit == 'mulam' else 'pieces' if l.unit == 'piece' else 'bunches' }} with the grower and photographs them. Anything short is refunded to you.</div>{% endif %}</div></div></div>
 {% if more %}<div class="sec pad"><h2>More from {{ l.seller.display_name.split()[0] }}</h2></div>
 <div class="shelf">{% for m in more %}<div class="prod" style="width:150px;flex:none"><a href="{{ url_for('buyer.item', listing_id=m.id) }}" class="ph">{{ photo(m.photo, m.item) }}</a><h3>{{ m.item }}</h3><div class="foot"><span class="price">{{ rupees(m.price_paise) }}</span>{{ add_button(m) }}</div></div>{% endfor %}</div>{% endif %}
+{% if fresh_notes %}<div class="card"><h2>What buyers said about this flower</h2>{% for r in fresh_notes %}<p><b>{{ r.freshness }}/5</b> {{ r.note }} <span class="mute">{{ r.buyer.display_name.split()[0] }}, {{ r.created_at|when }}</span></p>{% endfor %}</div>{% endif %}
 {% endblock %}

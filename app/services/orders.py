@@ -15,7 +15,9 @@ created (held while the buyer pays) and given back if it is cancelled.
 import secrets
 from datetime import timedelta
 
+from sqlalchemy import event as sa_event
 from sqlalchemy import func, update
+from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from ..areas import area_name, distance_km
@@ -45,7 +47,17 @@ class FlowError(Exception):
 
 
 def _log(order, actor, text):
-    db.session.add(Event(order=order, actor_id=actor.id if actor else None, text=text))
+    """Adds a timeline line. If the order's status just changed, the line records that change too."""
+    moved = order.__dict__.pop('_moved', None)
+    db.session.add(Event(order=order, actor_id=actor.id if actor else None, text=text,
+                         from_status=moved[0] if moved else None, to_status=moved[1] if moved else None))
+
+
+def _record_unlogged_move(order):
+    moved = order.__dict__.pop('_moved', None)
+    if moved:
+        db.session.add(Event(order_id=order.id, text=f'Status: {LABELS.get(moved[1], moved[1])}',
+                             from_status=moved[0], to_status=moved[1]))
 
 
 def _need(order, *states):
@@ -59,6 +71,8 @@ def _move(order, from_states, to, lost='This order was just updated. Refresh and
     clash is the message when a database rule refuses the change (a rider already on another job)."""
     if isinstance(from_states, str):
         from_states = (from_states,)
+    _record_unlogged_move(order)       # an earlier change that no timeline line described
+    before = order.status
     values = {'status': to, **fields}
     try:
         res = db.session.execute(update(Order).where(Order.id == order.id, Order.status.in_(from_states))
@@ -70,6 +84,7 @@ def _move(order, from_states, to, lost='This order was just updated. Refresh and
         db.session.rollback()
         raise FlowError(lost)
     db.session.expire(order)   # read fresh values (and complaints) from here on
+    order.__dict__['_moved'] = (before, to)
 
 
 MAX_CODE_TRIES = 5   # wrong pickup or delivery codes before the order is locked for support
@@ -647,3 +662,11 @@ def sweep(now=None):
     from .gateway_events import retry_unfinished
     done += retry_unfinished(now)          # webhook events that failed or were cut off by a crash
     return done
+
+
+@sa_event.listens_for(Session, 'before_commit')
+def _log_status_changes_nobody_described(session):
+    """Every status change ends up in the order's history with from/to, even when no timeline line was written."""
+    for obj in list(session.identity_map.values()):
+        if isinstance(obj, Order) and '_moved' in obj.__dict__:
+            _record_unlogged_move(obj)

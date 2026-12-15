@@ -76,7 +76,7 @@
 </a>{% endmacro %}
 
 {% macro stars(name) %}<div class="stars" role="radiogroup" aria-label="Stars">{% for n in range(1,6) %}<label title="{{ n }} star{{ 's' if n > 1 }}"><input type="radio" name="{{ name }}" value="{{ n }}" aria-label="{{ n }} star{{ 's' if n > 1 }}"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></label>{% endfor %}</div>{% endmacro %}
-{% macro timeline(o) %}<ul class="tl">{% for e in o.events %}<li>{{ e.text }}<div class="mute">{{ e.created_at|when }}</div></li>{% endfor %}</ul>{% endmacro %}
+{% macro timeline(o) %}<ul class="tl">{% for e in o.events if not (e.from_status and e.text.startswith('Status: ')) %}<li>{{ e.text }}<div class="mute">{{ e.created_at|when }}</div></li>{% endfor %}</ul>{% endmacro %}
 {% macro status(o) %}<span class="tag {{ 'r' if o.status in ('cancelled','disputed') else ('m' if o.status in ('placed','ready','accepted','rider','picked') else 'g') }}">{{ status_label[o.status] }}</span>{% endmacro %}
 {% macro empty(title, text, art='bag') %}<div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="64" r="50" fill="#e8f5ed"/><path d="M30 52h60l-6 44H36z" fill="#12823f"/><path d="M44 52v-8a16 16 0 0 1 32 0v8" stroke="#12823f" stroke-width="6" fill="none"/><circle cx="48" cy="70" r="4" fill="#fff"/><circle cx="72" cy="70" r="4" fill="#fff"/><path d="M50 82q10 8 20 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg><h2>{{ title }}</h2><p>{{ text }}</p>{{ caller() if caller }}</div>{% endmacro %}
 

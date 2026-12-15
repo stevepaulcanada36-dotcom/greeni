@@ -48,6 +48,7 @@
 {% if items %}
 <div class="sec pad"><h2>{{ 'Fresh near you' if cat == 'all' else dict(cats)[cat] ~ ' near you' }}</h2><span class="mute">{{ items|length }} item{{ 's' if items|length != 1 }}</span></div>
 <div class="grid">{% for l, d in items %}{{ prod(l, d, eta) }}{% endfor %}</div>
+{% if more %}<p class="pad" style="text-align:center"><a class="btn ghost" href="{{ url_for('buyer.home', cat=cat, f=flt or None, s=sort if sort != 'near' else None, page=page + 1) }}">Show more</a></p>{% endif %}
 {% else %}
 {% call empty('No flowers nearby right now', "Nothing listed within reach for this filter. Know someone with a jasmine creeper or a rose garden? Ask them to sell on Greeni.") %}{% endcall %}
 {% endif %}

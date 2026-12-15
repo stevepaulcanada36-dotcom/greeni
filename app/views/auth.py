@@ -1,5 +1,5 @@
 """Phone OTP sign-in, profile and the Buy / Sell / Ride mode switch."""
-from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from ..areas import AREAS
@@ -118,3 +118,17 @@ def notifications():
         Notification.query.filter(Notification.id.in_(unread)).update({'read': True}, synchronize_session=False)
         db.session.commit()
     return page
+
+
+@bp.route('/push/subscribe', methods=['POST'])
+@login_required
+def push_subscribe():
+    from ..services import push
+    if not push.enabled():
+        abort(404)
+    try:
+        push.subscribe(current_user, request.get_json(silent=True) or {})
+    except ValueError:
+        abort(400)
+    db.session.commit()
+    return {'ok': True}

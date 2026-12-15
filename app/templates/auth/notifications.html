@@ -2,6 +2,7 @@
 {% block title %}Notifications · Greeni{% endblock %}
 {% block header %}{% set back_url = request.referrer or url_for('buyer.home') %}{% set back_title = 'Notifications' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
+{% if config.VAPID_PUBLIC_KEY %}<p class="pad"><button type="button" id="push-on" class="btn sm ghost" hidden>Get order alerts on this phone</button></p>{% endif %}
 <div style="margin-top:8px">
 {% for n in rows %}<a class="note {{ 'new' if n.id in unread }}" href="{{ n.url }}"><span class="avatar">{{ icon('bell') }}</span><div style="flex:1"><div>{{ n.text }}</div><div class="mute">{{ n.created_at|ago }}</div></div>{% if n.id in unread %}<span class="tag g">New</span>{% endif %}</a>
 {% else %}{% call empty('All caught up', 'Order updates, daily-flower payment reminders and new posts from gardens you follow show up here.') %}{% endcall %}{% endfor %}

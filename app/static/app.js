@@ -173,3 +173,24 @@ document.addEventListener('submit', function (e) {
   });
   intro.querySelector('.js-skip').addEventListener('click', done);
 })();
+
+// Web Push: offered on the notifications page when the server has push keys.
+(() => {
+  const key = document.querySelector('meta[name=push-key]');
+  const btn = document.getElementById('push-on');
+  if (!key || !btn || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  const b64 = (s) => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
+  btn.hidden = false;
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      if (await Notification.requestPermission() !== 'granted') { btn.textContent = 'Alerts blocked in browser settings'; return; }
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64(key.content)});
+      const r = await fetch('/push/subscribe', {method: 'POST', credentials: 'same-origin', body: JSON.stringify(sub),
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('meta[name=csrf-token]').content}});
+      btn.textContent = r.ok ? 'Phone alerts on' : 'Could not turn on alerts';
+    } catch (e) { btn.textContent = 'Could not turn on alerts'; btn.disabled = false; }
+  });
+})();

@@ -30,6 +30,7 @@ def create_app(config_name=None):
     os.makedirs(app.instance_path, exist_ok=True)
     logging.basicConfig(level=logging.INFO)
     from .observability import setup as setup_observability
+    from .services import push as _push  # noqa: F401 - registers the send-after-commit hook
     setup_observability(app)
 
     if not app.debug and not app.testing:
@@ -221,6 +222,28 @@ def create_app(config_name=None):
         from .schema import ensure_schema
         ensure_schema()
         click.echo('Tables ready.')
+
+    @app.route('/sw.js')
+    def service_worker():
+        """Shows Web Push messages and opens the right page when one is tapped. Served from / for full scope."""
+        from flask import send_from_directory
+        resp = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
+        resp.headers['Cache-Control'] = 'no-cache'
+        return resp
+
+    @app.cli.command('vapid-keys')
+    def vapid_keys():
+        """Make a Web Push key pair. Put both values in the server's environment; never commit them."""
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from py_vapid import Vapid
+        v = Vapid()
+        v.generate_keys()
+        raw = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        priv = v.private_key.private_numbers().private_value.to_bytes(32, 'big')
+        enc = lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
+        click.echo(f'VAPID_PUBLIC_KEY={enc(raw)}')
+        click.echo(f'VAPID_PRIVATE_KEY={enc(priv)}')
 
     @app.cli.command('check')
     def check_command():

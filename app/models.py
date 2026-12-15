@@ -84,12 +84,21 @@ class User(UserMixin, db.Model):
         return self.rider_status == 'approved'
 
     def rating(self, role):
-        """(average stars, count) received in a role: seller, rider or buyer."""
+        """(average stars, count) received in a role: seller, rider or buyer. Uses the page's prefetched
+        numbers when stats.prefetch() loaded them, so a list of growers costs two queries, not two per grower."""
+        from .services.stats import cached
+        hit = cached('rating', (self.id, role))
+        if hit is not None:
+            return hit
         avg, n = db.session.query(func.avg(Rating.stars), func.count(Rating.id)).filter(
             Rating.to_id == self.id, Rating.target_role == role).one()
         return (round(float(avg), 1) if avg else None, n)
 
     def completed_sales(self):
+        from .services.stats import cached
+        hit = cached('sales', self.id)
+        if hit is not None:
+            return hit
         return Order.query.filter_by(seller_id=self.id, status='settled').count()
 
     def seller_badge(self):
@@ -235,6 +244,8 @@ class Event(db.Model):
     order_id = db.Column(db.Integer, db.ForeignKey('order.id'), index=True)
     actor_id = db.Column(db.Integer, db.ForeignKey('user.id'))
     text = db.Column(db.String(240))
+    from_status = db.Column(db.String(20))      # set on events that changed the order's status
+    to_status = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
@@ -528,3 +539,37 @@ class RateHit(db.Model):
     key = db.Column(db.String(80), nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     __table_args__ = (db.Index('ix_rate_hit_key_time', 'key', 'created_at'),)
+
+
+class ItemReview(db.Model):
+    """The buyer's verdict on one flower from one order: fresh? as described? Shown on the listing,
+    so buyers judge the flower itself, not only the grower."""
+    id = db.Column(db.Integer, primary_key=True)
+    order_item_id = db.Column(db.Integer, db.ForeignKey('order_item.id'), nullable=False, unique=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False, index=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    freshness = db.Column(db.Integer, nullable=False)          # 1 to 5
+    as_described = db.Column(db.Boolean, default=True)
+    note = db.Column(db.String(200), default='')
+    created_at = db.Column(db.DateTime, default=utcnow)
+    buyer = db.relationship('User')
+
+
+class OrderMessage(db.Model):
+    """Chat on one order between buyer, grower and rider. No phone numbers are shared."""
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False, index=True)
+    sender_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    body = db.Column(db.String(300), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    sender = db.relationship('User')
+
+
+class PushSubscription(db.Model):
+    """A browser that asked for order updates by Web Push."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    endpoint = db.Column(db.String(500), nullable=False, unique=True)
+    p256dh = db.Column(db.String(200), nullable=False)
+    auth = db.Column(db.String(60), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)

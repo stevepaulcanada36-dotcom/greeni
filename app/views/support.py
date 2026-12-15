@@ -62,3 +62,24 @@ def legal(page):
         abort(404)
     from ..services import settings as cfg
     return render_template(f'legal/{page}.html', title=PAGES[page], pages=PAGES, s=cfg.all_settings())
+
+
+@bp.route('/chat/<int:order_id>', methods=['GET', 'POST'])
+@login_required
+def chat(order_id):
+    from ..services import chat as talk
+    o = db.session.get(Order, order_id) or abort(404)
+    role = talk.role_in(o, current_user)
+    if role is None and not current_user.is_admin:
+        abort(404)
+    if request.method == 'POST':
+        try:
+            talk.send(o, current_user, request.form.get('body'))
+            db.session.commit()
+        except talk.ChatError as e:
+            flash(str(e))
+        return redirect(url_for('support.chat', order_id=o.id) + '#end')
+    back = {'buyer': url_for('buyer.order', order_id=o.id), 'seller': url_for('seller.orders'),
+            'rider': url_for('rider.job', order_id=o.id)}.get(role, url_for('admin.order', order_id=o.id))
+    return render_template('shared/chat.html', o=o, msgs=talk.messages(o), role=role, quick=talk.QUICK.get(role, []),
+                           open=talk.is_open(o), back=back)

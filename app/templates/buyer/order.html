@@ -16,7 +16,8 @@
 {% if live %}
 <div class="card otp">{{ icon('shield') }}<div style="flex:1"><b>Share this code with your rider</b><div class="mute">Only when your order is in your hands</div></div><span class="code" aria-label="Delivery code">{{ o.delivery_otp }}</span></div>
 {% endif %}
-{% if o.rider %}<div class="card person"><span class="avatar">{{ o.rider.display_name[0] }}</span><div style="flex:1"><b>{{ o.rider.display_name }}</b>{% set rr = o.rider.rating('rider') %}<div class="mute">Your Greeni rider{% if rr[0] %} · {{ rr[0] }} ★{% endif %}</div></div><span class="iconbtn" title="Calls are routed through Greeni; not connected yet">{{ icon('phone') }}</span></div>{% endif %}
+{% if o.rider %}<div class="card person"><span class="avatar">{{ o.rider.display_name[0] }}</span><div style="flex:1"><b>{{ o.rider.display_name }}</b>{% set rr = o.rider.rating('rider') %}<div class="mute">Your Greeni rider{% if rr[0] %} · {{ rr[0] }} ★{% endif %}</div></div>{% if config.CALL_BRIDGE_NUMBER %}<a class="iconbtn" href="tel:{{ config.CALL_BRIDGE_NUMBER }}" title="Dial, then enter order number {{ o.id }}" aria-label="Call the rider through Greeni">{{ icon('phone') }}</a>{% endif %}</div>{% endif %}
+{% if o.status not in ('pending_payment', 'cancelled') %}<a class="card person" href="{{ url_for('support.chat', order_id=o.id) }}"><span class="avatar">{{ icon('chat') }}</span><div style="flex:1"><b>Chat with your grower{{ ' and rider' if o.rider }}</b><div class="mute">Your number stays private</div></div>{{ icon('chev') }}</a>{% endif %}
 <a class="card person" href="{{ url_for('buyer.seller_page', user_id=o.seller_id) }}"><span class="avatar">{{ o.seller.display_name[0] }}</span><div style="flex:1"><b>{{ o.seller.display_name }}</b><div class="mute">{{ area_name(o.seller.area_key) }}</div></div>{{ icon('chev') }}</a>
 
 <div class="card">
@@ -30,9 +31,13 @@
 {% if o.pickup_photo %}<details style="margin-top:8px"><summary class="mute" style="cursor:pointer">See the scale photo from pickup</summary><div style="margin-top:8px;border-radius:12px;overflow:hidden;max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div></details>{% endif %}
 </div>
 
-{% if o.status in ('delivered','settled','disputed') and ('seller' not in rated or (o.rider_id and 'rider' not in rated)) %}
+{% if o.status in ('delivered','settled','disputed') and ('seller' not in rated or (o.rider_id and 'rider' not in rated) or to_review) %}
 <form method="post" class="card">{{ csrf() }}
 <h2>How was it?</h2>
+{% for it in to_review %}<fieldset style="border:0;padding:0;margin:0 0 12px"><legend><b>{{ it.item }}</b>: how fresh?</legend>
+<div class="chips" style="padding:0;margin:4px 0">{% for n, w in [(5, 'Very fresh'), (4, 'Fresh'), (3, 'OK'), (2, 'Tired'), (1, 'Wilted')] %}<label class="chip check"><input type="radio" name="fresh_{{ it.id }}" value="{{ n }}"> {{ w }}</label>{% endfor %}</div>
+<label class="check"><input type="checkbox" name="described_{{ it.id }}" value="no"> Not as shown in the photo</label>
+<input name="fresh_note_{{ it.id }}" maxlength="200" placeholder="About this flower (optional)" aria-label="Note about {{ it.item }}"></fieldset>{% endfor %}
 {% if 'seller' not in rated %}<label>{{ o.seller.display_name }}: fresh, right weight, as in the photo?</label>{{ stars('seller') }}<input name="seller_note" placeholder="Tell other neighbours (optional)" style="margin-top:8px">{% endif %}
 {% if o.rider_id and 'rider' not in rated %}<label>Rider {{ o.rider.display_name }}</label>{{ stars('rider') }}{% endif %}
 <button class="btn wide" name="action" value="rate" style="margin-top:12px">Submit rating</button>
