@@ -11,7 +11,7 @@
 <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
 <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 {% block head %}{% endblock %}
 </head>
@@ -22,13 +22,13 @@
 {% set here = {'buyer': 'buy', 'seller': 'sell', 'rider': 'ride'}[request.blueprint] %}
 <nav class="roles" aria-label="{{ t('Switch dashboard') }}">{% for m, label, ok in [('buy', 'Shop', true), ('sell', 'My shop', current_user.is_seller), ('ride', 'Ride', current_user.is_rider)] if ok %}<form method="post" action="{{ url_for('auth.switch_mode', mode=m) }}">{{ csrf() }}<button class="{{ 'on' if here == m }}" aria-pressed="{{ 'true' if here == m else 'false' }}">{{ t(label) }}</button></form>{% endfor %}</nav>
 {% endif %}
-{% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ msg }}</div>{% endfor %}
+{% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ msg|tx }}</div>{% endfor %}
 {% block content %}{% endblock %}
 {% if not request.blueprint or request.blueprint in ('buyer', 'social', 'support', 'auth') %}
 <footer class="foot mute">
-<p>Greeni is a marketplace: growers sell to you directly; Greeni runs the app, payments and delivery.{% if config.LEGAL_NAME %} Run by {{ config.LEGAL_NAME }}{% if config.LEGAL_ADDRESS %}, {{ config.LEGAL_ADDRESS }}{% endif %}.{% endif %}</p>
-<p>{% if config.SUPPORT_PHONE %}{{ config.SUPPORT_PHONE }} · {% endif %}{% if config.SUPPORT_EMAIL %}{{ config.SUPPORT_EMAIL }} · {% endif %}<a href="{{ url_for('support.legal', page='grievance') }}">Grievance officer</a></p>
-<p><a href="{{ url_for('support.legal', page='terms') }}">Terms</a> · <a href="{{ url_for('support.legal', page='privacy') }}">Privacy</a> · <a href="{{ url_for('support.legal', page='cancellation') }}">Cancellations</a> · <a href="{{ url_for('support.legal', page='refunds') }}">Refunds</a> · <a href="{{ url_for('support.legal', page='ranking') }}">How we rank</a> · <a href="{{ url_for('support.legal', page='about') }}">About</a></p>
+<p>{{ t('Greeni is a marketplace: growers sell to you directly; Greeni runs the app, payments and delivery.') }}{% if config.LEGAL_NAME %} {{ t('Run by') }} {{ config.LEGAL_NAME }}{% if config.LEGAL_ADDRESS %}, {{ config.LEGAL_ADDRESS }}{% endif %}.{% endif %}</p>
+<p>{% if config.SUPPORT_PHONE %}{{ config.SUPPORT_PHONE }} · {% endif %}{% if config.SUPPORT_EMAIL %}{{ config.SUPPORT_EMAIL }} · {% endif %}<a href="{{ url_for('support.legal', page='grievance') }}">{{ t('Grievance officer') }}</a></p>
+<p><a href="{{ url_for('support.legal', page='terms') }}">{{ t('Terms') }}</a> · <a href="{{ url_for('support.legal', page='privacy') }}">{{ t('Privacy') }}</a> · <a href="{{ url_for('support.legal', page='cancellation') }}">{{ t('Cancellations') }}</a> · <a href="{{ url_for('support.legal', page='refunds') }}">{{ t('Refunds') }}</a> · <a href="{{ url_for('support.legal', page='ranking') }}">{{ t('How we rank') }}</a> · <a href="{{ url_for('support.legal', page='about') }}">{{ t('About') }}</a></p>
 </footer>{% endif %}
 </div>
 
@@ -36,9 +36,9 @@
 {% set ep = request.endpoint or '' %}
 {% set area = 'buyer' if request.blueprint == 'social' else request.blueprint if request.blueprint in ('buyer','seller','rider') else {'buy':'buyer','sell':'seller','ride':'rider'}.get(current_user.mode, 'buyer') %}
 {% if area == 'buyer' and cart.count and ep not in ('buyer.cart','buyer.pay') %}
-<a class="cartbar" id="cartbar" href="{{ url_for('buyer.cart') }}"><div><b id="cb-count">{{ cart.count }} item{{ 's' if cart.count != 1 }} | {{ cart.total_text }}</b><span id="cb-seller">From {{ cart.seller }}</span></div><span class="go">View cart {{ icon('chev') }}</span></a>
+<a class="cartbar" id="cartbar" href="{{ url_for('buyer.cart') }}"><div><b id="cb-count">{{ t('1 item') if cart.count == 1 else t('{n} items', n=cart.count) }} | {{ cart.total_text }}</b><span id="cb-seller">{{ t('From {shop}', shop=cart.seller) }}</span></div><span class="go">{{ t('View cart') }} {{ icon('chev') }}</span></a>
 {% endif %}
-<nav class="tabs" aria-label="Main"><div class="in">
+<nav class="tabs" aria-label="{{ t('Main') }}"><div class="in">
 {% if area == 'seller' %}
   {% set links = [('seller.today','Today','home'),('seller.listings','Flowers','store'),('seller.orders','Orders','receipt'),('seller.earnings','Earnings','wallet'),('auth.profile','Account','user')] %}
 {% elif area == 'rider' %}
@@ -56,6 +56,7 @@
 <p class="sub" id="sheet-p" style="margin-top:8px"></p>
 <div class="row"><button class="btn ghost" type="button" id="sheet-no">{{ t('No') }}</button><button class="btn" type="button" id="sheet-yes">{{ t('Replace') }}</button></div>
 </div></div>
+{% if lang != 'en' %}<script id="i18n" type="application/json">{{ js_strings()|tojson }}</script>{% endif %}
 <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>

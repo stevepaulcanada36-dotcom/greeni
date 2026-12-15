@@ -1,4 +1,8 @@
 // Greeni: ADD / stepper without page reloads, and the "replace cart?" sheet.
+// Words the scripts show, in the page's language (base.html writes them into #i18n).
+var I18N = (function () { try { return JSON.parse(document.getElementById('i18n').textContent); } catch (e) { return {}; } })();
+function T(s, vars) { s = I18N[s] || s; return vars ? s.replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; }) : s; }
+
 (function () {
   const sheet = document.getElementById('sheet');
   let pending = null;
@@ -12,23 +16,23 @@
     const action = box.querySelector('form').getAttribute('action');
     const hidden = `<input type="hidden" name="csrf_token" value="${esc(token)}"><input type="hidden" name="listing_id" value="${esc(id)}">`;
     box.innerHTML = qty > 0
-      ? `<form method="post" action="${esc(action)}" class="step js-add">${hidden}<button name="op" value="dec" aria-label="One less">−</button><span>${fmt(qty)} ${esc(box.dataset.short || '')}</span><button name="op" value="inc" aria-label="One more">+</button></form>`
-      : `<form method="post" action="${esc(action)}" class="js-add">${hidden}<button class="addbtn" name="op" value="inc">ADD</button></form>`;
+      ? `<form method="post" action="${esc(action)}" class="step js-add">${hidden}<button name="op" value="dec" aria-label="${esc(T('One less'))}">−</button><span>${fmt(qty)} ${esc(box.dataset.short || '')}</span><button name="op" value="inc" aria-label="${esc(T('One more'))}">+</button></form>`
+      : `<form method="post" action="${esc(action)}" class="js-add">${hidden}<button class="addbtn" name="op" value="inc">${esc(T('ADD'))}</button></form>`;
   }
 
   function updateBar(data) {
     let bar = document.getElementById('cartbar');
     if (!data.count) { if (bar) bar.remove(); document.body.classList.remove('has-cart'); return; }
-    const text = `${data.count} item${data.count === 1 ? '' : 's'} | ${data.total_text}`;
+    const text = (data.count === 1 ? T('1 item') : T('{n} items', {n: data.count})) + ' | ' + data.total_text;
     if (!bar) {
       bar = document.createElement('a');
       bar.className = 'cartbar'; bar.id = 'cartbar'; bar.href = '/cart';
-      bar.innerHTML = '<div><b id="cb-count"></b><span id="cb-seller"></span></div><span class="go">View cart <svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>';
+      bar.innerHTML = '<div><b id="cb-count"></b><span id="cb-seller"></span></div><span class="go">' + esc(T('View cart')) + ' <svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>';
       document.body.appendChild(bar);
     }
     document.body.classList.add('has-cart');
     bar.querySelector('#cb-count').textContent = text;
-    bar.querySelector('#cb-seller').textContent = 'From ' + data.seller;
+    bar.querySelector('#cb-seller').textContent = T('From {shop}', {shop: data.seller});
   }
 
   function toast(msg) {
@@ -47,7 +51,7 @@
       const data = await r.json();
       if (data.conflict) {
         pending = {form, op};
-        document.getElementById('sheet-p').textContent = `Your cart has items from ${data.seller}. Start a new cart with ${data.new_seller}? One grower per order keeps it to one pickup.`;
+        document.getElementById('sheet-p').textContent = T('Your cart has items from {old}. Start a new cart with {new}? One grower per order keeps it to one pickup.', {old: data.seller, new: data.new_seller});
         sheet.classList.add('open'); document.getElementById('sheet-yes').focus();
         return;
       }
@@ -111,7 +115,7 @@
 
 // Dark mode: Auto (follows the phone) -> Dark -> Light, remembered on this device
 (function () {
-  var names = {'': 'Auto', dark: 'On', light: 'Off'}, order = ['', 'dark', 'light'];
+  var names = {'': T('Auto'), dark: T('On'), light: T('Off')}, order = ['', 'dark', 'light'];
   function label() {
     var t = localStorage.getItem('theme') || '';
     document.querySelectorAll('.js-theme-label').forEach(function (e) { e.textContent = names[t]; });
@@ -169,7 +173,7 @@ document.addEventListener('submit', function (e) {
   track.addEventListener('scroll', function () {
     var i = idx();
     dots.forEach(function (d, j) { d.classList.toggle('on', j === i); });
-    next.textContent = i === dots.length - 1 ? 'Get started' : 'Next';
+    next.textContent = i === dots.length - 1 ? T('Get started') : T('Next');
   });
   next.addEventListener('click', function () {
     var i = idx();
@@ -189,12 +193,20 @@ document.addEventListener('submit', function (e) {
   btn.addEventListener('click', async () => {
     btn.disabled = true;
     try {
-      if (await Notification.requestPermission() !== 'granted') { btn.textContent = 'Alerts blocked in browser settings'; return; }
+      if (await Notification.requestPermission() !== 'granted') { btn.textContent = T('Alerts blocked in browser settings'); return; }
       const reg = await navigator.serviceWorker.register('/sw.js');
       const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64(key.content)});
       const r = await fetch('/push/subscribe', {method: 'POST', credentials: 'same-origin', body: JSON.stringify(sub),
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('meta[name=csrf-token]').content}});
-      btn.textContent = r.ok ? 'Phone alerts on' : 'Could not turn on alerts';
-    } catch (e) { btn.textContent = 'Could not turn on alerts'; btn.disabled = false; }
+      btn.textContent = r.ok ? T('Phone alerts on') : T('Could not turn on alerts');
+    } catch (e) { btn.textContent = T('Could not turn on alerts'); btn.disabled = false; }
   });
 })();
+
+// Language menu in the header: close it on a tap outside or Escape.
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.langmenu[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.langmenu[open]').forEach(function (d) { d.removeAttribute('open'); });
+});

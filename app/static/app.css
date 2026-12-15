@@ -3,7 +3,7 @@
 :root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1b1e24;--ink2:#3d4350;--mute:#7a808c;--line:#e9ebef;--g:#12823f;--g2:#0c6a32;--gbg:#e8f5ed;--mango:#ff9f1c;--mbg:#fff4e2;--red:#e23744;--rbg:#fdecee;--blue:#2b6fd6;--r:16px;--sh:0 2px 10px rgba(20,30,40,.07)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.45 Outfit,"Noto Sans Tamil",system-ui,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom,0))}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Outfit,"Noto Sans Tamil","Noto Sans Devanagari",system-ui,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom,0))}
 body.has-cart{padding-bottom:calc(140px + env(safe-area-inset-bottom,0))}
 a{color:inherit;text-decoration:none}
 h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em}
@@ -449,9 +449,20 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 .mi.soldout img{filter:grayscale(1)}
 .mi .sold{display:block;margin-top:6px;text-align:center;font:700 12px Outfit,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 /* English / Tamil switch */
-.langsw{margin:0}
-.langsw button{display:inline-flex;padding:3px;border-radius:999px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff);cursor:pointer}
-.langsw span{padding:5px 12px;border-radius:999px;font:600 13px Outfit,"Noto Sans Tamil",sans-serif;color:var(--mute)}
-.langsw span.on{background:var(--g,#12823f);color:#fff}
+.langsw{margin:0;display:inline-flex;padding:3px;border-radius:999px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff)}
+.langsw button{padding:6px 11px;border-radius:999px;border:0;background:none;cursor:pointer;font:600 13px Outfit,"Noto Sans Tamil","Noto Sans Devanagari",sans-serif;color:var(--mute);min-height:32px}
+.langsw button.on{background:var(--g,#12823f);color:#fff}
 .langsw.top{position:absolute;top:12px;right:12px;z-index:20}
+.langmenu{position:relative;flex:none}
+.langmenu>summary{list-style:none;width:auto;min-width:40px;padding:0 10px;gap:5px;display:flex;align-items:center;border-radius:999px}
+.langmenu>summary::-webkit-details-marker{display:none}
+.langmenu>summary b{font:700 13px Outfit,"Noto Sans Tamil","Noto Sans Devanagari",sans-serif}
+.langmenu.dark>summary{background:rgba(255,255,255,.12);color:#fff}
+.langmenu[open]>summary{outline:2px solid var(--g,#12823f);outline-offset:1px}
+.langlist{position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:190px;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line,#e5e7eb);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px}
+.langlist p{margin:4px 10px 6px;font-size:12px;color:var(--mute);font-weight:600}
+.langlist button{display:flex;width:100%;align-items:center;justify-content:space-between;padding:11px 12px;border:0;border-radius:10px;background:none;color:var(--ink);cursor:pointer;font:600 15px Outfit,"Noto Sans Tamil","Noto Sans Devanagari",sans-serif;text-align:left}
+.langlist button:hover,.langlist button:focus-visible{background:var(--bg)}
+.langlist button.on{color:var(--g,#12823f)}
+.langlist i{font-style:normal;font-weight:800}
 .langrow{display:flex;align-items:center;gap:10px;padding:12px 16px}

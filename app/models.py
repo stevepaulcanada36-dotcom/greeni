@@ -24,7 +24,7 @@ class User(UserMixin, db.Model):
     name = db.Column(db.String(80), default='')
     area_key = db.Column(db.String(40))
     mode = db.Column(db.String(8), default='buy')  # buy | sell | ride
-    lang = db.Column(db.String(2))                 # en | ta (None: the cookie, else English)
+    lang = db.Column(db.String(2))                 # en | ta | hi (None: the cookie, else English)
     is_admin = db.Column(db.Boolean, default=False)     # can open the admin pages; staff_role says what they may do
     staff_role = db.Column(db.String(12))                # support | operations | admin (empty + is_admin = admin)
     is_banned = db.Column(db.Boolean, default=False)

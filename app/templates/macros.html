@@ -58,31 +58,33 @@
 <div class="prod">
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">{{ t('Picked today') }}</span>{% endif %}</a>
 {% if favs is defined %}{{ fav_button(l, l.id in favs) }}{% endif %}
-<span class="eta">{{ icon('clock') }} {{ eta(d) }} min</span>
+<span class="eta">{{ icon('clock') }} {{ t('{n} min', n=eta(d)) }}</span>
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}"><h3>{{ l.item }}</h3></a>
-<span class="unit">per {{ unit_label(l.unit) }} · {{ l.seller.shop_name }}, {{ d }} km</span>
+<span class="unit">{{ t('per {unit}', unit=unit_label(l.unit)) }} · {{ l.seller.shop_name }}, {{ t('{n} km', n=d) }}</span>
 {% if l.use_list %}<span class="uses">{% for u in l.use_list[:2] %}<i>{{ {'pooja':'Pooja','hair':'Hair','garland':'Garland','decor':'Decor','gift':'Gift'}[u] }}</i>{% endfor %}</span>{% endif %}
 <div class="foot"><span class="price">{{ rupees(l.price_paise) }}</span>{{ add_button(l) }}</div>
 </div>{% endmacro %}
 
-{% macro rating_pill(r) %}{% if r[0] %}<span class="rate">{{ icon('star') }} {{ r[0] }}</span>{% else %}<span class="tag g">New</span>{% endif %}{% endmacro %}
+{% macro rating_pill(r) %}{% if r[0] %}<span class="rate">{{ icon('star') }} {{ r[0] }}</span>{% else %}<span class="tag g">{{ t('New') }}</span>{% endif %}{% endmacro %}
 
 {% macro store_card(st) %}
 <a class="store" href="{{ url_for('buyer.seller_page', user_id=st.s.id) }}">
-<div class="cover">{{ photo(st.cover, st.s.shop_name) }}<span class="tag">{{ st.n }} item{{ 's' if st.n != 1 }} fresh</span></div>
+<div class="cover">{{ photo(st.cover, st.s.shop_name) }}<span class="tag">{{ t('1 item fresh') if st.n == 1 else t('{n} items fresh', n=st.n) }}</span></div>
 <div><h3>{{ st.s.shop_name }}</h3>
-<div class="row" style="gap:6px;margin-top:3px">{{ rating_pill(st.rating) }}<span class="sub nowrap">{{ st.eta }} min</span><span class="sub dot nowrap">{{ st.dist }} km</span></div>
+<div class="row" style="gap:6px;margin-top:3px">{{ rating_pill(st.rating) }}<span class="sub nowrap">{{ t('{n} min', n=st.eta) }}</span><span class="sub dot nowrap">{{ t('{n} km', n=st.dist) }}</span></div>
 <div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ st['items'][:3]|join(', ') }}</div></div>
 </a>{% endmacro %}
 
-{% macro stars(name) %}<div class="stars" role="radiogroup" aria-label="Stars">{% for n in range(1,6) %}<label title="{{ n }} star{{ 's' if n > 1 }}"><input type="radio" name="{{ name }}" value="{{ n }}" aria-label="{{ n }} star{{ 's' if n > 1 }}"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></label>{% endfor %}</div>{% endmacro %}
-{% macro timeline(o) %}<ul class="tl">{% for e in o.events if not (e.from_status and e.text.startswith('Status: ')) %}<li>{{ e.text }}<div class="mute">{{ e.created_at|when }}</div></li>{% endfor %}</ul>{% endmacro %}
+{% macro stars(name) %}<div class="stars" role="radiogroup" aria-label="{{ t('Stars') }}">{% for n in range(1,6) %}{% set sl = t('1 star') if n == 1 else t('{n} stars', n=n) %}<label title="{{ sl }}"><input type="radio" name="{{ name }}" value="{{ n }}" aria-label="{{ sl }}"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></label>{% endfor %}</div>{% endmacro %}
+{% macro timeline(o) %}<ul class="tl">{% for e in o.events if not (e.from_status and e.text.startswith('Status: ')) %}<li>{{ e.text|tx }}<div class="mute">{{ e.created_at|when }}</div></li>{% endfor %}</ul>{% endmacro %}
 {% macro status(o) %}<span class="tag {{ 'r' if o.status in ('cancelled','disputed','incident') else ('m' if o.status in ('placed','ready','accepted','rider','picked','handover') else 'g') }}">{{ status_label[o.status] }}</span>{% endmacro %}
-{% macro empty(title, text, art='bag') %}<div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="64" r="50" fill="#e8f5ed"/><path d="M30 52h60l-6 44H36z" fill="#12823f"/><path d="M44 52v-8a16 16 0 0 1 32 0v8" stroke="#12823f" stroke-width="6" fill="none"/><circle cx="48" cy="70" r="4" fill="#fff"/><circle cx="72" cy="70" r="4" fill="#fff"/><path d="M50 82q10 8 20 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg><h2>{{ title }}</h2><p>{{ text }}</p>{{ caller() if caller }}</div>{% endmacro %}
+{% macro empty(title, text, art='bag') %}<div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="64" r="50" fill="#e8f5ed"/><path d="M30 52h60l-6 44H36z" fill="#12823f"/><path d="M44 52v-8a16 16 0 0 1 32 0v8" stroke="#12823f" stroke-width="6" fill="none"/><circle cx="48" cy="70" r="4" fill="#fff"/><circle cx="72" cy="70" r="4" fill="#fff"/><path d="M50 82q10 8 20 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg><h2>{{ t(title) }}</h2><p>{{ t(text) }}</p>{{ caller() if caller }}</div>{% endmacro %}
 
-{% macro post_kind(p) %}{% if p.kind == 'ready' %}<span class="tag g">Ready now</span>{% elif p.kind == 'growing' %}<span class="tag m">{% if p.ready_on %}{% set days = (p.ready_on - today()).days %}{{ 'Ready in ' ~ days ~ ' day' ~ ('s' if days != 1 else '') if days > 0 else 'Ready about now' }}{% else %}Growing{% endif %}</span>{% else %}<span class="tag">Garden tip</span>{% endif %}{% endmacro %}
+{% macro post_kind(p) %}{% if p.kind == 'ready' %}<span class="tag g">{{ t('Ready now') }}</span>{% elif p.kind == 'growing' %}<span class="tag m">{% if p.ready_on %}{% set days = (p.ready_on - today()).days %}{{ (t('Ready in 1 day') if days == 1 else t('Ready in {n} days', n=days)) if days > 0 else t('Ready about now') }}{% else %}{{ t('Growing') }}{% endif %}</span>{% else %}<span class="tag">{{ t('Garden tip') }}</span>{% endif %}{% endmacro %}
 
 
-{% macro fav_button(l, saved) %}<form method="post" action="{{ url_for('buyer.favourite', listing_id=l.id) }}" class="fav js-fav">{{ csrf() }}<button class="{{ 'on' if saved }}" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="Save {{ l.item }}">{{ icon('heart') }}</button></form>{% endmacro %}
+{% macro fav_button(l, saved) %}<form method="post" action="{{ url_for('buyer.favourite', listing_id=l.id) }}" class="fav js-fav">{{ csrf() }}<button class="{{ 'on' if saved }}" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="{{ t('Save {item}', item=l.item) }}">{{ icon('heart') }}</button></form>{% endmacro %}
 
-{% macro lang_switch(cls='') %}<form method="post" action="{{ url_for('auth.set_lang', code='ta' if lang == 'en' else 'en') }}" class="langsw {{ cls }}">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}"><button aria-label="{{ t('Language') }}"><span class="{{ 'on' if lang == 'en' }}">English</span><span class="{{ 'on' if lang == 'ta' }}">தமிழ்</span></button></form>{% endmacro %}
+{% macro lang_switch(cls='') %}<form method="post" action="{{ url_for('auth.set_lang', code='en') }}" class="langsw {{ cls }}" role="group" aria-label="{{ t('Language') }}">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">{% for code, name in LANGS.items() %}<button lang="{{ code }}" formaction="{{ url_for('auth.set_lang', code=code) }}" class="{{ 'on' if lang == code }}" aria-pressed="{{ 'true' if lang == code else 'false' }}">{{ name }}</button>{% endfor %}</form>{% endmacro %}
+
+{% macro lang_menu(dark=false) %}<details class="langmenu{{ ' dark' if dark }}"><summary class="iconbtn" aria-label="{{ t('Language') }}: {{ LANGS[lang] }}"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><b>{{ LANG_SHORT[lang] }}</b></summary><form method="post" action="{{ url_for('auth.set_lang', code='en') }}" class="langlist">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}"><p>{{ t('App language') }}</p>{% for code, name in LANGS.items() %}<button lang="{{ code }}" formaction="{{ url_for('auth.set_lang', code=code) }}" class="{{ 'on' if lang == code }}" aria-pressed="{{ 'true' if lang == code else 'false' }}"><span>{{ name }}</span>{% if lang == code %}<i aria-hidden="true">✓</i>{% endif %}</button>{% endfor %}</form></details>{% endmacro %}

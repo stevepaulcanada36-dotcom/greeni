@@ -148,14 +148,32 @@ def create_app(config_name=None):
 
     def _window_text(order):
         from .services import windows
-        return windows.describe(order)
+        w = order.delivery_window
+        if w is None:
+            return None
+        label = windows.WINDOWS.get(w.code, (w.code,))[0]
+        return f"{day_short(w.service_date)} {i18n.t(w.service_date.strftime('%b'))}, {i18n.t(label)}"
+
+    def _area_name(key):
+        a = areas.AREAS.get(key)
+        return f'{i18n.t(a[0])}, {i18n.t(a[1])}' if a else i18n.t('Area not set')
+
+    @app.template_global('date_short')
+    def date_short(day):
+        """'16 Dec' in the visitor's language."""
+        return f"{day.day} {i18n.t(day.strftime('%b'))}"
+
+    @app.template_global('day_short')
+    def day_short(day):
+        """'Tue 16' in the visitor's language."""
+        return f"{i18n.t(day.strftime('%a'))} {day.day}"
 
     @app.context_processor
     def helpers():
         return {
             'rupees': money.rupees,
-            'area_name': areas.area_name,
-            'area_groups': areas.grouped(),
+            'area_name': _area_name,
+            'area_groups': [(i18n.t(city), [(k, i18n.t(n)) for k, n in opts]) for city, opts in areas.grouped()],
             'status_label': i18n.Labels(flow.LABELS),
             'payment_is_test': app.config['PAYMENT_PROVIDER'] == 'simulated',
             'today': india_today,
@@ -163,6 +181,7 @@ def create_app(config_name=None):
             't': i18n.t,
             'lang': i18n.current_lang(),
             'LANGS': i18n.LANGS,
+            'LANG_SHORT': i18n.SHORT,
             'unread': unread_count(current_user) if current_user.is_authenticated else 0,
         }
 
@@ -176,46 +195,51 @@ def create_app(config_name=None):
     @app.template_filter('unit')
     def unit_filter(code):
         from .catalog import UNIT_LABEL
-        return UNIT_LABEL.get(code, code)
+        return i18n.t(UNIT_LABEL.get(code, code))
 
     @app.template_global('cat_label')
     def cat_label(key):
         from .catalog import LABEL
-        return LABEL.get(key, 'Other')
+        return i18n.t(LABEL.get(key, 'Other'))
 
     @app.template_global('colour_label')
     def colour_label(key):
         from .catalog import COLOUR_LABEL
-        return COLOUR_LABEL.get(key, key)
+        return i18n.t(COLOUR_LABEL.get(key, key))
 
     @app.template_filter('use_label')
     def use_label(key):
         from .catalog import USE_LABEL
-        return USE_LABEL.get(key, key)
+        return i18n.t(USE_LABEL.get(key, key))
 
     app.add_template_filter(i18n.t, 't')
+    app.add_template_filter(i18n.tx, 'tx')
+
+    @app.template_global('js_strings')
+    def js_strings():
+        return {k: i18n.t(k) for k in i18n.JS_STRINGS}
 
     @app.template_global('unit_label')
     def unit_label(code):
         from .catalog import UNIT_LABEL
-        return UNIT_LABEL.get(code, code)
+        return i18n.t(UNIT_LABEL.get(code, code))
 
     @app.template_global('unit_short')
     def unit_short(code):
         from .catalog import UNIT_SHORT
-        return UNIT_SHORT.get(code, code)
+        return i18n.t(UNIT_SHORT.get(code, code))
 
     @app.template_filter('ago')
     def ago(dt):
         from .models import utcnow
         mins = int((utcnow() - dt).total_seconds() // 60)
         if mins < 1:
-            return 'just now'
+            return i18n.t('just now')
         if mins < 60:
-            return f'{mins} min ago'
+            return i18n.t('{n} min ago', n=mins)
         if mins < 60 * 24:
-            return f'{mins // 60} h ago'
-        return f'{mins // 1440} d ago'
+            return i18n.t('{n} h ago', n=mins // 60)
+        return i18n.t('{n} d ago', n=mins // 1440)
 
     @app.template_filter('when')
     def when(dt):
@@ -223,24 +247,25 @@ def create_app(config_name=None):
             return ''
         # Shown in India time (UTC+5:30).
         from datetime import timedelta
-        return (dt + timedelta(hours=5, minutes=30)).strftime('%d %b, %I:%M %p').lstrip('0')
+        d = dt + timedelta(hours=5, minutes=30)
+        return f"{d.day} {i18n.t(d.strftime('%b'))}, {d.strftime('%I:%M').lstrip('0')} {d.strftime('%p')}"
 
     @app.errorhandler(404)
     def not_found(e):
-        return render_template('shared/error.html', code=404, msg='That page does not exist.'), 404
+        return render_template('shared/error.html', code=404, msg=i18n.t('That page does not exist.')), 404
 
     @app.errorhandler(413)
     def too_big(e):
-        return render_template('shared/error.html', code=413, msg='That photo is too large. Use one under 8 MB.'), 413
+        return render_template('shared/error.html', code=413, msg=i18n.t('That photo is too large. Use one under 8 MB.')), 413
 
     @app.errorhandler(500)
     def server_error(e):
         db.session.rollback()
-        return render_template('shared/error.html', code=500, msg='Something went wrong on our side. Please try again.'), 500
+        return render_template('shared/error.html', code=500, msg=i18n.t('Something went wrong on our side. Please try again.')), 500
 
     @app.errorhandler(403)
     def forbidden(e):
-        return render_template('shared/error.html', code=403, msg="You don't have access to that."), 403
+        return render_template('shared/error.html', code=403, msg=i18n.t("You don't have access to that.")), 403
 
     @app.cli.command('init-db')
     def init_db():
