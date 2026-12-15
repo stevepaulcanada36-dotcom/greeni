@@ -5,6 +5,7 @@ from sqlalchemy import func
 
 from ..areas import distance_km
 from ..models import Order, Payout, Rating, db
+from ..services import incidents
 from ..services import orders as flow
 from ..services import photos
 from ..services import settings as cfg
@@ -31,8 +32,9 @@ def onboard():
 @rider_required
 def jobs():
     current = flow.rider_busy(current_user)
-    if current:
-        return redirect(url_for('rider.job', order_id=current.id))
+    collecting = incidents.handover_for(current_user)
+    if current or collecting:
+        return redirect(url_for('rider.job', order_id=current.id if current else collecting.order_id))
     radius = cfg.get('radius_km')
     jobs = []
     if current_user.rider_online:
@@ -58,8 +60,13 @@ def online():
 @bp.route('/job/<int:order_id>', methods=['GET', 'POST'])
 @rider_required
 def job(order_id):
-    o = get_order(order_id, 'rider') if request.method == 'GET' or request.form.get('action') != 'take' \
-        else db.session.get(Order, order_id)
+    collecting = incidents.handover_for(current_user)
+    if collecting and collecting.order_id == order_id:
+        o = db.session.get(Order, order_id)          # the rider taking over a handover: not theirs yet
+    elif request.method == 'GET' or request.form.get('action') != 'take':
+        o = get_order(order_id, 'rider')
+    else:
+        o = db.session.get(Order, order_id)
     if o is None:
         flash('That job is gone.')
         return redirect(url_for('rider.jobs'))
@@ -84,6 +91,16 @@ def job(order_id):
                 flash('The buyer has been told you are waiting.')
             elif action == 'absent':
                 flow.mark_absent(o, current_user)
+            elif action == 'arrived':
+                incidents.arrived(o, current_user)
+            elif action == 'incident':
+                incidents.report(o, current_user, request.form.get('kind'), request.form.get('note'),
+                                 photos.save(request.files.get('photo')) if request.files.get('photo') else None)
+                flash('Support has been told and will call you. Keep the flowers safe.')
+            elif action == 'take_over':
+                incidents.take_over(o, current_user, request.form.get('code'), request.form.get('condition'),
+                                    photos.save(request.files.get('photo')))
+                flash('The delivery is yours now.')
             elif action == 'rate':
                 flow.rate(o, current_user, 'buyer', request.form.get('stars'), request.form.get('note'))
                 flash('Thanks for rating.')
@@ -94,6 +111,8 @@ def job(order_id):
         return redirect(url_for('rider.job', order_id=o.id))
     rated =Rating.query.filter_by(order_id=o.id, from_id=current_user.id).first() is not None
     return render_template('rider/job.html', o=o, rated=rated, fee=o.delivery_fee_paise,
+                           incident=incidents.open_for(o), kinds=incidents.KINDS,
+                           collecting=collecting if collecting and collecting.order_id == o.id else None,
                            wait_left=flow.absent_wait_left(o), max_tries=flow.MAX_CODE_TRIES,
                            trip=distance_km(o.seller.area_key, o.drop_area))
 

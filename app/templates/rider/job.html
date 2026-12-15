@@ -7,7 +7,25 @@
 <div style="{{ 'opacity:.5' if o.status not in ('picked',) }}"><b>Drop · {{ o.buyer.display_name }}</b><div class="mute">{{ area_name(o.drop_area) }}{% if o.status == 'picked' %} · {{ o.address_note }}{% endif %}</div></div>
 </div><span class="row" style="gap:6px">{% if config.CALL_BRIDGE_NUMBER %}<a class="tag" href="tel:{{ config.CALL_BRIDGE_NUMBER }}" title="Dial, then enter order number {{ o.id }}">{{ icon('phone') }} Call via Greeni</a>{% endif %}<a class="tag" href="{{ url_for('support.chat', order_id=o.id) }}">{{ icon('chat') }} Chat</a></span></div>
 
-{% if o.status == 'rider' %}
+{% if collecting %}
+<form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
+<h2>Collect from {{ collecting.from_rider.display_name }}</h2>
+<p class="mute">Meet {{ collecting.from_rider.display_name }} ({{ collecting.from_rider.phone }}), check the flowers, take a photo and enter the 4-digit handover code they give you. Then the delivery is yours.</p>
+<label for="code">Handover code</label><input id="code" name="code" inputmode="numeric" maxlength="4" required style="font-size:22px;letter-spacing:.4em;text-align:center;font-weight:700">
+<label for="condition">State of the flowers</label><input id="condition" name="condition" required placeholder="Fresh, 2 strings crushed, wet..." maxlength="200">
+<label for="hphoto">{{ icon('camera') }} Photo of the flowers as you receive them</label><input id="hphoto" name="photo" type="file" accept="image/*" capture="environment" required>
+<button class="btn wide" name="action" value="take_over" style="margin-top:12px">I have the flowers</button>
+</form>
+{% elif o.status in ('incident', 'handover') %}
+<div class="card" style="border-left:4px solid var(--red)"><h2>{{ status_label[o.status] }}</h2>
+{% if incident %}<p>{{ kinds[incident.kind] }}{% if incident.note %}: {{ incident.note }}{% endif %}</p>{% endif %}
+{% if o.status == 'handover' and incident %}<p>{{ incident.to_rider.display_name }} ({{ incident.to_rider.phone }}) is coming for the flowers. Give them this code once they have the flowers:</p>
+<p style="font-size:30px;letter-spacing:.5em;font-weight:800;text-align:center">{{ incident.handover_code }}</p>
+{% else %}<p class="mute">Support will call you. Keep the flowers cool and safe until then.</p>{% endif %}
+</div>
+{% elif o.status == 'rider' %}
+{% if not o.rider_at_seller_at %}<form method="post" class="card row">{{ csrf() }}<span style="flex:1">At the grower's?</span><button class="btn sm ghost" name="action" value="arrived">I've arrived</button></form>
+{% else %}<p class="mute">Arrived at the grower {{ o.rider_at_seller_at|when }}.</p>{% endif %}
 <form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
 <h2>{{ icon('scale') }} Count or weigh at pickup</h2>
 <p class="mute">Weigh loose flowers on your stamped scale; count strings, pieces and bunches. Show the seller, then enter what you found. The buyer pays only for that.</p>
@@ -24,6 +42,8 @@
 <details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Flowers not as listed?</summary>
 <form method="post" style="margin-top:10px">{{ csrf() }}<input name="reason" placeholder="Spoiled, wrong item, far less than ordered" aria-label="Reason"><button class="btn warn wide" name="action" value="refuse" style="margin-top:10px">Refuse pickup (buyer refunded)</button></form></details>
 {% elif o.status == 'picked' %}
+{% if not o.rider_at_buyer_at %}<form method="post" class="card row">{{ csrf() }}<span style="flex:1">At the buyer's door?</span><button class="btn sm ghost" name="action" value="arrived">I've arrived</button></form>
+{% else %}<p class="mute">Arrived at the door {{ o.rider_at_buyer_at|when }}.</p>{% endif %}
 <form method="post" class="card">{{ csrf() }}
 <h2>Hand over and enter the code</h2>
 <p class="mute">Ask {{ o.buyer.display_name }} for the 4-digit code shown in their app.</p>
@@ -41,6 +61,13 @@
 {% else %}
 <form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">You waited and called {{ o.absent_calls }} times. The buyer can still dispute this; an admin will check.</p><button class="btn warn wide" name="action" value="absent">Mark buyer not home</button></form>
 {% endif %}</details>
+<details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--red)">Problem on the way?</summary>
+<form method="post" enctype="multipart/form-data" style="margin-top:10px">{{ csrf() }}
+<p class="mute">Breakdown, accident, damaged flowers, can't find the address, or the buyer is here but can't show the code. Support takes over and calls you.</p>
+<label for="ikind">What happened</label><select id="ikind" name="kind">{% for k, v in kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+<label for="inote">Details</label><input id="inote" name="note" maxlength="300">
+<label for="iphoto">{{ icon('camera') }} Photo (optional)</label><input id="iphoto" name="photo" type="file" accept="image/*" capture="environment">
+<button class="btn warn wide" name="action" value="incident" style="margin-top:10px">Tell support</button></form></details>
 {% elif o.status in ('delivered','settled','disputed') %}
 <div class="card row">{{ icon('shield') }}<div style="flex:1"><b>Delivered</b><div class="mute">Your {{ rupees(fee) }} is paid when the buyer's check window ends.</div></div></div>
 {% if not rated and not o.buyer_absent %}<form method="post" class="card">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button class="btn wide" name="action" value="rate" style="margin-top:10px">Send and find next job</button></form>{% endif %}
