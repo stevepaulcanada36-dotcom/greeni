@@ -1,0 +1,10 @@
+{% extends 'legal/_page.html' %}{% block body %}
+<h3>Grievance officer</h3>
+<p><b>{{ config.GRIEVANCE_OFFICER or '[name and designation, to be appointed before launch]' }}</b><br>
+Email: {{ config.GRIEVANCE_EMAIL or '[email]' }}<br>Phone: {{ config.GRIEVANCE_PHONE or config.SUPPORT_PHONE or '[phone]' }}<br>
+Address: {{ config.LEGAL_ADDRESS or '[address]' }}</p>
+<h3>How it works</h3><ol><li>Raise it under <a href="{{ url_for('support.home') }}">Help</a> (or by email or phone). You get a reference number at once.</li>
+<li>We acknowledge it within 48 hours.</li><li>We resolve it within one month and tell you the outcome.</li>
+<li>If we miss either deadline, it is escalated to a senior staff member automatically.</li></ol>
+<p>You can also approach the National Consumer Helpline (1915) or a consumer commission.</p>
+{% endblock %}

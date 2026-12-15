@@ -3,7 +3,7 @@
 {% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Fees and timers" %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <form method="post" class="card">{{ csrf() }}
-<div class="stats">{% for key, (label, unit) in labels.items() %}<div><label for="{{ key }}">{{ label }} ({{ unit }})</label><input id="{{ key }}" name="{{ key }}" type="number" min="0" step="1" value="{{ values[key] }}"></div>{% endfor %}</div>
+<div class="stats">{% for key, (label, unit) in labels.items() %}<div><label for="{{ key }}">{{ label }} ({{ unit }})</label>{% set r = rules.get(key, (0, 10000)) %}<input id="{{ key }}" name="{{ key }}" type="number" min="{{ r[0] }}" max="{{ r[1] }}" step="1" value="{{ values[key] }}"><span class="mute" style="font-size:12px">{{ r[0] }} to {{ r[1] }}</span></div>{% endfor %}</div>
 <p class="mute">Changes apply to new orders. Existing orders keep the commission they were placed with.</p>
 <button class="btn sm">Save</button>
 </form>

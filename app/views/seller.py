@@ -35,26 +35,83 @@ def _names_match(a, b):
     return norm(a) and norm(a) == norm(b)
 
 
+SELLER_AGREEMENT_VERSION = '2026-12'
+ID_TYPES = {'aadhaar': 'Aadhaar', 'voter_id': 'Voter ID', 'pan': 'PAN', 'driving_licence': 'Driving licence'}
+
+
 @bp.route('/start', methods=['GET', 'POST'])
 @needs_profile
 def onboard():
-    if request.method == 'POST':
-        upi_id = (request.form.get('upi_id') or '').strip()
-        upi_name = (request.form.get('upi_name') or '').strip()
+    """Apply to sell. An admin checks the application and garden photos before the grower can list."""
+    from ..models import GardenPhoto
+    from ..services import otp
+    u = current_user
+    if u.seller_status == 'active':
+        return redirect(url_for('seller.listings'))
+    if request.method == 'POST' and u.seller_status in ('none', 'rejected', 'pending'):
+        f = request.form
+        upi_id, upi_name = (f.get('upi_id') or '').strip(), (f.get('upi_name') or '').strip()
+        care = otp.normalise(f.get('care_phone')) if (f.get('care_phone') or '').strip() else u.phone
+        last4 = (f.get('id_last4') or '').strip()
+        errors = []
+        if not (f.get('garden_name') or '').strip() or len((f.get('garden_about') or '').strip()) < 20:
+            errors.append('Name your garden and describe what you grow (a sentence or two).')
+        if len((f.get('business_address') or '').strip()) < 10:
+            errors.append('Enter the address to show buyers: a shop, stall or pickup point is fine.')
+        if not care:
+            errors.append('Enter a 10-digit customer-care number.')
+        if f.get('id_type') not in ID_TYPES or not (last4.isdigit() or last4.isalnum()) or len(last4) != 4:
+            errors.append('Choose an ID and enter its last 4 characters. We check the full ID when we call you.')
         if '@' not in upi_id or not upi_name:
-            flash('Enter your UPI ID (like name@okbank) and the name it shows.')
-        elif not _names_match(upi_name, current_user.name):
-            flash('The UPI name must match your profile name exactly, so payouts reach the right person.')
-        elif request.form.get('agree') != 'yes':
-            flash('Please confirm what you sell is grown by you.')
-        else:
-            current_user.upi_id, current_user.upi_name = upi_id, upi_name
-            current_user.seller_status = 'active'
-            current_user.mode = 'sell'
-            db.session.commit()
-            flash('You can sell now. A rider will check your garden on your first pickup.')
-            return redirect(url_for('seller.listings'))
-    return render_template('seller/onboard.html')
+            errors.append('Enter your UPI ID (like name@okbank) and the name it shows.')
+        elif not _names_match(upi_name, u.name):
+            errors.append('The UPI name must match your profile name exactly, so payouts reach the right person.')
+        gstin = (f.get('gstin') or '').strip().upper()
+        if gstin and len(gstin) != 15:
+            errors.append('A GSTIN has 15 characters (leave it empty if you have none).')
+        if f.get('agree') != 'yes':
+            errors.append('Please accept the seller agreement.')
+        new_photos = []
+        for key in ('garden_photo1', 'garden_photo2'):
+            try:
+                ph = photos.save(request.files.get(key))
+            except ValueError as e:
+                errors.append(str(e))
+                ph = None
+            if ph:
+                new_photos.append(ph)
+        have = GardenPhoto.query.filter_by(user_id=u.id).count()
+        if have + len(new_photos) < 2:
+            errors.append('Add two photos of your garden or plants.')
+        if errors:
+            for e in errors:
+                flash(e)
+            return render_template('seller/onboard.html', ids=ID_TYPES, version=SELLER_AGREEMENT_VERSION,
+                                   form=f, photos=have), 400
+        u.garden_name, u.garden_about = f['garden_name'].strip()[:80], f['garden_about'].strip()[:300]
+        u.business_address, u.care_phone = f['business_address'].strip()[:200], care
+        u.gstin, u.msme_no = gstin or None, (f.get('msme_no') or '').strip()[:30] or None
+        u.id_type, u.id_last4 = f['id_type'], last4.upper()
+        u.upi_id, u.upi_name = upi_id, upi_name
+        u.agreement_version, u.agreed_at, u.applied_at = SELLER_AGREEMENT_VERSION, utcnow(), utcnow()
+        u.seller_status = 'pending'
+        for ph in new_photos:
+            db.session.add(GardenPhoto(user_id=u.id, photo=ph))
+        db.session.commit()
+        for admin in User.query.filter_by(is_admin=True).all():
+            if admin.can('approve_people'):
+                notify(admin, f'New grower application: {u.garden_name}.', '/admin/people')
+        db.session.commit()
+        flash("Thanks. We'll check your application and call you, usually within a day.")
+        return redirect(url_for('seller.onboard'))
+    return render_template('seller/onboard.html', ids=ID_TYPES, version=SELLER_AGREEMENT_VERSION, form={},
+                           photos=GardenPhoto.query.filter_by(user_id=u.id).count())
+
+
+@bp.route('/agreement')
+def agreement():
+    from ..services import settings as cfg
+    return render_template('seller/agreement.html', version=SELLER_AGREEMENT_VERSION, commission=cfg.get('commission_pct'))
 
 
 @bp.route('/')
@@ -103,11 +160,24 @@ def edit(listing_id=None):
             for e in errors:
                 flash(e)
         else:
-            if l is None:
-                l = Listing(seller_id=current_user.id)
+            new_listing = l is None
+            if new_listing:
+                l = Listing(seller_id=current_user.id, qty_available=0)
                 db.session.add(l)
+            old_price = l.price_paise
             l.item, l.category, l.unit = f['item'].strip()[:60], f['category'], f['unit']
-            l.price_paise, l.qty_available, l.harvest_date = round(price * 100), qty, harvest
+            l.price_paise, l.harvest_date = round(price * 100), harvest
+            db.session.flush()
+            try:
+                # qty is what the grower has in hand now; what's promised to buyers is kept aside
+                flow.set_stock(l, qty, current_user)
+            except flow.FlowError as e:
+                db.session.rollback()
+                flash(str(e))
+                return redirect(request.url)
+            if new_listing or old_price != l.price_paise:
+                from ..services.compliance import record_price
+                record_price(l, current_user)
             l.note = (f.get('note') or '').strip()[:200]
             l.uses = ','.join(u for u in f.getlist('uses') if u in catalog.USE_LABEL)
             extra_price = to_float(f.get('extra_price'))
@@ -116,12 +186,13 @@ def edit(listing_id=None):
             else:
                 l.extra_name, l.extra_paise = None, 0
             l.photo = photo or l.photo
-            l.in_stock = qty > 0
+            l.in_stock = l.qty_available > 0
             l.expires_at = expiry_for(l.category)
             db.session.commit()
             flash('Listing saved.')
             return redirect(url_for('seller.listings'))
-    return render_template('seller/edit.html', l=l, units=catalog.UNITS, cats=catalog.live_categories(),
+    held = flow.held_qty(l.id) if l else 0
+    return render_template('seller/edit.html', l=l, held=held, units=catalog.UNITS, cats=catalog.live_categories(),
                            soon=catalog.coming_soon(), uses=catalog.USES, today=date.today().isoformat())
 
 

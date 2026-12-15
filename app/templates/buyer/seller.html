@@ -27,4 +27,9 @@
 {% endif %}
 {% if reviews %}<div class="sec pad"><h2>What buyers said</h2></div>
 <div class="card">{% for r in reviews %}<div class="cartrow"><span class="rate">{{ icon('star') }} {{ r.stars }}</span><div class="t">{{ r.note or 'No comment' }}</div><span class="mute">{{ r.created_at|when }}</span></div>{% endfor %}</div>{% endif %}
+<details class="card"><summary style="cursor:pointer"><b>Seller details</b></summary>
+<p style="margin-top:8px">{{ s.garden_name or s.display_name }}, grown by {{ s.display_name }}.</p>
+{% if s.business_address %}<p class="mute">Address: {{ s.business_address }}</p>{% endif %}
+<p class="mute">Customer care: {{ s.care_phone or 'through Greeni Help' }}. Complaints go to Greeni support, who reply within 48 hours.</p>
+<p class="mute">Greeni is the marketplace; this grower is the seller. <a href="{{ url_for('support.legal', page='ranking') }}">How growers are ordered</a></p></details>
 {% endblock %}

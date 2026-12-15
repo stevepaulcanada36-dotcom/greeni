@@ -58,6 +58,23 @@ class Config:
     S3_SECRET_ACCESS_KEY = os.getenv('S3_SECRET_ACCESS_KEY', '')
     MAX_PHOTO_PIXELS = 40_000_000
 
+    # Who runs Greeni, shown on every page and in the policies (Consumer Protection (E-Commerce) Rules).
+    LEGAL_NAME = os.getenv('LEGAL_NAME', '')                 # registered business name
+    LEGAL_ADDRESS = os.getenv('LEGAL_ADDRESS', '')           # principal place of business
+    WEBSITE = os.getenv('WEBSITE', '')
+    SUPPORT_PHONE = os.getenv('SUPPORT_PHONE', '')
+    SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', '')
+    GRIEVANCE_OFFICER = os.getenv('GRIEVANCE_OFFICER', '')   # name and designation
+    GRIEVANCE_EMAIL = os.getenv('GRIEVANCE_EMAIL', '')
+    GRIEVANCE_PHONE = os.getenv('GRIEVANCE_PHONE', '')
+    DARK_PATTERN_AUDIT_DATE = os.getenv('DARK_PATTERN_AUDIT_DATE', '')   # date of the latest self-audit
+
+    # Optional: error reports to Sentry (https://sentry.io), and Web Push keys (see docs/LAUNCH.md)
+    SENTRY_DSN = os.getenv('SENTRY_DSN', '')
+    VAPID_PUBLIC_KEY = os.getenv('VAPID_PUBLIC_KEY', '')
+    VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '')
+    VAPID_CONTACT = os.getenv('VAPID_CONTACT', '')           # mailto: address push services can reach
+
     # Shared secret for the scheduler that calls POST /internal/sweep
     SWEEP_TOKEN = os.getenv('SWEEP_TOKEN', '')
 
@@ -70,6 +87,8 @@ class Config:
         'min_order': 150,           # rupees, goods only
         'radius_km': 5,
         'pay_minutes': 15,          # unpaid orders are cancelled and their held stock freed
+        'absent_wait_minutes': 10,  # rider waits this long at the door before marking the buyer absent
+        'dual_approval_rupees': 500,  # refunds above this need a second admin
         'accept_minutes': 10,       # seller must accept within
         'ready_minutes': 40,        # buyer may cancel free after this
         'rider_minutes': 10,        # no rider by then: cancel and refund

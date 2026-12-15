@@ -19,26 +19,61 @@ class User(UserMixin, db.Model):
     name = db.Column(db.String(80), default='')
     area_key = db.Column(db.String(40))
     mode = db.Column(db.String(8), default='buy')  # buy | sell | ride
-    is_admin = db.Column(db.Boolean, default=False)
+    is_admin = db.Column(db.Boolean, default=False)     # can open the admin pages; staff_role says what they may do
+    staff_role = db.Column(db.String(12))                # support | operations | admin (empty + is_admin = admin)
     is_banned = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=utcnow)
 
     # Seller side: phone OTP -> UPI name match -> rider's first-pickup home check
-    seller_status = db.Column(db.String(10), default='none')  # none | active | suspended
+    seller_status = db.Column(db.String(10), default='none')  # none | pending | active | rejected | suspended
     upi_id = db.Column(db.String(80))
     upi_name = db.Column(db.String(80))
     home_checked = db.Column(db.Boolean, default=False)
     seller_strikes = db.Column(db.Integer, default=0)
+    # Seller application and verification record
+    garden_name = db.Column(db.String(80))
+    garden_about = db.Column(db.String(300))
+    business_address = db.Column(db.String(200))    # the address shown to buyers as the law asks: a shop, stall or
+                                                    # pickup point the grower chooses, never assumed to be home
+    care_phone = db.Column(db.String(15))           # customer-care number shown to buyers (may differ from login)
+    gstin = db.Column(db.String(15))                # kept for our records, not shown publicly
+    msme_no = db.Column(db.String(30))
+    id_type = db.Column(db.String(20))              # aadhaar | voter_id | pan | driving_licence
+    id_last4 = db.Column(db.String(4))              # only the last 4 digits are stored
+    agreement_version = db.Column(db.String(10))
+    agreed_at = db.Column(db.DateTime)
+    applied_at = db.Column(db.DateTime)
+    verified_name = db.Column(db.String(80))        # the name checked at approval; changing it needs re-verification
+    seller_reviewed_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    seller_reviewed_at = db.Column(db.DateTime)
+    seller_review_note = db.Column(db.String(200))
 
     # Rider side: ID check by admin -> training -> kit
     rider_status = db.Column(db.String(10), default='none')  # none | pending | approved | suspended
     rider_online = db.Column(db.Boolean, default=False)
     rider_strikes = db.Column(db.Integer, default=0)
     vehicle_note = db.Column(db.String(80))
+    rider_id_checked = db.Column(db.Boolean, default=False)
+    rider_licence_checked = db.Column(db.Boolean, default=False)
+    rider_trained = db.Column(db.Boolean, default=False)
+    rider_reviewed_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    rider_reviewed_at = db.Column(db.DateTime)
+    rider_review_note = db.Column(db.String(200))
 
     @property
     def display_name(self):
         return self.name or ('User ' + self.phone[-4:])
+
+    @property
+    def role(self):
+        """Staff role for permission checks, or None for non-staff."""
+        if not self.is_admin:
+            return None
+        return self.staff_role or 'admin'
+
+    def can(self, permission):
+        from .permissions import allowed
+        return allowed(self.role, permission)
 
     @property
     def is_seller(self):
@@ -112,7 +147,9 @@ class Order(db.Model):
     # A rider holds at most one job at a time, enforced by the database (orders.rider_accept also checks).
     __table_args__ = (db.Index('uq_order_rider_active', 'rider_id', unique=True,
                                sqlite_where=db.text("status IN ('rider', 'picked')"),
-                               postgresql_where=db.text("status IN ('rider', 'picked')")),)
+                               postgresql_where=db.text("status IN ('rider', 'picked')")),
+                      # one daily-flower order per subscription per morning, even if two sweeps race
+                      db.Index('uq_order_subscription_day', 'subscription_id', 'for_date', unique=True))
     id = db.Column(db.Integer, primary_key=True)
     buyer_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
@@ -134,6 +171,13 @@ class Order(db.Model):
 
     payment_ref = db.Column(db.String(60))
     gateway_order_id = db.Column(db.String(60), unique=True, index=True)   # Razorpay order id, made when the pay page opens
+    gateway_fee_paise = db.Column(db.Integer)          # what the gateway actually charged (from Razorpay), for reconciliation
+    for_date = db.Column(db.Date)                      # daily-flower orders: the morning they are for
+    # Delivery safeguards
+    pickup_code_tries = db.Column(db.Integer, default=0)
+    delivery_code_tries = db.Column(db.Integer, default=0)
+    absent_reported_at = db.Column(db.DateTime)        # rider said the buyer isn't answering; the wait starts here
+    absent_calls = db.Column(db.Integer, default=0)    # calls the rider says they made
     delivery_otp = db.Column(db.String(4))
     pickup_otp = db.Column(db.String(4))        # seller reads it to the rider at pickup
     pickup_photo = db.Column(db.String(60))
@@ -227,8 +271,13 @@ class Payout(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'))  # empty for our own share
     kind = db.Column(db.String(10))  # seller | rider | platform | gateway
     amount_paise = db.Column(db.Integer, nullable=False)
-    status = db.Column(db.String(10), default='pending')  # pending | paid
+    status = db.Column(db.String(10), default='pending')  # pending | paid | failed (platform and gateway rows: info)
     created_at = db.Column(db.DateTime, default=utcnow)
+    sent_paise = db.Column(db.Integer)            # what actually went out
+    reference = db.Column(db.String(60))          # UPI transaction id or bank reference
+    paid_at = db.Column(db.DateTime)
+    paid_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    note = db.Column(db.String(200))
 
 
 class Follow(db.Model):
@@ -333,12 +382,47 @@ class Favourite(db.Model):
 
 
 class PaymentEvent(db.Model):
-    """Every gateway webhook we act on, once: a repeated delivery hits the unique key and is skipped."""
+    """Every gateway webhook, keyed on the gateway's event id. Only a 'processed' event is skipped when it
+    comes again; one that is received, failed, or stuck in processing (a crash) is handled again."""
     id = db.Column(db.Integer, primary_key=True)
     provider_event_id = db.Column(db.String(80), unique=True, nullable=False)
     kind = db.Column(db.String(40), nullable=False)
+    status = db.Column(db.String(12), default='received', index=True)   # received | processing | processed | failed
+    attempts = db.Column(db.Integer, default=0)
+    payload = db.Column(db.Text)                       # the signed body, to re-run a failed event
     order_id = db.Column(db.Integer, db.ForeignKey('order.id'), index=True)
     note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Refund(db.Model):
+    """Every refund we owe, written in the same transaction as the order change that caused it, then sent
+    by refunds.process(). key is ours and goes to the gateway in the refund notes, so after a timeout we look
+    the refund up instead of sending a second one."""
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(40), unique=True, nullable=False)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'), nullable=False, index=True)
+    payment_id = db.Column(db.String(60))              # gateway payment refunded
+    amount_paise = db.Column(db.Integer, nullable=False)
+    reason = db.Column(db.String(120))
+    status = db.Column(db.String(12), default='pending', index=True)    # pending | sending | sent | processed | failed
+    gateway_refund_id = db.Column(db.String(60), index=True)
+    attempts = db.Column(db.Integer, default=0)
+    error = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow)
+    order = db.relationship('Order')
+
+
+class StockMove(db.Model):
+    """Every change to a listing's free stock and why: held by an order, given back, or set by the grower."""
+    id = db.Column(db.Integer, primary_key=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False, index=True)
+    delta = db.Column(db.Float, nullable=False)
+    reason = db.Column(db.String(20), nullable=False)   # order_hold | order_cancel | grower_set
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'))
+    actor_id = db.Column(db.Integer, db.ForeignKey('user.id'))
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
@@ -351,3 +435,88 @@ class JobRun(db.Model):
     finished_at = db.Column(db.DateTime)
     changed = db.Column(db.Integer, default=0)
     error = db.Column(db.String(300))
+
+
+class PriceHistory(db.Model):
+    """Every price a listing has had, so an advertised reduction can show the real earlier price."""
+    id = db.Column(db.Integer, primary_key=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False, index=True)
+    price_paise = db.Column(db.Integer, nullable=False)
+    actor_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class GardenPhoto(db.Model):
+    """Photos sent with a seller application, seen only by the grower and staff."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    photo = db.Column(db.String(60), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class AdminLog(db.Model):
+    """Who did what in the admin pages, with the values before and after."""
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    action = db.Column(db.String(40), nullable=False)
+    target_type = db.Column(db.String(20))
+    target_id = db.Column(db.Integer)
+    before = db.Column(db.Text)       # JSON
+    after = db.Column(db.Text)        # JSON
+    reason = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+    actor = db.relationship('User', foreign_keys=[actor_id])
+
+
+class Approval(db.Model):
+    """A sensitive change one staff member asks for and a different one must approve:
+    large complaint refunds and changes to money settings."""
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(20), nullable=False)          # refund | settings
+    payload = db.Column(db.Text, nullable=False)              # JSON
+    summary = db.Column(db.String(200))
+    status = db.Column(db.String(10), default='pending', index=True)   # pending | approved | rejected
+    requested_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    decided_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    decided_at = db.Column(db.DateTime)
+    requester = db.relationship('User', foreign_keys=[requested_by])
+    decider = db.relationship('User', foreign_keys=[decided_by])
+
+
+class Ticket(db.Model):
+    """A support request or grievance, with the deadlines the e-commerce rules set:
+    acknowledged within 48 hours, resolved within one month. Order complaints open one automatically."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('order.id'))
+    complaint_id = db.Column(db.Integer, db.ForeignKey('complaint.id'))
+    category = db.Column(db.String(20), default='other')   # order_problem | payment | refund | account | grower | rider | other
+    subject = db.Column(db.String(120), nullable=False)
+    status = db.Column(db.String(12), default='open', index=True)   # open | acknowledged | resolved
+    escalated = db.Column(db.Boolean, default=False)
+    assigned_to = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=utcnow)
+    ack_due = db.Column(db.DateTime)
+    resolve_due = db.Column(db.DateTime)
+    acknowledged_at = db.Column(db.DateTime)
+    resolved_at = db.Column(db.DateTime)
+    resolution = db.Column(db.String(300))
+    user = db.relationship('User', foreign_keys=[user_id])
+    messages = db.relationship('TicketMessage', order_by='TicketMessage.id', lazy=True)
+
+    @property
+    def code(self):
+        return f'GT{self.id:06d}'
+
+
+class TicketMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    ticket_id = db.Column(db.Integer, db.ForeignKey('ticket.id'), nullable=False, index=True)
+    sender_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    body = db.Column(db.String(1000), nullable=False)
+    from_staff = db.Column(db.Boolean, default=False)
+    internal = db.Column(db.Boolean, default=False)   # staff-only note
+    created_at = db.Column(db.DateTime, default=utcnow)
+    sender = db.relationship('User')

@@ -12,9 +12,15 @@ half-configured.
 ## 1. Business and legal (start first: these take days or weeks)
 
 - [ ] Register the business (sole proprietorship or company), PAN, a current bank account, and GST if needed.
-- [ ] Legal check: the e-commerce rules from 1 January 2027 on showing seller name, address and ID. This affects
-      what grower profiles show (see BLUEPRINT section 8).
-- [ ] Terms, privacy policy and refund policy pages. Razorpay asks for them during activation.
+- [ ] Legal review of the Consumer Protection (E-Commerce) Rules setup in docs/COMPLIANCE.md. As built: buyers see
+      each grower's name, the address the grower chooses to show (a stall or pickup point is allowed) and a
+      customer-care number; the grower's ID, GSTIN and MSME number are supplied to Greeni and kept, not displayed.
+      Confirm this with the lawyer, plus any later amendments.
+- [ ] Have the lawyer review the draft pages at /legal/terms, /legal/privacy, /legal/cancellation, /legal/refunds
+      and /legal/grievance. Razorpay asks for these during activation.
+- [ ] Appoint a grievance officer (a named person), then set LEGAL_NAME, LEGAL_ADDRESS, SUPPORT_PHONE, SUPPORT_EMAIL,
+      GRIEVANCE_OFFICER, GRIEVANCE_EMAIL and GRIEVANCE_PHONE. A real server won't start without most of them.
+- [ ] Run the dark-pattern self-audit (/legal/dark-patterns) and set DARK_PATTERN_AUDIT_DATE.
 
 ## 2. Razorpay (payments)
 

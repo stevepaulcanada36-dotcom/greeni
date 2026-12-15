@@ -1,0 +1,10 @@
+{% extends 'legal/_page.html' %}{% set draft = false %}{% block body %}
+<p>The Guidelines for Prevention and Regulation of Dark Patterns, 2023 list 13 practices. Greeni checks itself against each one.{% if config.DARK_PATTERN_AUDIT_DATE %} Last check: {{ config.DARK_PATTERN_AUDIT_DATE }}.{% endif %}</p>
+<ul><li><b>False urgency:</b> "only N left" shows the real stock; there are no countdown timers except the real {{ s.pay_minutes }}-minute payment window.</li>
+<li><b>Basket sneaking:</b> nothing is added to the cart that you didn't add. Delivery fee is shown before you pay.</li>
+<li><b>Confirm shaming:</b> cancel and decline buttons use plain words.</li>
+<li><b>Forced action:</b> you don't have to follow anyone, post or share to buy.</li>
+<li><b>Subscription traps:</b> daily orders can be paused or stopped in one tap.</li>
+<li><b>Interface interference, bait and switch, drip pricing, disguised ads, nagging:</b> none; the price you see is the price you pay, ads (if ever) are labelled.</li>
+<li><b>Trick wording, SaaS billing, rogue malware:</b> none.</li></ul>
+{% endblock %}

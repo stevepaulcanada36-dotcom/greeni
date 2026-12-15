@@ -416,3 +416,7 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 .credit img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
 .credit b{font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:15em}
 .credit .mute{font-size:12.5px}
+.foot{font-size:12px;padding:18px 16px 110px;line-height:1.6}
+.foot a{color:inherit;text-decoration:underline}
+.legal h3{margin:14px 0 6px}.legal p,.legal li{line-height:1.55;margin-bottom:6px}.legal ol,.legal ul{padding-left:20px}
+.badge-ad{font-size:11px;font-weight:700;color:#7a5a00;background:#fff3c4;border-radius:6px;padding:1px 6px}

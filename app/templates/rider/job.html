@@ -30,8 +30,17 @@
 <input id="otp" name="otp" inputmode="numeric" maxlength="4" required aria-label="Buyer's 4-digit code" style="font-size:26px;letter-spacing:.5em;text-align:center;font-weight:700">
 <button class="btn wide" name="action" value="deliver" style="margin-top:12px">Complete delivery</button>
 </form>
-<details class="card"><summary style="cursor:pointer;font-weight:700">Buyer not answering?</summary>
-<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">Call twice through the app and wait 10 minutes first.</p><button class="btn warn wide" name="action" value="absent">Mark buyer not home</button></form></details>
+{% if o.delivery_code_tries %}<p class="mute" style="margin-top:8px">{{ o.delivery_code_tries }} wrong code{{ 's' if o.delivery_code_tries != 1 }} so far. After {{ max_tries }} the order locks and support takes over.</p>{% endif %}
+<details class="card" {{ 'open' if wait_left is not none }}><summary style="cursor:pointer;font-weight:700">Buyer not answering?</summary>
+{% if wait_left is none %}
+<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">Call the buyer at least twice, then tell us. We message them at once and start a timer.</p>
+<label for="calls">Calls made</label><input id="calls" name="calls" type="number" min="2" max="10" value="2" required>
+<button class="btn sm" name="action" value="report_absent" style="margin-top:10px">I'm at the door; start the wait</button></form>
+{% elif wait_left > 0 %}
+<p class="mute" style="margin-top:10px">The buyer has been messaged. Please wait <b>{{ wait_left }} more minute{{ 's' if wait_left != 1 }}</b> and keep calling. Refresh this page when the time is up.</p>
+{% else %}
+<form method="post" style="margin-top:10px">{{ csrf() }}<p class="mute">You waited and called {{ o.absent_calls }} times. The buyer can still dispute this; an admin will check.</p><button class="btn warn wide" name="action" value="absent">Mark buyer not home</button></form>
+{% endif %}</details>
 {% elif o.status in ('delivered','settled','disputed') %}
 <div class="card row">{{ icon('shield') }}<div style="flex:1"><b>Delivered</b><div class="mute">Your {{ rupees(fee) }} is paid when the buyer's check window ends.</div></div></div>
 {% if not rated and not o.buyer_absent %}<form method="post" class="card">{{ csrf() }}<label>Rate the buyer</label>{{ stars('stars') }}<button class="btn wide" name="action" value="rate" style="margin-top:10px">Send and find next job</button></form>{% endif %}

@@ -301,6 +301,6 @@ P0.4, P0.3 paperwork, and the Razorpay KYC can start at the same time as step 0.
 3. **Hosting budget:** a paid Render database and a cron job, or another host.
 4. **Photo storage:** Cloudflare R2 (no egress fees) or S3.
 5. **Growers per checkout:** a limit at launch (3 suggested).
-6. **Seller details shown to buyers:** the README's legal note says e-commerce rules from 1 January 2027 may
-   require showing seller name, address and ID. That pulls against keeping growers' homes private. Get legal
-   advice before P1.2, because it decides what the grower profile shows.
+6. **Seller details shown to buyers:** built as the audit read the rules: the marketplace shows the seller's
+   name, an address and a customer-care contact, and keeps ID and tax numbers on file without displaying them.
+   Growers choose the address shown (a stall or pickup point is fine). Lawyer to confirm; see docs/COMPLIANCE.md.

@@ -26,7 +26,7 @@ def _cfg(**over):
     base = {'SECRET_KEY': 'x' * 32, 'PAYMENT_PROVIDER': 'simulated', 'RAZORPAY_KEY_ID': '', 'RAZORPAY_KEY_SECRET': '',
             'RAZORPAY_WEBHOOK_SECRET': '', 'STORAGE': 'local', 'S3_BUCKET': '', 'S3_ACCESS_KEY_ID': '',
             'S3_SECRET_ACCESS_KEY': '', 'OTP_DEV_MODE': False, 'SMS_PROVIDER': 'none', 'MSG91_AUTH_KEY': '',
-            'MSG91_OTP_TEMPLATE_ID': '', 'ADMIN_PHONE': '', 'SWEEP_TOKEN': ''}
+            'MSG91_OTP_TEMPLATE_ID': '', 'ADMIN_PHONE': '', 'SWEEP_TOKEN': '', 'SQLALCHEMY_DATABASE_URI': 'sqlite://'}
     base.update(over)
     return base
 
@@ -50,7 +50,10 @@ def test_fully_configured_real_server_starts():
     errors, warnings = problems(_cfg(PAYMENT_PROVIDER='razorpay', RAZORPAY_KEY_ID=KEY, RAZORPAY_KEY_SECRET=SECRET,
                                      RAZORPAY_WEBHOOK_SECRET=HOOK, SMS_PROVIDER='msg91', MSG91_AUTH_KEY='k',
                                      MSG91_OTP_TEMPLATE_ID='t', STORAGE='s3', S3_BUCKET='b', S3_ACCESS_KEY_ID='a',
-                                     S3_SECRET_ACCESS_KEY='s', ADMIN_PHONE='9876543210', SWEEP_TOKEN='tok'))
+                                     S3_SECRET_ACCESS_KEY='s', ADMIN_PHONE='9876543210', SWEEP_TOKEN='tok',
+                                     SQLALCHEMY_DATABASE_URI='postgresql://x', LEGAL_NAME='Greeni Pvt Ltd',
+                                     LEGAL_ADDRESS='Chennai', SUPPORT_EMAIL='s@x', SUPPORT_PHONE='1',
+                                     GRIEVANCE_OFFICER='A', GRIEVANCE_EMAIL='g@x', SENTRY_DSN='https://k@sentry'))
     assert errors == [] and warnings == []
 
 
@@ -197,6 +200,8 @@ class FakeRazorpay:
     """Enough of Razorpay's API for the flows Greeni uses."""
     def __init__(self):
         self.orders, self.payments, self.refunds, self.fail_refunds = {}, {}, [], False
+        self.lose_answer = False        # refund is made, but the reply is lost (a timeout)
+        self.notes = {}
 
     def __call__(self, method, url, body=None, headers=None, basic=None, timeout=10):
         assert basic == (KEY, SECRET)
@@ -205,17 +210,28 @@ class FakeRazorpay:
             gid = f'order_{len(self.orders) + 1}'
             self.orders[gid] = body
             return {'id': gid, 'amount': body['amount']}
+        if method == 'GET' and '/refunds' in path:
+            pid = path.split('/')[2]
+            return {'items': [{'id': rid, 'notes': n} for rid, (p, n) in self.notes.items() if p == pid]}
         if method == 'GET' and path.startswith('/payments/'):
             return self.payments[path.split('/')[2]]
         if method == 'POST' and path.endswith('/capture'):
             p = self.payments[path.split('/')[2]]
             p['status'] = 'captured'
             return p
+        if method == 'GET' and '/refunds' in path:
+            pid = path.split('/')[2]
+            return {'items': [{'id': rid, 'notes': n} for rid, (p, n) in self.notes.items() if p == pid]}
         if method == 'POST' and path.endswith('/refund'):
             if self.fail_refunds:
                 raise http.HttpError(502, 'gateway timeout')
             self.refunds.append((path.split('/')[2], body['amount']))
-            return {'id': f'rfnd_{len(self.refunds)}'}
+            rid = f'rfnd_{len(self.refunds)}'
+            self.notes[rid] = (path.split('/')[2], body.get('notes', {}))
+            if self.lose_answer:
+                self.lose_answer = False
+                raise http.HttpError(0, 'timed out')
+            return {'id': rid}
         raise AssertionError(f'unexpected call {method} {path}')
 
     def pay(self, gid, amount, status='captured'):
@@ -326,17 +342,64 @@ def test_cancel_refunds_through_razorpay(app, people, rzp):
     flow.take_gateway_payment(o, pid)
     flow.cancel(o, people['buyer'], 'Changed my mind')
     assert rzp.refunds == [(pid, o.paid_paise)] and o.refunded_paise == o.paid_paise
+    assert rzp.notes['rfnd_1'][1]['greeni_refund'].startswith('gr_')    # our key travels with the refund
 
 
-def test_failed_refund_leaves_the_order_unchanged(app, people, rzp):
+def test_failed_refund_stays_queued_and_is_retried(app, people, rzp):
+    from app.models import Refund
     c, o, _ = _order_and_pay_page(app, people)
     pid = rzp.pay(o.gateway_order_id, o.paid_paise)
     flow.take_gateway_payment(o, pid)
     rzp.fail_refunds = True
-    with pytest.raises(flow.FlowError, match="refund couldn't be sent"):
-        flow.cancel(o, people['buyer'], 'Changed my mind')
-    db.session.expire_all()
-    assert o.status == 'placed' and o.refunded_paise == 0 and people['listing'].qty_available == 7
+    flow.cancel(o, people['buyer'], 'Changed my mind')     # the cancel stands; the refund waits
+    r = Refund.query.one()
+    assert o.status == 'cancelled' and r.status == 'pending' and r.attempts == 1 and rzp.refunds == []
+    rzp.fail_refunds = False
+    flow.sweep()
+    db.session.refresh(r)
+    assert r.status == 'sent' and rzp.refunds == [(pid, o.paid_paise)]
+
+
+def test_refund_answer_lost_is_found_not_sent_twice(app, people, rzp):
+    from app.models import Refund
+    c, o, _ = _order_and_pay_page(app, people)
+    pid = rzp.pay(o.gateway_order_id, o.paid_paise)
+    flow.take_gateway_payment(o, pid)
+    rzp.lose_answer = True
+    flow.cancel(o, people['buyer'], 'Changed my mind')     # Razorpay made it, but we never heard back
+    assert Refund.query.one().status == 'pending'
+    flow.sweep()                                           # looks it up by our key instead of sending again
+    r = Refund.query.one()
+    assert r.status == 'sent' and r.gateway_refund_id == 'rfnd_1' and len(rzp.refunds) == 1
+
+
+def test_webhook_cut_off_by_a_crash_is_processed_on_retry(app, people, rzp, monkeypatch):
+    from app.services import gateway_events
+    c, o, _ = _order_and_pay_page(app, people)
+    pid = rzp.pay(o.gateway_order_id, o.paid_paise)
+    payload = {'payment': {'entity': rzp.payments[pid]}}
+    real = flow.take_gateway_payment
+    monkeypatch.setattr(flow, 'take_gateway_payment', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('crash')))
+    assert _webhook(c, 'payment.captured', payload, 'evt_c').status_code == 500
+    assert PaymentEvent.query.one().status == 'failed'
+    monkeypatch.setattr(flow, 'take_gateway_payment', real)
+    r = _webhook(c, 'payment.captured', payload, 'evt_c')        # Razorpay's retry: not a "duplicate"
+    assert r.json == {'ok': True}
+    db.session.refresh(o)
+    assert o.status == 'placed' and PaymentEvent.query.one().status == 'processed'
+
+
+def test_sweep_finishes_an_event_left_processing(app, people, rzp):
+    from app.services import gateway_events
+    c, o, _ = _order_and_pay_page(app, people)
+    pid = rzp.pay(o.gateway_order_id, o.paid_paise)
+    raw = json.dumps({'event': 'payment.captured', 'payload': {'payment': {'entity': rzp.payments[pid]}}}).encode()
+    ev = gateway_events.record('evt_s', 'payment.captured', raw)
+    ev.status, ev.updated_at = 'processing', utcnow() - timedelta(minutes=10)   # the worker died here
+    db.session.commit()
+    flow.sweep()
+    db.session.refresh(o)
+    assert o.status == 'placed' and db.session.get(PaymentEvent, ev.id).status == 'processed'
 
 
 def test_failed_refund_webhook_is_flagged_on_the_order(app, people, rzp):
@@ -345,3 +408,8 @@ def test_failed_refund_webhook_is_flagged_on_the_order(app, people, rzp):
     flow.take_gateway_payment(o, pid)
     _webhook(c, 'refund.failed', {'refund': {'entity': {'id': 'rfnd_9', 'payment_id': pid, 'amount': 500}}}, 'evt_r')
     assert Event.query.filter(Event.order_id == o.id, Event.text.contains('FAILED')).count() == 1
+
+
+def test_real_server_needs_postgres_and_legal_identity():
+    errors, _ = problems(_cfg())
+    assert any('PostgreSQL' in e for e in errors) and any('LEGAL_NAME' in e for e in errors)

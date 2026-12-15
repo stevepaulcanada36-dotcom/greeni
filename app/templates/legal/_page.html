@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('buyer.home') %}{% set back_title = title %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+{% if draft is not defined or draft %}<div class="card test">Draft written for Greeni's launch. A lawyer must review it before real orders.</div>{% endif %}
+<div class="card legal">{% block body %}{% endblock %}
+<p class="mute" style="margin-top:14px">Operator: {{ config.LEGAL_NAME or '[registered business name]' }}, {{ config.LEGAL_ADDRESS or '[registered address]' }}. Support: {{ config.SUPPORT_PHONE or '[phone]' }}, {{ config.SUPPORT_EMAIL or '[email]' }}.</p></div>
+<div class="chips pad">{% for k, v in pages.items() %}<a class="chip" href="{{ url_for('support.legal', page=k) }}">{{ v }}</a>{% endfor %}</div>
+{% endblock %}

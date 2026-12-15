@@ -5,18 +5,20 @@ from flask import Blueprint, abort, current_app, flash, redirect, render_templat
 from flask_login import current_user
 from sqlalchemy import func
 
-from ..models import Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
+from ..models import AdminLog, Approval, Complaint, Event, Listing, Order, OrderItem, Payout, Post, Rating, User, db, utcnow
+from ..services.money import rupees
 from ..areas import area_name
-from ..services import jobs
+from ..services import audit, jobs
 from ..services import orders as flow
 from ..services import settings as cfg
-from .common import admin_required, to_float
+from ..services.notify import notify
+from .common import needs, to_float
 
 bp = Blueprint('admin', __name__)
 
 
 @bp.route('/')
-@admin_required
+@needs('view_admin')
 def dashboard():
     today = utcnow() - timedelta(hours=24)
     sums = dict(db.session.query(Payout.kind, func.sum(Payout.amount_paise)).group_by(Payout.kind).all())
@@ -41,6 +43,8 @@ def dashboard():
         },
         sums=sums,
         pending_riders=User.query.filter_by(rider_status='pending').all(),
+        pending_sellers=User.query.filter_by(seller_status='pending').count(),
+        approvals_waiting=Approval.query.filter_by(status='pending').count(),
         complaints=Complaint.query.filter_by(status='open').all(),
         flagged=[(db.session.get(User, uid), n) for uid, n in flagged],
         low=low,
@@ -52,7 +56,7 @@ def dashboard():
 
 
 @bp.route('/users')
-@admin_required
+@needs('view_admin')
 def users():
     q = (request.args.get('q') or '').strip()
     rows = User.query
@@ -62,33 +66,91 @@ def users():
 
 
 @bp.route('/user/<int:user_id>', methods=['POST'])
-@admin_required
+@needs('view_admin')
 def user_action(user_id):
     u = db.session.get(User, user_id) or abort(404)
-    action = request.form.get('action')
-    if u.id == current_user.id and action in ('ban',):
-        flash("You can't ban yourself.")
-    elif action == 'approve_rider':
+    action = request.form.get('action', '')
+    reason = (request.form.get('reason') or '').strip()[:200]
+    need = {'approve_rider': 'approve_people', 'reject_rider': 'approve_people', 'approve_seller': 'approve_people',
+            'reject_seller': 'approve_people', 'reverify_seller': 'approve_people', 'home_checked': 'approve_people',
+            'suspend_rider': 'suspend_people', 'suspend_seller': 'suspend_people', 'restore_seller': 'suspend_people',
+            'restore_rider': 'suspend_people', 'ban': 'ban_users', 'unban': 'ban_users'}.get(action)
+    if need is None:
+        abort(400)
+    if not current_user.can(need):
+        abort(403)
+    fields = ('seller_status', 'rider_status', 'is_banned', 'home_checked', 'rider_online')
+    before = {k: getattr(u, k) for k in fields}
+    now = utcnow()
+    if u.id == current_user.id and action in ('ban', 'suspend_seller', 'suspend_rider'):
+        flash("You can't do that to yourself.")
+        return redirect(request.referrer or url_for('admin.users'))
+    if action in ('reject_seller', 'reject_rider', 'suspend_seller', 'suspend_rider', 'ban', 'reverify_seller') and not reason:
+        flash('Give a reason. The person is told it, and it is kept in the log.')
+        return redirect(request.referrer or url_for('admin.people'))
+    if action == 'approve_rider':
+        checks = {k: request.form.get(k) == 'yes' for k in ('id_checked', 'licence_checked', 'trained')}
+        if not all(checks.values()):
+            flash('Tick all three: ID checked, licence checked and training done.')
+            return redirect(request.referrer or url_for('admin.people'))
         u.rider_status = 'approved'
+        u.rider_id_checked = u.rider_licence_checked = u.rider_trained = True
+        u.rider_reviewed_by, u.rider_reviewed_at, u.rider_review_note = current_user.id, now, reason or None
+        notify(u, 'You are approved as a Greeni rider. Go online to see jobs near you.', '/ride/')
+    elif action == 'reject_rider':
+        u.rider_status = 'none'
+        u.rider_reviewed_by, u.rider_reviewed_at, u.rider_review_note = current_user.id, now, reason
+        notify(u, f'Your rider application was not approved: {reason}', '/ride/start')
+    elif action == 'approve_seller':
+        if u.seller_status != 'pending':
+            flash('Only a pending application can be approved.')
+            return redirect(request.referrer or url_for('admin.people'))
+        u.seller_status, u.verified_name = 'active', u.name
+        u.seller_reviewed_by, u.seller_reviewed_at, u.seller_review_note = current_user.id, now, reason or None
+        notify(u, 'Your garden is approved. You can list flowers now.', '/sell/')
+    elif action == 'reject_seller':
+        u.seller_status = 'rejected'
+        u.seller_reviewed_by, u.seller_reviewed_at, u.seller_review_note = current_user.id, now, reason
+        notify(u, f'Your seller application was not approved: {reason}', '/sell/start')
+    elif action == 'reverify_seller':
+        u.seller_status = 'pending'
+        u.seller_review_note = reason
+        notify(u, f'Please confirm your seller details again: {reason}', '/sell/start')
     elif action == 'suspend_rider':
-        u.rider_status, u.rider_online = 'suspended', False
+        u.rider_status, u.rider_online, u.rider_review_note = 'suspended', False, reason
+    elif action == 'restore_rider':
+        u.rider_status = 'approved'
     elif action == 'suspend_seller':
-        u.seller_status = 'suspended'
+        u.seller_status, u.seller_review_note = 'suspended', reason
     elif action == 'restore_seller':
         u.seller_status = 'active'
     elif action == 'home_checked':
         u.home_checked = True
     elif action == 'ban':
-        u.is_banned, u.seller_status, u.rider_online = True, 'suspended', False
+        u.is_banned, u.rider_online = True, False
+        if u.seller_status == 'active':
+            u.seller_status = 'suspended'
     elif action == 'unban':
         u.is_banned = False
+    audit.log(current_user, action, u, before, {k: getattr(u, k) for k in fields}, reason)
     db.session.commit()
     flash(f'{u.display_name}: {action.replace("_", " ")} done.')
     return redirect(request.referrer or url_for('admin.users'))
 
 
+@bp.route('/people')
+@needs('view_admin')
+def people():
+    """Applications waiting for a decision."""
+    from ..models import GardenPhoto
+    sellers = User.query.filter_by(seller_status='pending').order_by(User.applied_at).all()
+    photos_by = {u.id: GardenPhoto.query.filter_by(user_id=u.id).all() for u in sellers}
+    riders = User.query.filter_by(rider_status='pending').order_by(User.id).all()
+    return render_template('admin/people.html', sellers=sellers, photos_by=photos_by, riders=riders)
+
+
 @bp.route('/orders')
-@admin_required
+@needs('view_admin')
 def orders():
     status = request.args.get('status')
     q = Order.query.filter(Order.status != 'pending_payment')
@@ -98,18 +160,42 @@ def orders():
 
 
 @bp.route('/order/<int:order_id>', methods=['GET', 'POST'])
-@admin_required
+@needs('view_admin')
 def order(order_id):
     o = db.session.get(Order, order_id) or abort(404)
     if request.method == 'POST':
+        action = request.form.get('action')
         try:
-            if request.form.get('action') == 'cancel':
-                flow.cancel(o, current_user, 'Cancelled by admin')
-            elif request.form.get('action') == 'resolve':
+            if action == 'cancel':
+                if not current_user.can('cancel_orders'):
+                    abort(403)
+                reason = (request.form.get('reason') or 'Cancelled by Greeni support').strip()[:120]
+                before = o.status
+                flow.cancel(o, current_user, reason)
+                audit.log(current_user, 'cancel_order', o, {'status': before}, {'status': o.status}, reason)
+                db.session.commit()
+            elif action == 'resolve':
+                if not current_user.can('resolve_complaints'):
+                    abort(403)
                 c = db.session.get(Complaint, int(request.form['complaint_id']))
                 if not c or c.order_id != o.id:
                     abort(404)
-                flow.resolve(c, current_user, round(to_float(request.form.get('refund'), 0) * 100))
+                amount = round(to_float(request.form.get('refund'), 0) * 100)
+                limit = cfg.get('dual_approval_rupees') * 100
+                if amount > limit and audit.approvers_exist(current_user):
+                    if Approval.query.filter_by(kind='refund', status='pending').filter(
+                            Approval.payload.contains(f'"complaint_id": {c.id},')).first():
+                        flash('A refund for this complaint is already waiting for approval.')
+                    else:
+                        audit.request('refund', {'complaint_id': c.id, 'order_id': o.id, 'amount_paise': amount},
+                                      f'Refund {rupees(amount)} on {o.code}', current_user)
+                        db.session.commit()
+                        flash(f'Refunds above {rupees(limit)} need a second person. Sent for approval.')
+                else:
+                    flow.resolve(c, current_user, amount)
+                    audit.log(current_user, 'resolve_complaint', c, None, {'refund_paise': amount},
+                              None if amount <= limit else 'single admin: no one else to approve')
+                    db.session.commit()
         except flow.FlowError as e:
             db.session.rollback()
             flash(str(e))
@@ -121,7 +207,7 @@ def order(order_id):
 
 
 @bp.route('/settings', methods=['GET', 'POST'])
-@admin_required
+@needs('settings')
 def settings():
     labels = {
         'commission_pct': ('Our commission', '%'), 'delivery_fee': ('Delivery fee, to the rider', '₹'),
@@ -131,6 +217,8 @@ def settings():
         'sub_cutoff_hour': ('Daily flowers: make tomorrow\'s orders at (hour, India time)', 'h'),
         'min_order': ('Minimum order', '₹'), 'radius_km': ('Delivery radius', 'km'),
         'pay_minutes': ('Unpaid orders cancelled (and stock freed) after', 'min'),
+        'absent_wait_minutes': ('Rider waits at the door before marking the buyer absent', 'min'),
+        'dual_approval_rupees': ('Refunds above this need a second admin', '₹'),
         'accept_minutes': ('Seller must accept within', 'min'),
         'ready_minutes': ('Buyer may cancel if not packed after', 'min'),
         'rider_minutes': ('Cancel if no rider after', 'min'),
@@ -138,19 +226,45 @@ def settings():
         'gateway_pct': ('Payment gateway fee', '%'), 'auto_refund_limit': ('Auto-refund first complaints up to', '₹'),
     }
     if request.method == 'POST':
+        values, errors = {}, []
         for key in labels:
-            v = to_float(request.form.get(key))
-            if v is not None and 0 <= v <= 10000:
-                cfg.put(key, int(v))
-        db.session.add(Event(actor_id=current_user.id, text='Settings changed'))
+            raw = request.form.get(key)
+            if raw in (None, ''):
+                continue
+            v, err = cfg.validate(key, raw)
+            if err:
+                errors.append(f'{labels[key][0]} {err}.')
+            else:
+                values[key] = v
+        if errors:
+            for e in errors:
+                flash(e)
+            return render_template('admin/settings.html', values={**cfg.all_settings(), **request.form.to_dict()},
+                                   labels=labels, rules=cfg.RULES), 400
+        current = cfg.all_settings()
+        changes = {k: v for k, v in values.items() if current.get(k) != v}
+        money = {k: v for k, v in changes.items() if k in cfg.MONEY_KEYS}
+        now = {k: v for k, v in changes.items() if k not in cfg.MONEY_KEYS}
+        if money and audit.approvers_exist(current_user):
+            audit.request('settings', money, 'Change ' + ', '.join(f'{labels[k][0]}: {current[k]} to {v}'
+                                                                    for k, v in money.items()), current_user)
+            flash('Money settings need a second person. Sent for approval; the other changes are saved.')
+        else:
+            now.update(money)
+        for key, v in now.items():
+            cfg.put(key, v)
+        if now:
+            audit.log(current_user, 'settings', None, {k: current[k] for k in now}, now)
+            db.session.add(Event(actor_id=current_user.id, text='Settings changed'))
         db.session.commit()
-        flash('Saved. New orders use these values.')
+        if now:
+            flash('Saved. New orders use these values.')
         return redirect(url_for('admin.settings'))
-    return render_template('admin/settings.html', values=cfg.all_settings(), labels=labels)
+    return render_template('admin/settings.html', values=cfg.all_settings(), labels=labels, rules=cfg.RULES)
 
 
 @bp.route('/insights')
-@admin_required
+@needs('view_admin')
 def insights():
     """Store-intelligence style metrics (after the Instamart Power BI dashboard):
     sales, order value, cancellations, categories against ratings, growers and areas."""
@@ -213,7 +327,7 @@ def insights():
 
 
 @bp.route('/moderation', methods=['GET', 'POST'])
-@admin_required
+@needs('moderate_posts')
 def moderation():
     if request.method == 'POST':
         row = db.session.get(Post, int(request.form.get('id', 0))) or abort(404)
@@ -225,7 +339,7 @@ def moderation():
 
 
 @bp.route('/promos', methods=['GET', 'POST'])
-@admin_required
+@needs('promos')
 def promos():
     from datetime import date as _date
     from ..models import Promo
@@ -261,3 +375,156 @@ def promos():
     cost = dict(db.session.query(Order.promo_code, func.sum(Order.discount_paise)).filter(
         Order.promo_code.isnot(None), Order.status != 'cancelled', Order.paid_at.isnot(None)).group_by(Order.promo_code).all())
     return render_template('admin/promos.html', rows=rows, used=used, cost=cost)
+
+
+@bp.route('/approvals', methods=['GET', 'POST'])
+@needs('view_admin')
+def approvals():
+    if request.method == 'POST':
+        a = db.session.get(Approval, int(request.form.get('id', 0))) or abort(404)
+        approve = request.form.get('decision') == 'approve'
+        try:
+            audit.decide(a, current_user, approve, request.form.get('note'))
+            if approve:
+                _carry_out(a)
+            db.session.commit()
+            flash('Approved and done.' if approve else 'Rejected.')
+        except (audit.ApprovalError, flow.FlowError) as e:
+            db.session.rollback()
+            flash(str(e))
+        return redirect(url_for('admin.approvals'))
+    pending = Approval.query.filter_by(status='pending').order_by(Approval.id).all()
+    done = Approval.query.filter(Approval.status != 'pending').order_by(Approval.id.desc()).limit(30).all()
+    return render_template('admin/approvals.html', pending=pending, done=done)
+
+
+def _carry_out(a):
+    data = audit.payload(a)
+    if a.kind == 'refund':
+        c = db.session.get(Complaint, data['complaint_id'])
+        flow.resolve(c, a.requester, data['amount_paise'])
+    elif a.kind == 'settings':
+        before = cfg.all_settings()
+        for key, v in data.items():
+            cfg.put(key, v)
+        audit.log(current_user, 'settings', None, {k: before[k] for k in data}, data, f'approved request #{a.id}')
+
+
+@bp.route('/log')
+@needs('view_admin')
+def admin_log():
+    rows = AdminLog.query.order_by(AdminLog.id.desc()).limit(200).all()
+    return render_template('admin/log.html', rows=rows)
+
+
+@bp.route('/staff', methods=['GET', 'POST'])
+@needs('staff')
+def staff():
+    from ..permissions import PERMISSIONS, ROLE_LABEL, ROLES
+    from ..services import otp
+    if request.method == 'POST':
+        phone = otp.normalise(request.form.get('phone'))
+        role = request.form.get('role')
+        u = User.query.filter_by(phone=phone).first() if phone else None
+        if u is None:
+            flash('No one with that phone. They sign in once first.')
+        elif u.id == current_user.id:
+            flash("You can't change your own role.")
+        elif role not in ROLES + ('none',):
+            abort(400)
+        else:
+            before = {'is_admin': u.is_admin, 'staff_role': u.staff_role}
+            u.is_admin, u.staff_role = (role != 'none'), (None if role == 'none' else role)
+            audit.log(current_user, 'staff_role', u, before, {'is_admin': u.is_admin, 'staff_role': u.staff_role})
+            db.session.commit()
+            flash(f'{u.display_name}: {ROLE_LABEL.get(role, "no staff access")}.')
+        return redirect(url_for('admin.staff'))
+    return render_template('admin/staff.html', staff=User.query.filter_by(is_admin=True).all(),
+                           perms=PERMISSIONS, roles=ROLES, labels=ROLE_LABEL)
+
+
+@bp.route('/money', methods=['GET', 'POST'])
+@needs('view_admin')
+def money():
+    from datetime import date as _date
+    from ..models import Refund
+    from ..services import reconcile, refunds
+    if request.method == 'POST':
+        action = request.form.get('action')
+        try:
+            if action in ('paid', 'failed'):
+                if not current_user.can('payouts'):
+                    abort(403)
+                ids = [int(x) for x in request.form.getlist('payout')]
+                if action == 'paid':
+                    reconcile.mark_paid(ids, current_user, request.form.get('reference'),
+                                        round(to_float(request.form.get('sent'), 0) * 100))
+                    flash('Payout recorded.')
+                else:
+                    reconcile.mark_failed(ids, current_user, request.form.get('note'))
+                    flash('Marked failed. It stays on this page until paid.')
+            elif action in ('retry_refund', 'refund_by_hand'):
+                if not current_user.can('refunds'):
+                    abort(403)
+                r = db.session.get(Refund, int(request.form.get('refund', 0))) or abort(404)
+                if action == 'retry_refund':
+                    refunds.retry(r, current_user)
+                    audit.log(current_user, 'refund_retry', r)
+                else:
+                    ref = (request.form.get('reference') or '').strip()
+                    if len(ref) < 6:
+                        raise reconcile.ReconcileError('Enter the reference of the refund you made by hand.')
+                    refunds.mark_done_by_hand(r, current_user, ref)
+                    audit.log(current_user, 'refund_by_hand', r, None, {'reference': ref})
+            db.session.commit()
+        except reconcile.ReconcileError as e:
+            db.session.rollback()
+            flash(str(e))
+        return redirect(url_for('admin.money', day=request.args.get('day')))
+    try:
+        day = _date.fromisoformat(request.args['day']) if request.args.get('day') else (utcnow() + reconcile.IST).date()
+    except ValueError:
+        day = (utcnow() + reconcile.IST).date()
+    if request.args.get('csv'):
+        from flask import Response
+        return Response(reconcile.csv_for(day), mimetype='text/csv',
+                        headers={'Content-Disposition': f'attachment; filename=greeni-money-{day}.csv'})
+    open_refunds = Refund.query.filter(Refund.status.in_(('pending', 'sending', 'failed'))).order_by(Refund.id).all()
+    return render_template('admin/money.html', owed=reconcile.owed(), refunds=open_refunds,
+                           gaps=reconcile.fee_gaps(), day=day, totals=reconcile.daily(day),
+                           paid=Payout.query.filter_by(status='paid').order_by(Payout.paid_at.desc()).limit(20).all())
+
+
+@bp.route('/tickets')
+@needs('support_tickets')
+def tickets():
+    from ..models import Ticket
+    show = request.args.get('show', 'open')
+    q = Ticket.query
+    q = q.filter(Ticket.status == 'resolved') if show == 'resolved' else q.filter(Ticket.status != 'resolved')
+    rows = q.order_by(Ticket.escalated.desc(), Ticket.ack_due).limit(200).all()
+    return render_template('admin/tickets.html', rows=rows, show=show, now=utcnow())
+
+
+@bp.route('/ticket/<int:ticket_id>', methods=['GET', 'POST'])
+@needs('support_tickets')
+def ticket(ticket_id):
+    from ..models import Ticket
+    from ..services import support
+    t = db.session.get(Ticket, ticket_id) or abort(404)
+    if request.method == 'POST':
+        action = request.form.get('action')
+        try:
+            if action == 'reply':
+                support.reply(t, current_user, request.form.get('body'), internal=request.form.get('internal') == 'yes')
+            elif action == 'acknowledge':
+                support.acknowledge(t, current_user)
+            elif action == 'resolve':
+                support.resolve(t, current_user, request.form.get('resolution'))
+                audit.log(current_user, 'resolve_ticket', t, None, {'resolution': t.resolution})
+            db.session.commit()
+        except support.SupportError as e:
+            db.session.rollback()
+            flash(str(e))
+        return redirect(url_for('admin.ticket', ticket_id=t.id))
+    return render_template('admin/ticket.html', t=t, now=utcnow())

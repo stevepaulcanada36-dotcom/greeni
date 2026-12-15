@@ -60,7 +60,7 @@ The code for a real launch is built: Razorpay payments, refunds and webhooks; SM
 - **Rider ID checks are manual.** An admin approves riders after checking ID, licence and training offline.
 - **Masked calling, push notifications and live map tracking** aren't built. Pages refresh every 20–30 seconds instead.
 - **Web app, not a store app.** It works in a phone browser and can be added to the home screen. A web page can't force camera-only photos; the camera opens by default.
-- **Legal:** before launch, check the e-commerce rules that start on 1 January 2027 (seller name, address and ID display) and FSSAI licensing with a lawyer or CA. Areas, not house addresses, are shown to protect sellers.
+- **Legal:** docs/COMPLIANCE.md maps the Consumer Protection (E-Commerce) Rules and the dark-pattern guidelines to what the app does. Growers show buyers an address of their choice and a care number; ID and tax numbers are kept, not displayed. The policy pages are drafts for a lawyer to review. FSSAI licensing is needed before food items.
 
 ## Deploy on Render
 

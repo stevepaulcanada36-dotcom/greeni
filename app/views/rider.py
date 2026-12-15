@@ -79,6 +79,9 @@ def job(order_id):
             elif action == 'deliver':
                 flow.deliver(o, current_user, request.form.get('otp'))
                 flash('Delivered. Your fee is paid when the order completes.')
+            elif action == 'report_absent':
+                flow.report_absent(o, current_user, request.form.get('calls'))
+                flash('The buyer has been told you are waiting.')
             elif action == 'absent':
                 flow.mark_absent(o, current_user)
             elif action == 'rate':
@@ -91,6 +94,7 @@ def job(order_id):
         return redirect(url_for('rider.job', order_id=o.id))
     rated =Rating.query.filter_by(order_id=o.id, from_id=current_user.id).first() is not None
     return render_template('rider/job.html', o=o, rated=rated, fee=o.delivery_fee_paise,
+                           wait_left=flow.absent_wait_left(o), max_tries=flow.MAX_CODE_TRIES,
                            trip=distance_km(o.seller.area_key, o.drop_area))
 
 

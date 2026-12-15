@@ -54,7 +54,7 @@ def create_app(config_name=None):
         user = db.session.get(User, int(uid))
         return None if user is None or user.is_banned else user
 
-    from .views import admin, auth, buyer, rider, seller, social, webhooks
+    from .views import admin, auth, buyer, rider, seller, social, support, webhooks
     app.register_blueprint(auth.bp)
     app.register_blueprint(buyer.bp)
     app.register_blueprint(social.bp)
@@ -62,6 +62,7 @@ def create_app(config_name=None):
     app.register_blueprint(rider.bp, url_prefix='/ride')
     app.register_blueprint(admin.bp, url_prefix='/admin')
     app.register_blueprint(webhooks.bp)
+    app.register_blueprint(support.bp)
 
     @app.before_request
     def run_timers():

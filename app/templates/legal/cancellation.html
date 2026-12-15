@@ -1,0 +1,8 @@
+{% extends 'legal/_page.html' %}{% block body %}
+<ul><li><b>Before the grower accepts:</b> cancel free in the app. Full refund.</li>
+<li><b>After the grower accepts, before pickup:</b> ask support. Flowers may already be cut; we refund in full if they can be resold, otherwise we tell you before cancelling.</li>
+<li><b>Grower declines or doesn't answer in time:</b> cancelled automatically, full refund.</li>
+<li><b>No rider found:</b> cancelled automatically, full refund.</li>
+<li><b>Not paid within {{ s.pay_minutes }} minutes:</b> cancelled automatically, nothing charged.</li>
+<li><b>Not home at delivery:</b> the rider calls at least twice and waits {{ s.absent_wait_minutes }} minutes. If you still can't be reached the order ends as "not home" and is not refunded, because the flowers can't be resold. If you were home, ask for a review from the order page; staff decide.</li></ul>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}Admin log · Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Who did what" %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+<div class="card"><table>{% for r in rows %}<tr><td><b>{{ r.action|replace('_', ' ') }}</b>{% if r.target_type %} <span class="mute">{{ r.target_type }} #{{ r.target_id }}</span>{% endif %}
+<div class="mute">{{ r.actor.display_name }}, {{ r.created_at|when }}{% if r.reason %}: {{ r.reason }}{% endif %}</div>
+{% if r.before or r.after %}<div class="mute" style="font-size:12px;word-break:break-word">{% if r.before %}Before {{ r.before }}. {% endif %}{% if r.after %}After {{ r.after }}{% endif %}</div>{% endif %}</td></tr>{% else %}<tr><td class="mute">Nothing logged yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

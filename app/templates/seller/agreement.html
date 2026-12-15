@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Seller agreement · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('seller.onboard') %}{% set back_title = 'Seller agreement' %}{% set back_sub = 'Version ' ~ version %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<div class="card test">Draft for legal review before launch.</div>
+<div class="card legal">
+<h2>What you agree to</h2>
+<ol>
+<li>You sell only flowers and leaves you grow yourself. You describe them as home-grown, not organic, unless certified.</li>
+<li>Listed quantities and prices are honest. The rider weighs at pickup; the buyer pays for what the scale shows, never more than ordered.</li>
+<li>You accept or decline an order within the time shown, and pack it before the rider arrives.</li>
+<li>Greeni keeps the commission shown in your app (now {{ commission }}% of your price) and pays you the rest by UPI after the buyer's check window ends.</li>
+<li>Refunds Greeni gives for spoiled, wrong or short items come out of that order's payout.</li>
+<li>The address and customer-care contact you give are shown to buyers, as the e-commerce rules require. Your ID and tax numbers are kept for Greeni's records only.</li>
+<li>Greeni may pause or end selling for repeated problems, false listings, or unsafe conduct, and will tell you why.</li>
+<li>Vegetables and fruit stay off until food-safety licensing is in place.</li>
+</ol></div>
+{% endblock %}

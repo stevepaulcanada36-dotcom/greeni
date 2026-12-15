@@ -13,7 +13,7 @@
 <div><label for="category">Type</label><select id="category" name="category">{% for k, v in cats %}<option value="{{ k }}" {{ 'selected' if l and l.category == k }}>{{ v }}</option>{% endfor %}</select></div>
 <div><label for="unit">Sold per</label><select id="unit" name="unit">{% for k, v, _ in units %}<option value="{{ k }}" {{ 'selected' if (l and l.unit == k) or (not l and k == 'mulam') }}>{{ v }}</option>{% endfor %}</select></div>
 <div><label for="price">Price per unit (₹)</label><input id="price" name="price" type="number" min="1" step="1" value="{{ (l.price_paise / 100)|int if l else '' }}" required></div>
-<div><label for="qty">How much you have</label><input id="qty" name="qty" type="number" min="0" step="0.25" value="{{ l.qty_available if l else '' }}" required></div>
+<div><label for="qty">How much you have now</label><input id="qty" name="qty" type="number" min="{{ held }}" step="0.25" value="{{ ((l.qty_available + held)|round(2)) if l else '' }}" required>{% if held %}<span class="mute" style="font-size:12px;display:block">Includes {{ held|qty }} {{ l.unit|unit }} already promised to buyers. They stay set aside.</span>{% endif %}</div>
 </div>
 <label>Good for</label>
 <div class="chips" style="padding:0;margin:0;flex-wrap:wrap">{% for k, v in uses %}<label class="chip check"><input type="checkbox" name="uses" value="{{ k }}" {{ 'checked' if l and k in l.use_list }}>{{ v }}</label>{% endfor %}</div>

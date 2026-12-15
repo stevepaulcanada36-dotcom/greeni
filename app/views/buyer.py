@@ -255,7 +255,9 @@ def item(listing_id):
     d = distance_km(l.seller.area_key, current_user.area_key)
     more = [x for x in Listing.query.filter(Listing.seller_id == l.seller_id, Listing.id != l.id) if x.is_live][:6]
     saved = Favourite.query.filter_by(user_id=current_user.id, listing_id=l.id).first() is not None
-    return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more, saved=saved)
+    from ..services.compliance import earlier_price
+    return render_template('buyer/item.html', l=l, dist=d, eta=eta_minutes(d), more=more, saved=saved,
+                           was=earlier_price(l))
 
 
 @bp.route('/seller/<int:user_id>')
@@ -387,11 +389,11 @@ def pay_done(order_id):
             not gateway.signature_ok(order.gateway_order_id, pid, request.form.get('razorpay_signature', '')):
         abort(400)
     try:
-        gateway.captured_payment(pid, order.gateway_order_id, order.paid_paise)
+        paid = gateway.captured_payment(pid, order.gateway_order_id, order.paid_paise)
     except payments.PaymentError as e:
         flash(f'{e} If money left your account, it will be refunded automatically.')
         return redirect(url_for('buyer.order', order_id=order.id))
-    result = flow.take_gateway_payment(order, pid)
+    result = flow.take_gateway_payment(order, pid, gateway.fee_of(paid))
     if result == 'placed':
         return redirect(url_for('buyer.order', order_id=order.id, placed=1))
     if result in ('refunded', 'refund_failed'):
@@ -618,3 +620,13 @@ def addresses():
             db.session.commit()
         return redirect(request.args.get('next') or url_for('buyer.addresses'))
     return render_template('buyer/addresses.html', rows=rows, areas=AREAS)
+
+
+@bp.route('/order/<int:order_id>/receipt')
+@needs_profile
+def receipt(order_id):
+    """A receipt naming the grower as the seller, as prominently as Greeni."""
+    o = get_order(order_id, 'buyer')
+    if not o.paid_at:
+        abort(404)
+    return render_template('buyer/receipt.html', o=o)

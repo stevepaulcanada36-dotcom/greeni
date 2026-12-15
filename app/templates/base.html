@@ -19,6 +19,12 @@
 {% block header %}{% endblock %}
 {% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ msg }}</div>{% endfor %}
 {% block content %}{% endblock %}
+{% if not request.blueprint or request.blueprint in ('buyer', 'social', 'support', 'auth') %}
+<footer class="foot mute">
+<p>Greeni is a marketplace: growers sell to you directly; Greeni runs the app, payments and delivery.{% if config.LEGAL_NAME %} Run by {{ config.LEGAL_NAME }}{% if config.LEGAL_ADDRESS %}, {{ config.LEGAL_ADDRESS }}{% endif %}.{% endif %}</p>
+<p>{% if config.SUPPORT_PHONE %}{{ config.SUPPORT_PHONE }} · {% endif %}{% if config.SUPPORT_EMAIL %}{{ config.SUPPORT_EMAIL }} · {% endif %}<a href="{{ url_for('support.legal', page='grievance') }}">Grievance officer</a></p>
+<p><a href="{{ url_for('support.legal', page='terms') }}">Terms</a> · <a href="{{ url_for('support.legal', page='privacy') }}">Privacy</a> · <a href="{{ url_for('support.legal', page='cancellation') }}">Cancellations</a> · <a href="{{ url_for('support.legal', page='refunds') }}">Refunds</a> · <a href="{{ url_for('support.legal', page='ranking') }}">How we rank</a> · <a href="{{ url_for('support.legal', page='about') }}">About</a></p>
+</footer>{% endif %}
 </div>
 
 {% if current_user.is_authenticated %}

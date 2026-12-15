@@ -26,6 +26,7 @@
 {% if o.refunded_paise %}<div class="line save"><span>Refunded to you</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
 {% if o.discount_paise %}<div class="line" style="color:var(--g)"><span>Coupon {{ o.promo_code }}</span><span class="n">−{{ rupees(o.discount_paise) }}</span></div>{% endif %}
 <div class="line total"><span>Paid</span><span class="n">{{ rupees(o.paid_paise - o.refunded_paise) }}</span></div>
+{% if o.paid_at %}<p style="margin-top:8px"><a href="{{ url_for('buyer.receipt', order_id=o.id) }}">{{ icon('receipt') }} Receipt</a> · <a href="{{ url_for('support.home', order=o.id) }}">Get help with this order</a></p>{% endif %}
 {% if o.pickup_photo %}<details style="margin-top:8px"><summary class="mute" style="cursor:pointer">See the scale photo from pickup</summary><div style="margin-top:8px;border-radius:12px;overflow:hidden;max-width:260px">{{ photo(o.pickup_photo, 'Scale reading at pickup') }}</div></details>{% endif %}
 </div>
 
@@ -51,6 +52,15 @@
 <label for="note">Details</label><textarea id="note" name="note" rows="2"></textarea>
 <label for="photo">{{ icon('camera') }} Photo</label><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
 <button class="btn warn wide" name="action" value="complain" style="margin-top:12px">Report problem</button>
+</form></details>
+{% endif %}
+{% if o.status == 'delivered' and o.buyer_absent %}
+<details class="card" open><summary style="cursor:pointer;font-weight:700">{{ icon('alert') }} Marked not home, but you were?</summary>
+<form method="post" enctype="multipart/form-data">{{ csrf() }}
+<p class="mute" style="margin-top:8px">The rider reported {{ o.absent_calls }} calls and a wait at your door. If that's wrong, tell us by {{ o.complaint_deadline|when }}. An admin checks the call record and decides.</p>
+<input type="hidden" name="kind" value="not_absent"><input type="hidden" name="amount" value="{{ goods_left / 100 }}">
+<label for="note2">What happened</label><textarea id="note2" name="note" rows="2" required></textarea>
+<button class="btn warn wide" name="action" value="complain" style="margin-top:12px">I was home: ask for a review</button>
 </form></details>
 {% endif %}
 

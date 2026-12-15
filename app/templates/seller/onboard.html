@@ -2,16 +2,35 @@
 {% block title %}Sell on Greeni{% endblock %}
 {% block header %}{% set back_url = url_for('auth.profile') %}{% set back_title = 'Sell what you grow' %}{% include '_back.html' %}{% endblock %}
 {% block content %}
-<div class="card">
-{% for ic, t, s in [('wallet','Keep 80% of your price','Paid by UPI the morning after delivery'),('bike','A rider collects from your gate','You only pack. No delivery trips.'),('shield','Your home stays private','Buyers see your area, never your address'),('camera','One quick garden check','The rider photographs your garden on the first pickup')] %}
+{% set st = current_user.seller_status %}
+{% if st == 'pending' %}<div class="card"><h2>Application received</h2><p>We're checking <b>{{ current_user.garden_name }}</b>. We'll call you on {{ current_user.phone }}, usually within a day.{% if current_user.seller_review_note %} Note from Greeni: {{ current_user.seller_review_note }}{% endif %}</p><p class="mute">You can update your details below until then.</p></div>
+{% elif st == 'rejected' %}<div class="card"><h2>Not approved yet</h2><p>{{ current_user.seller_review_note }}</p><p class="mute">Fix the details below and apply again.</p></div>
+{% elif st == 'suspended' %}<div class="card"><h2>Selling paused</h2><p>{{ current_user.seller_review_note or 'Contact Greeni support.' }}</p></div>{% endif %}
+{% if st in ('none', 'rejected', 'pending') %}
+{% if st == 'none' %}<div class="card">
+{% for ic, t, s in [('wallet','Keep 80% of your price','Paid by UPI after delivery'),('bike','A rider collects from your gate','You only pack. No delivery trips.'),('shield','Your home stays private','Buyers see your area and the address you choose, never your house'),('camera','A quick check','We look at your application, then the rider photographs your garden on the first pickup')] %}
 <div class="person" style="padding:8px 0"><span class="avatar">{{ icon(ic) }}</span><div><b>{{ t }}</b><div class="mute">{{ s }}</div></div></div>{% endfor %}
-</div>
-<form method="post" class="card">{{ csrf() }}
-<h2>Payout details</h2>
-<label for="upi_id">UPI ID</label><input id="upi_id" name="upi_id" placeholder="lakshmi@okbank" required>
-<label for="upi_name">Name your UPI app shows</label><input id="upi_name" name="upi_name" value="{{ current_user.name }}" required>
+</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
+<h2>Your garden</h2>
+<label for="garden_name">Garden name</label><input id="garden_name" name="garden_name" maxlength="80" value="{{ form.get('garden_name', current_user.garden_name or '') }}" placeholder="Lakshmi's terrace garden" required>
+<label for="garden_about">What you grow</label><textarea id="garden_about" name="garden_about" rows="3" maxlength="300" required>{{ form.get('garden_about', current_user.garden_about or '') }}</textarea>
+<label for="garden_photo1">{{ icon('camera') }} Two photos of your garden or plants{% if photos %} ({{ photos }} sent; add more if you like){% endif %}</label>
+<input id="garden_photo1" name="garden_photo1" type="file" accept="image/*"><input name="garden_photo2" type="file" accept="image/*" aria-label="Second garden photo">
+<h2 style="margin-top:16px">Shown to buyers</h2>
+<p class="mute">The law asks marketplaces to show a seller's address and a customer-care contact. Use a shop, stall, temple gate or pickup point if you don't want your house shown.</p>
+<label for="business_address">Address to show</label><input id="business_address" name="business_address" maxlength="200" value="{{ form.get('business_address', current_user.business_address or '') }}" required>
+<label for="care_phone">Customer-care phone (empty = your login number)</label><input id="care_phone" name="care_phone" inputmode="numeric" value="{{ form.get('care_phone', current_user.care_phone or '') }}">
+<h2 style="margin-top:16px">For our records only</h2>
+<label for="id_type">ID we'll check when we call</label><select id="id_type" name="id_type">{% for k, v in ids.items() %}<option value="{{ k }}" {{ 'selected' if form.get('id_type', current_user.id_type) == k }}>{{ v }}</option>{% endfor %}</select>
+<label for="id_last4">Last 4 characters of that ID</label><input id="id_last4" name="id_last4" maxlength="4" value="{{ form.get('id_last4', current_user.id_last4 or '') }}" required>
+<label for="gstin">GSTIN (if you have one)</label><input id="gstin" name="gstin" maxlength="15" value="{{ form.get('gstin', current_user.gstin or '') }}">
+<label for="msme_no">MSME / Udyam number (if you have one)</label><input id="msme_no" name="msme_no" maxlength="30" value="{{ form.get('msme_no', current_user.msme_no or '') }}">
+<h2 style="margin-top:16px">Payouts</h2>
+<label for="upi_id">UPI ID</label><input id="upi_id" name="upi_id" placeholder="lakshmi@okbank" value="{{ form.get('upi_id', current_user.upi_id or '') }}" required>
+<label for="upi_name">Name your UPI app shows</label><input id="upi_name" name="upi_name" value="{{ form.get('upi_name', current_user.upi_name or current_user.name) }}" required>
 <p class="mute" style="margin-top:6px">Must match your profile name, {{ current_user.name }}, so money reaches the right person.</p>
-<label class="check" style="margin-top:12px"><input type="checkbox" name="agree" value="yes"> I grow what I sell. I'll call it home-grown, not organic, and keep weights honest.</label>
-<button class="btn wide" style="margin-top:14px">Start selling</button>
-</form>
+<label class="check" style="margin-top:12px"><input type="checkbox" name="agree" value="yes"> I accept the <a href="{{ url_for('seller.agreement') }}" target="_blank">seller agreement</a> (version {{ version }}): I grow what I sell, call it home-grown not organic, and keep weights honest.</label>
+<button class="btn wide" style="margin-top:14px">{{ 'Update application' if st == 'pending' else 'Apply to sell' }}</button>
+</form>{% endif %}
 {% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
+{% block title %}Staff · Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Staff and roles" %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+<div class="card"><h2>Staff</h2><table>{% for u in staff %}<tr><td>{{ u.display_name }}<div class="mute">{{ u.phone }}</div></td><td>{{ labels[u.role] }}</td></tr>{% endfor %}</table></div>
+<form method="post" class="card">{{ csrf() }}<h2>Give or change a role</h2>
+<label for="phone">Phone (they must have signed in once)</label><input id="phone" name="phone" inputmode="numeric" required>
+<label for="role">Role</label><select id="role" name="role">{% for r in roles %}<option value="{{ r }}">{{ labels[r] }}</option>{% endfor %}<option value="none">No staff access</option></select>
+<button class="btn sm" style="margin-top:10px">Save</button></form>
+<div class="card"><h2>What each role can do</h2><table>{% for p, rs in perms.items() %}<tr><td>{{ p|replace('_', ' ') }}</td><td class="mute">{{ rs|map('replace', 'operations', 'Operations')|map('replace', 'support', 'Support')|map('replace', 'admin', 'Administrator')|join(', ') }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

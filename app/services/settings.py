@@ -21,3 +21,33 @@ def put(key, value):
     row = db.session.get(Setting, key) or Setting(key=key)
     row.value = int(value)
     db.session.add(row)
+
+
+# Allowed range for each setting. Anything outside is refused, so a typo can't set a 900% commission
+# or a zero-minute payment window.
+RULES = {
+    'commission_pct': (0, 40), 'gateway_pct': (0, 5), 'delivery_fee': (0, 300), 'delivery_per_km': (0, 50),
+    'min_order': (0, 2000), 'radius_km': (1, 25), 'pay_minutes': (5, 180), 'absent_wait_minutes': (5, 30),
+    'dual_approval_rupees': (0, 100000), 'accept_minutes': (3, 60), 'ready_minutes': (10, 240),
+    'rider_minutes': (3, 60), 'complaint_hours': (1, 48), 'auto_refund_limit': (0, 1000),
+    'sell_veg': (0, 1), 'sell_fruit': (0, 1), 'sub_cutoff_hour': (12, 22),
+}
+
+
+def validate(key, raw):
+    """Returns (int value, None) or (None, error text)."""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None, 'must be a number'
+    if value != int(value):
+        return None, 'must be a whole number'
+    lo, hi = RULES.get(key, (0, 10000))
+    if not lo <= value <= hi:
+        return None, f'must be between {lo} and {hi}'
+    return int(value), None
+
+
+# Changing these moves money between buyers, growers, riders and Greeni: a second staff member must approve.
+MONEY_KEYS = {'commission_pct', 'gateway_pct', 'delivery_fee', 'delivery_per_km', 'auto_refund_limit',
+              'dual_approval_rupees', 'min_order'}

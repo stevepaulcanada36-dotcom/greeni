@@ -36,8 +36,18 @@ def problems(cfg):
     if cfg['PAYMENT_PROVIDER'] == 'simulated':
         errors.append('Real sign-ins with test payments would hand out flowers for free: set PAYMENT_PROVIDER=razorpay '
                       '(or OTP_DEV_MODE=true for a demo).')
+    if cfg['SQLALCHEMY_DATABASE_URI'].startswith('sqlite'):
+        errors.append('A real server needs PostgreSQL: set DATABASE_URL. SQLite loses data on every deploy and '
+                      "can't handle two orders at once safely.")
+    missing = [k for k in ('LEGAL_NAME', 'LEGAL_ADDRESS', 'SUPPORT_EMAIL', 'SUPPORT_PHONE', 'GRIEVANCE_OFFICER',
+                           'GRIEVANCE_EMAIL') if not cfg.get(k)]
+    if missing:
+        errors.append('The e-commerce rules require showing who runs Greeni and how to reach support and the '
+                      'grievance officer. Set: ' + ', '.join(missing) + '.')
     if cfg['STORAGE'] == 'local':
         warnings.append('Photos are on the server disk, which Render wipes on every deploy. Set STORAGE=s3.')
+    if not cfg.get('SENTRY_DSN'):
+        warnings.append('No SENTRY_DSN: errors are only in the server log, nobody is alerted.')
     if not cfg['ADMIN_PHONE']:
         warnings.append('No ADMIN_PHONE: make an admin with `flask make-admin <phone>`.')
     if not cfg['SWEEP_TOKEN']:

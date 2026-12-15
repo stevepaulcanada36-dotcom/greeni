@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
+{% block title %}{{ t.code }} · Admin{% endblock %}
+{% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = t.code %}{% include '_partner.html' %}{% endblock %}
+{% block content %}
+<div class="card"><h2>{{ t.subject }}</h2>
+<p class="mute">{{ t.user.display_name }} ({{ t.user.phone }}), {{ t.created_at|when }}. Status: {{ t.status }}{% if t.escalated %} <span class="tag r">Late</span>{% endif %}.
+Acknowledge by {{ t.ack_due|when }}{% if t.acknowledged_at %} (done {{ t.acknowledged_at|when }}){% endif %}; resolve by {{ t.resolve_due|when }}.
+{% if t.order_id %}<a href="{{ url_for('admin.order', order_id=t.order_id) }}">Open the order</a>{% endif %}</p>
+{% if t.resolution %}<p><b>Resolution:</b> {{ t.resolution }}</p>{% endif %}</div>
+{% for m in t.messages %}<div class="card" style="{{ 'background:#fff8e6' if m.internal else '' }}"><b>{{ m.sender.display_name }}</b>{% if m.internal %} <span class="tag m">Staff note</span>{% elif m.from_staff %} <span class="tag m">Greeni</span>{% endif %}<div class="mute">{{ m.created_at|when }}</div><p style="white-space:pre-wrap">{{ m.body }}</p></div>{% endfor %}
+<form method="post" class="card">{{ csrf() }}<label for="body">Reply</label><textarea id="body" name="body" rows="3"></textarea>
+<label class="check"><input type="checkbox" name="internal" value="yes"> Staff note only (the person doesn't see it)</label>
+<div class="row"><button class="btn sm" name="action" value="reply">Send</button>{% if t.status == 'open' %}<button class="btn sm ghost" name="action" value="acknowledge">Acknowledge</button>{% endif %}</div></form>
+{% if t.status != 'resolved' %}<form method="post" class="card">{{ csrf() }}<label for="resolution">How it was resolved (the person sees this)</label><input id="resolution" name="resolution" maxlength="300"><button class="btn sm" name="action" value="resolve" style="margin-top:8px">Resolve</button></form>{% endif %}
+{% endblock %}

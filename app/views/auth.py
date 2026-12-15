@@ -73,8 +73,12 @@ def profile():
     if request.method == 'POST':
         name = (request.form.get('name') or '').strip()[:80]
         area = request.form.get('area_key')
+        verified = current_user.seller_status in ('pending', 'active', 'suspended') or current_user.rider_status in ('pending', 'approved')
         if not name or area not in AREAS:
             flash('Enter your name and choose your area.')
+        elif verified and name != current_user.name:
+            # The name was checked against the UPI account and ID; changing it needs a fresh check.
+            flash('Your name was verified for selling or riding. Contact Greeni support to change it.')
         else:
             current_user.name, current_user.area_key = name, area
             db.session.commit()

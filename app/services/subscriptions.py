@@ -4,6 +4,9 @@ At the cut-off hour each evening (India time) every active subscription that
 includes tomorrow gets an order for the morning slot, and the buyer is asked
 to pay. Subscriptions have a lower minimum order than one-off orders, since
 the rider batches them on a morning route."""
+from sqlalchemy import or_, update
+from sqlalchemy.exc import IntegrityError
+
 from datetime import timedelta
 
 from ..models import Subscription, db, utcnow
@@ -46,18 +49,27 @@ def make_due(now=None):
     for sub in Subscription.query.filter_by(active=True).all():
         if tomorrow.weekday() not in sub.day_list or sub.last_made == tomorrow:
             continue
-        sub.last_made = tomorrow
+        # Claim this subscription's morning in the database: if two sweeps run at once, only one gets it.
+        # (A unique index on order(subscription_id, for_date) backs this up.)
+        res = db.session.execute(update(Subscription).where(
+            Subscription.id == sub.id, or_(Subscription.last_made.is_(None), Subscription.last_made < tomorrow))
+            .values(last_made=tomorrow).execution_options(synchronize_session=False))
+        db.session.commit()
+        if res.rowcount != 1:
+            continue
+        db.session.refresh(sub)
         l = sub.listing
         try:
             o = flow.create(sub.buyer, [(l, sub.qty)], 'morning', sub.buyer.area_key, sub.address_note,
-                            min_paise=SUB_MIN_PAISE)
-            o.subscription_id = sub.id
+                            min_paise=SUB_MIN_PAISE, subscription_id=sub.id, for_date=tomorrow)
             notify(sub.buyer, f"Tomorrow's {l.item} from {l.seller.display_name}: {money.rupees(o.paid_paise)}. "
                               f"Pay by 9 pm to confirm.", f'/pay/{o.id}', channels=('app', 'sms'))
             made += 1
+        except IntegrityError:
+            db.session.rollback()          # another sweep made this morning's order first
+            continue
         except flow.FlowError as e:
-            db.session.rollback()          # drop the half-made order; remember the day so it isn't retried
-            sub.last_made = tomorrow
+            db.session.rollback()          # drop the half-made order; the day stays claimed so it isn't retried
             notify(sub.buyer, f"No {l.item} order for tomorrow: {e}", '/subscriptions')
         db.session.commit()
     return made

@@ -6,7 +6,7 @@
 <div class="card">
 <div class="row" style="align-items:flex-start"><div style="flex:1"><h1>{{ l.item }}</h1>
 <div class="mute" style="margin-top:4px">per {{ unit_label(l.unit) }} · {{ l.qty_available|qty }} {{ unit_short(l.unit) }} left{% if l.harvest_date %} · picked {{ 'today' if l.harvest_date == today() else l.harvest_date.strftime('%d %b') }}{% endif %}</div></div>
-<span class="price" style="font-size:22px">{{ rupees(l.price_paise) }}</span></div>
+<span class="price" style="font-size:22px">{{ rupees(l.price_paise) }}</span>{% if was %} <s class="mute" title="Highest price in the last 30 days">{{ rupees(was) }}</s>{% endif %}</div>
 {% if l.note %}<p class="sub" style="margin-top:10px">{{ l.note }}</p>{% endif %}
 {% if l.extra_name %}<div class="mute" style="margin-top:8px">{{ icon('plus') }} Option: <b>{{ l.extra_name }}</b> for {{ rupees(l.extra_paise) }} more per {{ unit_label(l.unit) }}. Choose it in your cart.</div>{% endif %}
 <div class="row" style="margin-top:14px">{% if l.is_live and l.seller_id != current_user.id %}{{ add_button(l, big=True) }}{% else %}<span class="tag r">Not available</span>{% endif %}<span class="mute sp">{{ icon('clock') }} about {{ eta }} min</span></div>

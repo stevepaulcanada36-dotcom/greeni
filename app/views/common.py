@@ -48,6 +48,19 @@ def admin_required(view):
     return wrapped
 
 
+def needs(permission):
+    """Staff with a role that has this permission (see permissions.py)."""
+    def deco(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*a, **kw):
+            if not current_user.is_admin or not current_user.can(permission):
+                abort(403)
+            return view(*a, **kw)
+        return wrapped
+    return deco
+
+
 def get_order(order_id, *roles):
     """The order, if the signed-in user plays one of these roles in it (or is admin)."""
     order = db.session.get(Order, order_id) or abort(404)

@@ -39,8 +39,11 @@ class SimulatedPayments:
         log.info('Simulated refund of %s paise on order %s: %s', amount_paise, order.id, reason)
         return 'sim_ref_' + secrets.token_hex(6)
 
-    def refund_payment(self, payment_id, amount_paise, reason):
+    def refund_payment(self, payment_id, amount_paise, reason, key=None):
         return 'sim_ref_' + secrets.token_hex(6)
+
+    def find_refund(self, payment_id, key):
+        return None
 
 
 class RazorpayPayments:
@@ -95,11 +98,27 @@ class RazorpayPayments:
             raise PaymentError('The payment has not gone through yet.')
         return p
 
+    @staticmethod
+    def fee_of(payment):
+        """The gateway's actual charge on a payment (fee includes tax), for reconciliation."""
+        fee = payment.get('fee')
+        return int(fee) if fee is not None else None
+
     # Refunds
-    def refund_payment(self, payment_id, amount_paise, reason):
-        res = self._call('POST', f'/payments/{payment_id}/refund',
-                         {'amount': amount_paise, 'notes': {'reason': reason[:200]}})
+    def refund_payment(self, payment_id, amount_paise, reason, key=None):
+        notes = {'reason': reason[:200]}
+        if key:
+            notes['greeni_refund'] = key
+        res = self._call('POST', f'/payments/{payment_id}/refund', {'amount': amount_paise, 'notes': notes})
         return res['id']
+
+    def find_refund(self, payment_id, key):
+        """Our refund on this payment, if the gateway has it (sent before, answer lost to a timeout)."""
+        res = self._call('GET', f'/payments/{payment_id}/refunds?count=100')
+        for item in res.get('items', []):
+            if (item.get('notes') or {}).get('greeni_refund') == key:
+                return item['id']
+        return None
 
     def refund(self, order, amount_paise, reason):
         if not order.payment_ref or order.payment_ref.startswith('sim_'):
