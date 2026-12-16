@@ -4,10 +4,11 @@ from flask_login import current_user
 from sqlalchemy import func
 
 from ..areas import distance_km
-from ..models import Order, Payout, Rating, db, utcnow
+from ..models import Order, Rating, db, utcnow
 from ..services import incidents
 from ..services import orders as flow
 from ..services import photos
+from ..services import riders
 from ..services import settings as cfg
 from .common import get_order, needs_profile, rider_required, to_float
 
@@ -31,34 +32,36 @@ def onboard():
 @bp.route('/')
 @rider_required
 def jobs():
-    """The rider's dashboard: the delivery in hand first, then jobs near them, then today's earnings."""
-    from datetime import datetime, timedelta
-    from ..models import india_today
+    """The rider's dashboard: the delivery in hand first, then money and time online, then jobs near them,
+    then where it is busy."""
     current = flow.rider_busy(current_user)
     collecting = incidents.handover_for(current_user)
     radius = cfg.get('radius_km')
+    now = utcnow()
     jobs = []
-    start = datetime.combine(india_today(), datetime.min.time()) - timedelta(hours=5, minutes=30)
-    done_today = Order.query.filter(Order.rider_id == current_user.id, Order.delivered_at >= start).all()
-    earned_today = sum(o.delivery_fee_paise or 0 for o in done_today)
     if current_user.rider_online and not current and not collecting:
-        for o in Order.query.filter(Order.status == 'ready', Order.ready_at <= utcnow()).order_by(Order.ready_at).all():
+        for o in Order.query.filter(Order.status == 'ready', Order.ready_at <= now).order_by(Order.ready_at).all():
             if current_user.id in (o.buyer_id, o.seller_id):
                 continue
             to_pickup = distance_km(current_user.area_key, o.seller.area_key)
             trip = distance_km(o.seller.area_key, o.drop_area)
             if to_pickup is not None and to_pickup <= radius:
-                jobs.append((o, to_pickup, trip))
+                waited = max(0, int((now - o.ready_at).total_seconds() // 60))
+                jobs.append((o, to_pickup, trip, riders.est_minutes((to_pickup or 0) + (trip or 0)), waited))
         jobs.sort(key=lambda j: j[1])
-    return render_template('rider/jobs.html', jobs=jobs, current=current, collecting=collecting,
-                           done_today=len(done_today), earned_today=earned_today,
+    mins = riders.online_minutes(current_user, now)
+    m = riders.money(current_user, now)
+    return render_template('rider/jobs.html', jobs=jobs, current=current, collecting=collecting, m=m,
+                           online_mins=mins, per_hour=round(m['today'] * 60 / mins / 100) * 100 if mins >= 30 else None,
+                           busy=riders.busy_now(current_user, now) if not jobs and not current and not collecting else [],
+                           hours=[(riders.hour_label(h), n) for h, n in riders.busy_hours(current_user, now)],
                            rating=current_user.rating('rider'))
 
 
 @bp.route('/online', methods=['POST'])
 @rider_required
 def online():
-    current_user.rider_online = not current_user.rider_online
+    riders.set_online(current_user, not current_user.rider_online)
     db.session.commit()
     return redirect(url_for('rider.jobs'))
 
@@ -126,7 +129,41 @@ def job(order_id):
 @bp.route('/earnings')
 @rider_required
 def earnings():
-    rows = Payout.query.filter_by(user_id=current_user.id, kind='rider').order_by(Payout.id.desc()).limit(50).all()
-    total = db.session.query(func.coalesce(func.sum(Payout.amount_paise), 0)).filter_by(
-        user_id=current_user.id, kind='rider').scalar()
-    return render_template('rider/earnings.html', rows=rows, total=total, rating=current_user.rating('rider'))
+    """Swiggy/Uber-style earnings: pick a period, see where each delivery's money is, then the UPI transfers."""
+    from ..models import PayoutBatch
+    period = request.args.get('period')
+    period = period if period in riders.PERIODS else 'week'
+    now = utcnow()
+    rows = riders.deliveries(current_user, period, now)
+    days = riders.last_7_days(current_user, now)
+    transfers = (PayoutBatch.query.filter_by(user_id=current_user.id).filter(PayoutBatch.status.in_(('sending', 'paid', 'failed')))
+                 .order_by(PayoutBatch.id.desc()).limit(20).all())
+    total = db.session.query(func.coalesce(func.sum(Order.delivery_fee_paise), 0)).filter(
+        Order.rider_id == current_user.id, Order.status.in_(riders.DONE)).scalar()
+    return render_template('rider/earnings.html', rows=rows, sums=riders.totals(rows), period=period,
+                           periods=riders.PERIODS, days=days, top=max([p for _, p in days] + [1]),
+                           transfers=transfers, total=total, perf=riders.performance(current_user, now))
+
+
+@bp.route('/upi', methods=['POST'])
+@rider_required
+def upi():
+    """A rider adds the UPI ID their fees go to. Once set it is changed only through support, so someone
+    who gets into the account can't redirect the money."""
+    from ..services import audit
+    from .seller import _names_match
+    if (current_user.upi_id or '').strip():
+        flash('To change your UPI ID, contact support.')
+        return redirect(url_for('rider.earnings'))
+    upi_id = (request.form.get('upi_id') or '').strip()[:80]
+    upi_name = (request.form.get('upi_name') or '').strip()[:80]
+    if '@' not in upi_id or not upi_name:
+        flash('Enter your UPI ID (like name@okbank) and the name it shows.')
+    elif not _names_match(upi_name, current_user.name):
+        flash('The UPI name must match your profile name exactly, so payouts reach the right person.')
+    else:
+        current_user.upi_id, current_user.upi_name = upi_id, upi_name
+        audit.log(current_user, 'rider_upi_set', current_user, after={'upi_id': upi_id, 'upi_name': upi_name})
+        db.session.commit()
+        flash('UPI ID saved. Your fees will go there.')
+    return redirect(url_for('rider.earnings'))

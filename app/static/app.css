@@ -466,3 +466,19 @@ dialog.bsheet::backdrop{background:rgba(0,0,0,.45)}
 .langlist button.on{color:var(--g,#12823f)}
 .langlist i{font-style:normal;font-weight:800}
 .langrow{display:flex;align-items:center;gap:10px;padding:12px 16px}
+/* Rider dashboard */
+.safety{display:flex;gap:8px;margin:10px 16px 0;flex-wrap:wrap}
+.safety a{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--card);box-shadow:var(--sh);font-weight:700;font-size:13px;color:var(--ink2)}
+.safety a svg{width:16px;height:16px}
+.safety a.sos{background:var(--rbg);color:var(--red);box-shadow:none}
+.card.money{display:block;color:inherit}
+.card.money .big{display:block;font-size:24px;font-weight:800;margin:2px 0}
+.card.money .mute{font-size:12.5px}
+.pipe{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pipe span{display:block;color:var(--mute);font-size:11.5px;font-weight:600}
+.pipe b{display:block;font-size:16px;font-weight:800}
+.pipe em{display:block;font-style:normal;color:var(--mute);font-size:11px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:110px;margin-top:10px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;gap:4px}
+.bars i{display:block;width:100%;max-width:34px;background:var(--g);border-radius:6px 6px 2px 2px;min-height:2px}
+.bars span{font-size:11px;color:var(--mute);font-weight:600}

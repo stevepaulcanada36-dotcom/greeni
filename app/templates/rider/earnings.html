@@ -1,11 +1,48 @@
-{% extends 'base.html' %}{% from 'macros.html' import icon with context %}
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
 {% block title %}{{ t('Earnings') }} · Greeni Rider{% endblock %}
 {% block header %}{% set partner_title = t('Earnings') %}{% set partner_sub = current_user.display_name %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
+{% if not (current_user.upi_id or '').strip() %}<form method="post" action="{{ url_for('rider.upi') }}" class="card">{{ csrf() }}<h2>{{ icon('wallet') }} {{ t('Where should we pay you?') }}</h2>
+<label for="upi_id">{{ t('UPI ID') }}</label><input id="upi_id" name="upi_id" placeholder="name@okbank" required maxlength="80">
+<label for="upi_name">{{ t('Name shown in your UPI app') }}</label><input id="upi_name" name="upi_name" required maxlength="80" value="{{ current_user.name }}">
+<p class="mute" style="font-size:12px">{{ t('It must match your profile name. To change it later, contact support.') }}</p>
+<button class="btn wide" style="margin-top:10px">{{ t('Save UPI ID') }}</button></form>
+{% else %}<p class="mute pad" style="font-size:12.5px">{{ t('Payouts to {upi}', upi=current_user.upi_id) }}</p>{% endif %}
+{% set names = {'today': 'Today', 'week': 'This week', 'month': 'This month'} %}
+<div class="chips">{% for p in periods %}<a class="chip {{ 'on' if p == period }}" href="{{ url_for('rider.earnings', period=p) }}">{{ t(names[p]) }}</a>{% endfor %}</div>
 <div class="stats">
-<div class="stat"><span>{{ t('Earned so far') }}</span><b>{{ rupees(total) }}</b></div>
-<div class="stat"><span>{{ t('Deliveries paid') }}</span><b>{{ rows|length }}</b></div>
-<div class="stat"><span>{{ t('Rating') }}</span><b>{{ rating[0] or '–' }}</b><span>{{ t('1 strike') if current_user.rider_strikes == 1 else t('{n} strikes', n=current_user.rider_strikes) }}</span></div>
+<div class="stat"><span>{{ t('Earned') }}</span><b>{{ rupees(sums.earned) }}</b><span>{{ t('1 delivery') if sums.count == 1 else t('{n} deliveries', n=sums.count) }}</span></div>
+<div class="stat"><span>{{ t('Paid to your UPI') }}</span><b>{{ rupees(sums.paid) }}</b></div>
+<div class="stat"><span>{{ t('Still to come') }}</span><b>{{ rupees(sums.window + sums.to_send + sums.sending + sums.failed + sums.held) }}</b></div>
 </div>
-<div class="card">{% for p in rows %}<div class="cartrow"><span class="avatar" style="width:38px;height:38px">{{ icon('bike') }}</span><div class="t"><b>{{ t('Order') }} GR{{ '%05d'|format(p.order_id) }}</b><div class="mute">{{ p.created_at|when }}</div></div><b>{{ rupees(p.amount_paise) }}</b></div>{% else %}<p class="mute">{{ t("No completed deliveries yet. Fees are paid when the buyer's check window ends.") }}</p>{% endfor %}</div>
+<div class="card"><h2>{{ t('Last 7 days') }}</h2>
+<div class="bars">{% for d, p in days %}<div title="{{ rupees(p) }}"><i style="height:{{ (100 * p // top) if p else 2 }}%"></i><span>{{ t(d.strftime('%a')) }}</span></div>{% endfor %}</div></div>
+<div class="card"><h2>{{ t('Deliveries') }}</h2>
+{% for r in rows %}{% set o = r.order %}<div class="cartrow"><span class="avatar" style="width:38px;height:38px">{{ icon('bike') }}</span>
+<div class="t"><b>{{ o.code }}</b> <span class="mute">· {{ o.delivered_at|when }}</span>
+<div class="mute">{{ area_name(o.seller.area_key) }} → {{ area_name(o.drop_area) }}{% if r.km is not none %} · {{ t('{n} km trip', n=r.km) }}{% endif %}{% if o.buyer_absent %} · {{ t('Buyer not home') }}{% endif %}</div>
+<div>{% if r.stage == 'window' %}<span class="tag m">{{ t('Check window until {when}', when=r.info|when) }}</span>
+{% elif r.stage == 'held' %}<span class="tag r">{{ t('Held: buyer complaint') }}</span>
+{% elif r.stage == 'sending' %}<span class="tag m">{{ t('Being sent') }}</span>
+{% elif r.stage == 'failed' %}<span class="tag r">{{ t('Transfer failed: we will send it again') }}</span>
+{% elif r.stage == 'paid' %}<span class="tag g">{{ t('Paid') }}{% if r.info %} · {{ t('ref') }} {{ r.info }}{% endif %}</span>
+{% else %}<span class="tag">{{ t('To be sent') }}</span>{% endif %}</div></div>
+<b>{{ rupees(r.fee) }}</b></div>
+{% else %}<p class="mute">{{ t('No deliveries in this period yet.') }}</p>{% endfor %}
+<p class="mute" style="font-size:12px;margin-top:8px">{{ t("You keep the whole delivery fee. It is held until the buyer's check window ends, then sent to your UPI.") }}</p></div>
+{% if transfers %}<div class="card"><h2>{{ icon('wallet') }} {{ t('UPI transfers') }}</h2>
+{% for b in transfers %}<div class="cartrow"><div class="t"><b>{{ rupees(b.amount_paise) }}</b><div class="mute">{{ (b.finished_at or b.created_at)|when }}{% if b.upi_id %} · {{ b.upi_id }}{% endif %}{% if b.reference %} · {{ t('ref') }} {{ b.reference }}{% endif %}</div></div>
+{% if b.status == 'paid' %}<span class="tag g">{{ t('Paid') }}</span>{% elif b.status == 'failed' %}<span class="tag r">{{ t('Failed') }}</span>{% else %}<span class="tag m">{{ t('Being sent') }}</span>{% endif %}</div>{% endfor %}
+</div>{% endif %}
+<div class="card"><h2>{{ icon('shield') }} {{ t('How you are doing (30 days)') }}</h2>
+<div class="stats" style="margin:8px 0 0">
+<div class="stat"><span>{{ t('Delivered') }}</span><b>{{ perf.delivered }}</b></div>
+<div class="stat"><span>{{ t('Completed') }}</span><b>{{ (perf.completion|string ~ '%') if perf.completion is not none else '–' }}</b>{% if perf.handed_on %}<span>{{ t('{n} handed to another rider', n=perf.handed_on) }}</span>{% endif %}</div>
+<div class="stat"><span>{{ t('Rating') }}</span><b>{{ perf.rating or '–' }}</b><span>{{ t('1 rating') if perf.ratings == 1 else t('{n} ratings', n=perf.ratings) }}</span></div>
+<div class="stat"><span>{{ t('Strikes') }}</span><b style="{{ 'color:var(--red)' if perf.strikes }}">{{ perf.strikes }} / {{ perf.strikes_max }}</b></div>
+</div>
+{% if perf.not_home %}<p class="mute" style="margin-top:8px">{{ t('1 buyer was not home. That is not a strike against you.') if perf.not_home == 1 else t('{n} buyers were not home. That is not a strike against you.', n=perf.not_home) }}</p>{% endif %}
+<p class="mute" style="font-size:12px;margin-top:8px">{{ t("Damage, no-shows or rudeness are strikes; three strikes and you're off the app. Riders never climb trees for Greeni.") }} {{ t('Think a strike is wrong? Tell support.') }} <a href="{{ url_for('support.home') }}">{{ t('Help') }}</a></p>
+</div>
+<p class="mute pad" style="font-size:12px">{{ t('Earned since you started: {amount}', amount=rupees(total)) }}</p>
 {% endblock %}

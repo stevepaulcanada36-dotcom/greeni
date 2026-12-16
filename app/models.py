@@ -706,6 +706,15 @@ class DeliveryWindow(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
+class RiderShift(db.Model):
+    """One stretch of time a rider was online, for "online today" and earnings per hour. Opened by going
+    online, closed by going offline (or by an admin taking them offline)."""
+    id = db.Column(db.Integer, primary_key=True)
+    rider_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    started_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    ended_at = db.Column(db.DateTime)
+
+
 class DemandRequest(db.Model):
     """A buyer asking for a sold-out flower for tomorrow morning (services/demand.py). The grower sees only
     totals and neighbourhood names, never who asked; the buyer is told once when it is back."""

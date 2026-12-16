@@ -23,7 +23,7 @@ def test_each_role_gets_its_own_dashboard(app, people):
     assert '1 new order to accept' in page
     r = client_for(app, p['rider'])
     page = r.get('/ride/').data.decode()
-    assert 'Delivered today' in page and 'Earned today' in page
+    assert 'Earned today' in page and 'Online today' in page and 'In check window' in page
 
 
 def test_the_rider_dashboard_shows_the_delivery_in_hand_instead_of_jumping_away(app, people):

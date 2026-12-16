@@ -9,6 +9,7 @@ from ..models import AdminLog, Approval, Complaint, DeliveryIncident, Event, Lis
 from ..services.money import rupees
 from ..areas import area_name
 from ..services import audit, incidents, jobs, monitor
+from ..services import riders as rider_shifts
 from ..services import orders as flow
 from ..services import settings as cfg
 from ..services.notify import notify
@@ -118,7 +119,8 @@ def user_action(user_id):
         u.seller_review_note = reason
         notify(u, f'Please confirm your seller details again: {reason}', '/sell/start')
     elif action == 'suspend_rider':
-        u.rider_status, u.rider_online, u.rider_review_note = 'suspended', False, reason
+        u.rider_status, u.rider_review_note = 'suspended', reason
+        rider_shifts.set_online(u, False)
     elif action == 'restore_rider':
         u.rider_status = 'approved'
     elif action == 'suspend_seller':
@@ -128,7 +130,8 @@ def user_action(user_id):
     elif action == 'home_checked':
         u.home_checked = True
     elif action == 'ban':
-        u.is_banned, u.rider_online = True, False
+        u.is_banned = True
+        rider_shifts.set_online(u, False)
         if u.seller_status == 'active':
             u.seller_status = 'suspended'
     elif action == 'unban':
