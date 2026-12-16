@@ -231,6 +231,16 @@ def create_app(config_name=None):
         from .catalog import UNIT_SHORT
         return i18n.t(UNIT_SHORT.get(code, code))
 
+    @app.template_global('amount')
+    def amount(n, code):
+        """A quantity with its unit, read the way a grower says it: 50 of '100 g' is '5 kg', 3 is '300 g';
+        other units as '3 mulam', '12 pieces'."""
+        n = float(n or 0)
+        if code == 'g100':
+            grams = round(n * 100)
+            return f"{grams / 1000:g} {i18n.t('kg')}" if grams >= 1000 else f"{grams} {i18n.t('g')}"
+        return f'{n:g} {unit_short(code)}'
+
     @app.template_filter('ago')
     def ago(dt):
         from .models import utcnow

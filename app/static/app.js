@@ -210,3 +210,23 @@ document.addEventListener('click', function (e) {
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') document.querySelectorAll('details.langmenu[open]').forEach(function (d) { d.removeAttribute('open'); });
 });
+
+// "Share shop link" on the grower's home: the phone's share sheet (WhatsApp and so on), else copy the link.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-share]');
+  if (!b) return;
+  var url = b.getAttribute('data-share'), label = b.innerHTML;
+  var done = function () { b.textContent = T('Link copied'); setTimeout(function () { b.innerHTML = label; }, 2000); };
+  if (navigator.share) {
+    navigator.share({title: b.getAttribute('data-share-title') || '', text: b.getAttribute('data-share-text') || '', url: url}).catch(function () {});
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(done, function () { window.prompt(T('Copy your shop link'), url); });
+  } else {
+    window.prompt(T('Copy your shop link'), url);
+  }
+});
+
+// "Print or save as PDF" on the rider's weekly statement.
+document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-print]')) { e.preventDefault(); window.print(); }
+});

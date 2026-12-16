@@ -6,7 +6,7 @@
 <div class="card"><h2>{{ icon('receipt') }} {{ t('Weekly statement') }}</h2>
 <p><b>{{ current_user.display_name }}</b> · {{ t('Greeni rider') }}</p>
 <p class="mute">{{ t('{start} to {end} (India time)', start=date_short(st.monday) ~ ' ' ~ st.monday.year, end=date_short(st.sunday) ~ ' ' ~ st.sunday.year) }}</p>
-<div class="row noprint" style="gap:8px;margin-top:8px"><a class="tag" href="{{ url_for('rider.statement', week=prev.isoformat()) }}">← {{ t('Week before') }}</a>{% if next %}<a class="tag" href="{{ url_for('rider.statement', week=next.isoformat()) }}">{{ t('Week after') }} →</a>{% endif %}<a class="tag g" href="#" onclick="window.print();return false">{{ t('Print or save as PDF') }}</a></div></div>
+<div class="row noprint" style="gap:8px;margin-top:8px"><a class="tag" href="{{ url_for('rider.statement', week=prev.isoformat()) }}">← {{ t('Week before') }}</a>{% if next %}<a class="tag" href="{{ url_for('rider.statement', week=next.isoformat()) }}">{{ t('Week after') }} →</a>{% endif %}<a class="tag g" href="#" data-print>{{ t('Print or save as PDF') }}</a></div></div>
 <div class="stats">
 <div class="stat"><span>{{ t('Earned') }}</span><b>{{ rupees(st.sums.earned) }}</b><span>{{ t('1 delivery') if st.sums.count == 1 else t('{n} deliveries', n=st.sums.count) }}</span></div>
 <div class="stat"><span>{{ t('Online') }}</span><b>{{ t('{h} h {m} min', h=st.online_mins // 60, m=st.online_mins % 60) }}</b>{% if st.per_hour is not none %}<span>{{ t('{amount} per online hour', amount=rupees(st.per_hour)) }}</span>{% endif %}</div>

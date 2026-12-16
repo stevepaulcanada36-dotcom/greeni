@@ -156,11 +156,18 @@ def today():
     first_waiting = mine.filter(Order.status == 'placed').order_by(Order.paid_at).first()
     from ..services import settings as cfg
     accept_by = windows.accept_by(first_waiting, cfg.get('accept_minutes')) if first_waiting else None
+    from ..services import shopfront
+    shelf = shopfront.shelf(current_user)
+    cover = next((r['l'] for r in shelf if r['l'].photo and r['state'] in ('live', 'low')), None) \
+        or next((r['l'] for r in shelf if r['l'].photo), None)
+    shop_url = (url_for('buyer.shop', handle=current_user.shop_handle, _external=True) if current_user.shop_handle
+                else url_for('buyer.seller_page', user_id=current_user.id, _external=True))
     return render_template('seller/today.html', by_status=by_status, today_count=len(today_orders), sold=sold,
                            by_window=by_window, live=live, low=low, total=len(rows), owed=owed,
                            accept_by=accept_by, local_time=windows.local_time, asked=demand.for_seller(current_user),
                            followers=Follow.query.filter_by(seller_id=current_user.id).count(),
-                           rating=current_user.rating('seller'))
+                           rating=current_user.rating('seller'), shelf=shelf, best=shopfront.best_seller(shelf),
+                           sales=shopfront.sales(current_user), cover=cover, shop_url=shop_url)
 
 
 @bp.route('/shop', methods=['GET', 'POST'])

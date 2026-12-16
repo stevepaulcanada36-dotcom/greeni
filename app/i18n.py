@@ -29,7 +29,7 @@ COOKIE = 'lang'
 JS_STRINGS = ('One less', 'One more', 'ADD', '1 item', '{n} items', 'View cart', 'From {shop}',
               'Your cart has items from {old}. Start a new cart with {new}? One grower per order keeps it to one pickup.',
               'Auto', 'On', 'Off', 'Get started', 'Next', 'Alerts blocked in browser settings', 'Phone alerts on',
-              'Could not turn on alerts')
+              'Could not turn on alerts', 'Link copied', 'Copy your shop link')
 
 CATALOGUES = {'ta': {}, 'hi': {}}   # filled by load() from i18n_ta.py and i18n_hi.py
 
