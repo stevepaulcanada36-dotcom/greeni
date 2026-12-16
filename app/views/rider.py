@@ -1,8 +1,11 @@
 """Rider side: apply, go online, take a job, weigh at pickup, deliver with the code."""
+from datetime import timedelta
+from urllib.parse import quote_plus
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
-from ..areas import distance_km
+from ..areas import AREAS, area_name, distance_km
 from ..models import Order, Rating, db, utcnow
 from ..services import incidents
 from ..services import orders as flow
@@ -48,14 +51,16 @@ def jobs():
             trip = distance_km(o.seller.area_key, o.drop_area)
             if to_pickup is not None and to_pickup <= radius:
                 waited = max(0, int((now - o.ready_at).total_seconds() // 60))
-                jobs.append((o, to_pickup, trip, riders.est_minutes((to_pickup or 0) + (trip or 0)), waited))
+                jobs.append((o, to_pickup, trip, riders.est_range((to_pickup or 0) + (trip or 0)), waited))
         jobs.sort(key=lambda j: j[1])
     mins = riders.online_minutes(current_user, now)
     m = riders.money(current_user, now)
     return render_template('rider/jobs.html', jobs=jobs, current=current, collecting=collecting, m=m,
                            online_mins=mins, per_hour=round(m['today'] * 60 / mins / 100) * 100 if mins >= 30 else None,
                            busy=riders.busy_now(current_user, now) if not jobs and not current and not collecting else [],
-                           hours=[(riders.hour_label(h), n) for h, n in riders.busy_hours(current_user, now)],
+                           hours={k: [(riders.hour_label(h), n) for h, n in v]
+                                  for k, v in riders.busy_hours(current_user, now).items() if v},
+                           weekend=(now + riders.IST).weekday() >= 5,
                            rating=current_user.rating('rider'))
 
 
@@ -122,12 +127,32 @@ def job(order_id):
             db.session.rollback()
             flash(str(e))
         return redirect(url_for('rider.job', order_id=o.id))
-    rated =Rating.query.filter_by(order_id=o.id, from_id=current_user.id).first() is not None
+    rated = Rating.query.filter_by(order_id=o.id, from_id=current_user.id).first() is not None
     return render_template('rider/job.html', o=o, rated=rated, fee=o.delivery_fee_paise,
                            incident=incidents.open_for(o), kinds=incidents.KINDS,
                            collecting=collecting if collecting and collecting.order_id == o.id else None,
                            wait_left=flow.absent_wait_left(o), max_tries=flow.MAX_CODE_TRIES,
-                           trip=distance_km(o.seller.area_key, o.drop_area))
+                           trip=distance_km(o.seller.area_key, o.drop_area), map_url=map_url(o))
+
+
+def map_url(o):
+    """A Google Maps link for where the rider is going next. Before pickup: the grower's neighbourhood only (the
+    rider calls via Greeni for the exact spot). After pickup: the buyer's street, the same text the rider
+    already sees. The link opens the rider's own maps app; Greeni sends nothing to Google itself."""
+    if o.status == 'rider':
+        key, street = o.seller.area_key, ''
+    elif o.status == 'picked':
+        key, street = o.drop_area, (o.address_note or '').rsplit(' · ', 1)[0].strip()
+    else:
+        return None
+    a = AREAS.get(key)
+    if street:
+        q = f'{street}, {area_name(key)}'
+    elif a:
+        q = f'{a[2]},{a[3]}'
+    else:
+        return None
+    return 'https://www.google.com/maps/search/?api=1&query=' + quote_plus(q)
 
 
 @bp.route('/earnings')
@@ -147,6 +172,26 @@ def earnings():
                            periods=riders.PERIODS, days=days, top=max([p for _, p in days] + [1]),
                            transfers=transfers, total=total, perf=riders.performance(current_user, now),
                            kinds=incidents.KINDS)
+
+
+@bp.route('/statement')
+@rider_required
+def statement():
+    """A week's statement, Monday to Sunday India time, to keep or show a lender. ?week=YYYY-MM-DD picks the
+    week holding that date; the default is this week."""
+    from datetime import date
+    now = utcnow()
+    today = (now + riders.IST).date()
+    try:
+        day = date.fromisoformat(request.args.get('week') or '')
+    except ValueError:
+        day = today
+    monday = riders.week_start(min(day, today))
+    st = riders.statement(current_user, monday, now)
+    prev = monday - timedelta(days=7)
+    nxt = monday + timedelta(days=7)
+    return render_template('rider/statement.html', st=st, kinds=incidents.KINDS, prev=prev,
+                           next=nxt if nxt <= today else None, generated=now)
 
 
 @bp.route('/upi', methods=['POST'])

@@ -6,7 +6,7 @@
 <p>{{ icon('phone') }} {{ config.SUPPORT_PHONE or t('Phone number coming soon') }}{% if config.SUPPORT_EMAIL %} · {{ config.SUPPORT_EMAIL }}{% endif %}</p>
 <p class="mute">{{ t('Grievance officer') }}: {{ config.GRIEVANCE_OFFICER or t('to be named before launch') }}{% if config.GRIEVANCE_EMAIL %}, {{ config.GRIEVANCE_EMAIL }}{% endif %}. {{ t('We acknowledge every request within 48 hours and resolve it within one month.') }} <a href="{{ url_for('support.legal', page='grievance') }}">{{ t('How grievances work') }}</a></p></div>
 <form method="post" class="card">{{ csrf() }}<h2>{{ t('Ask for help') }}</h2>
-<label for="category">{{ t('About') }}</label><select id="category" name="category">{% for k, v in categories.items() %}<option value="{{ k }}">{{ v|t }}</option>{% endfor %}</select>
+<label for="category">{{ t('About') }}</label><select id="category" name="category">{% for k, v in categories.items() %}<option value="{{ k }}" {{ 'selected' if pre_category == k }}>{{ v|t }}</option>{% endfor %}</select>
 {% if orders %}<label for="order_id">{{ t('Order (optional)') }}</label><select id="order_id" name="order_id"><option value="">{{ t('None') }}</option>{% for o in orders %}<option value="{{ o.id }}" {{ 'selected' if pre_order == o.id }}>{{ o.code }}, {{ o.seller.shop_name }}, {{ o.created_at|when }}</option>{% endfor %}</select>{% endif %}
 <label for="subject">{{ t('Subject') }}</label><input id="subject" name="subject" maxlength="120" required>
 <label for="body">{{ t('What happened') }}</label><textarea id="body" name="body" rows="4" maxlength="1000" required></textarea>

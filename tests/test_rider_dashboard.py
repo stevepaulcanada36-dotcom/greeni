@@ -62,7 +62,7 @@ def test_going_online_and_an_admin_suspension_open_and_close_shifts(app, people)
 
 def test_money_card_splits_fees_by_where_the_money_is(app, people):
     waiting = _order(people, 'delivered', fee=3000, delivered_ago=timedelta(minutes=30))
-    held = _order(people, 'disputed', fee=2500, delivered_ago=timedelta(hours=2))
+    held = _order(people, 'disputed', fee=2500, delivered_ago=timedelta(hours=2), buyer_absent=True)
     to_send = _order(people, 'settled', fee=4000, delivered_ago=timedelta(days=2))
     paid = _order(people, 'settled', fee=3500, delivered_ago=timedelta(days=3))
     db.session.add_all([
@@ -87,7 +87,7 @@ def test_dashboard_shows_money_time_estimates_and_safety(app, people):
     login(c, people['rider'].phone)
     page = c.get('/ride/').get_data(as_text=True)
     assert 'tel:112' in page and 'Earned today' in page and 'Online today' in page
-    assert 'ready 7 min ago' in page and 'Morning slot' in page and 'about ' in page
+    assert 'ready 7 min ago' in page and 'Morning slot' in page and ' min</span>' in page and '–' in page
     assert 'Add your UPI ID' in page
     assert 'Priya' not in page                   # no buyer name before the job is taken
 
@@ -100,12 +100,19 @@ def test_busy_areas_count_jobs_by_neighbourhood_only(app, people):
     db.session.commit()
     busy = riders.busy_now(r)
     assert busy == [('cbe-rs-puram', 2, busy[0][2])]
-    # Busy hours need at least two jobs in the same India hour.
-    at = riders.ist_day_start(utcnow(), days_back=1) + timedelta(hours=6, minutes=10)   # 6:10 am India
-    for _ in range(3):
-        _order(people, 'settled', delivered_ago=timedelta(days=1)).ready_at = at
-    db.session.commit()
-    assert (6, 3) in riders.busy_hours(r)
+    # A usual busy hour needs 3 jobs on at least 2 different days, and weekdays and weekends are apart.
+    def jobs_at(days_back, n):
+        at = riders.ist_day_start(utcnow(), days_back=days_back) + timedelta(hours=6, minutes=10)  # 6:10 am India
+        for _ in range(n):
+            _order(people, 'settled', delivered_ago=timedelta(days=1)).ready_at = at
+        db.session.commit()
+        return 'weekend' if (at + riders.IST).weekday() >= 5 else 'weekday'
+    kind = jobs_at(7, 3)
+    assert riders.busy_hours(r)[kind] == []          # one busy day is not "usually"
+    assert jobs_at(14, 1) == kind                    # the same weekday, two weeks back
+    assert (6, 4) in riders.busy_hours(r)[kind]
+    other = 'weekday' if kind == 'weekend' else 'weekend'
+    assert riders.busy_hours(r)[other] == []
     assert riders.hour_label(6) == '6–7 am' and riders.hour_label(11) == '11 am–12 pm' and riders.hour_label(23) == '11 pm–12 am'
 
 
@@ -282,3 +289,99 @@ def test_money_is_the_same_on_every_screen_when_the_rider_was_not_paid(app, peop
     c = app.test_client()
     login(c, r.phone)
     assert 'UPI payouts received this week' in c.get('/ride/').get_data(as_text=True)
+
+
+# ---- After the review: hold only what is disputed, map link, busy hours, weekly statement
+
+def test_a_flower_complaint_does_not_hold_the_rider_fee_but_a_not_home_dispute_does(app, people):
+    from app.services import orders as flow
+    from tests.test_orders import _delivered
+    r = people['rider']
+    flowers = _delivered(people)
+    flow.complain(flowers, people['buyer'], 'spoiled', 'soft', 'c.jpg', 15000)
+    absent = _delivered(people)
+    absent.buyer_absent = True
+    db.session.commit()
+    flow.complain(absent, people['buyer'], 'other', 'I was home all evening', None, 0)
+    assert flowers.status == absent.status == 'disputed'
+    told = Notification.query.filter_by(user_id=r.id).filter(Notification.text.like('%says they were home%')).one()
+    assert '/support?order=' in told.url and len(told.text) <= 200
+    m = riders.money(r)
+    assert m['held'] == absent.delivery_fee_paise                  # only the not-home dispute
+    assert m['waiting'] == flowers.delivery_fee_paise              # the flower one waits for the window as usual
+    rows = {x['order'].id: x for x in riders.deliveries(r, 'week')}
+    assert rows[flowers.id]['stage'] == 'window'
+    assert rows[absent.id]['stage'] == 'held' and rows[absent.id]['info']['why'] == 'The buyer says they were home'
+    # The window ends: the rider is paid for the flower complaint; the grower's share still waits for support.
+    flow.sweep(utcnow() + timedelta(hours=30))
+    db.session.expire_all()
+    assert Payout.query.filter_by(order_id=flowers.id, kind='rider').one().amount_paise == flowers.delivery_fee_paise
+    assert Payout.query.filter_by(order_id=flowers.id, kind='seller').count() == 0
+    assert Payout.query.filter_by(order_id=absent.id).count() == 0
+    assert riders.money(r)['to_send'] == flowers.delivery_fee_paise
+    c = app.test_client()
+    login(c, r.phone)
+    page = c.get('/ride/earnings').get_data(as_text=True)
+    assert 'The buyer says they were home' in page and 'Support decides by' in page
+    assert f'/support?order={absent.id}&amp;about=appeal' in page
+    help_page = c.get(f'/support?order={absent.id}&about=appeal').get_data(as_text=True)
+    assert f'<option value="{absent.id}" selected' in help_page and '<option value="appeal" selected' in help_page
+
+
+def test_map_link_shows_the_area_before_pickup_and_the_street_after(app, people):
+    from app.services import orders as flow
+    from tests.test_orders import make_paid
+    p = people
+    o = make_paid(p)
+    o.address_note = '14, 2nd Street · Call on arrival'
+    db.session.commit()
+    flow.accept(o, p['seller']); flow.mark_ready(o, p['seller']); flow.rider_accept(o, p['rider'])
+    c = app.test_client()
+    login(c, p['rider'].phone)
+    page = c.get(f'/ride/job/{o.id}').get_data(as_text=True)
+    assert 'Map to the area' in page and '2nd+Street' not in page and 'maps/search/?api=1&amp;query=11.' in page
+    flow.pickup(o, p['rider'], {o.items[0].id: 3}, 's.jpg', 'g.jpg', code=o.pickup_otp)
+    page = c.get(f'/ride/job/{o.id}').get_data(as_text=True)
+    assert 'Map to the buyer' in page and 'query=14%2C+2nd+Street%2C+Saibaba+Colony' in page
+    assert 'Call+on+arrival' not in page and 'rel="noopener noreferrer"' in page
+
+
+def test_estimate_is_a_range():
+    assert riders.est_range(0) == (5, 10)
+    lo, hi = riders.est_range(5)                 # about 25 minutes
+    assert lo < riders.est_minutes(5) < hi and lo % 5 == 0 and hi % 5 == 0
+
+
+def test_weekly_statement_adds_up_and_pages_by_week(app, people):
+    from app.models import PayoutBatch
+    r = people['rider']
+    now = utcnow()
+    monday = riders.week_start((now + riders.IST).date())
+    start = datetime.combine(monday, datetime.min.time()) - riders.IST
+    a = _order(people, 'settled', fee=3000)
+    b = _order(people, 'delivered', fee=2000)
+    old = _order(people, 'settled', fee=9900)
+    a.delivered_at, b.delivered_at, old.delivered_at = start + timedelta(minutes=5), start + timedelta(minutes=10), start - timedelta(hours=1)
+    b.complaint_deadline = now + timedelta(hours=5)
+    batch = PayoutBatch(user_id=r.id, amount_paise=3000, status='paid', upi_id='karthik@okaxis', reference='UTR777',
+                        started_by=people['admin'].id, finished_at=start + timedelta(minutes=20))
+    db.session.add(batch)
+    db.session.flush()
+    db.session.add(Payout(order_id=a.id, user_id=r.id, kind='rider', amount_paise=3000, status='paid',
+                          batch_id=batch.id, reference='UTR777', paid_at=batch.finished_at))
+    db.session.add(RiderShift(rider_id=r.id, started_at=start, ended_at=start + timedelta(hours=1)))
+    db.session.commit()
+    st = riders.statement(r, monday, max(now, start + timedelta(hours=2)))
+    assert st['sums']['earned'] == 5000 and st['sums']['count'] == 2          # last week's delivery is not in it
+    assert st['sums']['paid'] + st['sums']['window'] == 5000
+    assert st['received'] == 3000 and st['online_mins'] == 60 and st['per_hour'] == 5000
+    assert sum(p for _, p in st['days']) == 5000
+    c = app.test_client()
+    login(c, r.phone)
+    page = c.get('/ride/statement').get_data(as_text=True)
+    assert 'Weekly statement' in page and '₹50' in page and 'UTR777' in page and 'ka****' in page
+    assert 'Week after' not in page                                          # no future weeks
+    page = c.get(f'/ride/statement?week={(monday - timedelta(days=7)).isoformat()}').get_data(as_text=True)
+    assert '₹99' in page and 'Week after' in page
+    assert c.get('/ride/statement?week=nonsense').status_code == 200
+    assert 'Weekly statement' in c.get('/ride/earnings').get_data(as_text=True)

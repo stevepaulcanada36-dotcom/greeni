@@ -615,6 +615,9 @@ def complain(order, buyer, kind, note, photo, requested_paise, request_key=None)
         # The rider said no one answered; the buyer says otherwise. Never automatic: an admin reviews the calls.
         _move(order, 'delivered', 'disputed')
         _log(order, buyer, 'Buyer disputes being marked not home; an admin will review')
+        notify(order.rider, f'The buyer of {order.code} says they were home. Your {money.rupees(order.delivery_fee_paise or 0)} '
+                            f'fee is held until support decides, within 24 hours. Tell support your side from Help.',
+               f'/support?order={order.id}', channels=('app', 'sms'))
     elif earlier == 0 and 0 < requested <= cfg.get('auto_refund_limit') * 100:
         _refund_complaint(order, c, requested, buyer, 'Refunded automatically (first small complaint)')
         ticket.status, ticket.acknowledged_at, ticket.resolved_at = 'resolved', utcnow(), utcnow()
@@ -673,15 +676,40 @@ def settle(order, commit=True):
     complaint_refunds = sum(c.refund_paise for c in order.complaints)
     s = money.split(goods, order.delivery_fee_paise, order.paid_paise,
                     order.commission_pct, order.gateway_pct, complaint_refunds, order.discount_paise or 0)
+    rider_done = Payout.query.filter_by(order_id=order.id, kind='rider').first() is not None   # released early
     for kind, user_id in (('seller', order.seller_id), ('rider', order.rider_id),
                           ('platform', None), ('gateway', None)):
+        if kind == 'rider' and rider_done:
+            continue
         db.session.add(Payout(order_id=order.id, user_id=user_id, kind=kind, amount_paise=s[kind]))
     _log(order, None, f"Paid out: seller {money.rupees(s['seller'])}, rider {money.rupees(s['rider'])}")
     notify(order.seller, f"{money.rupees(s['seller'])} for {order.code} is on its way to your UPI.", '/sell/earnings')
-    notify(order.rider, f"{money.rupees(s['rider'])} delivery fee for {order.code} paid.", '/ride/earnings')
+    if not rider_done:
+        notify(order.rider, f"{money.rupees(s['rider'])} delivery fee for {order.code} paid.", '/ride/earnings')
     if commit:
         db.session.commit()
     return s
+
+
+def release_rider_fee(order, commit=True):
+    """A buyer's complaint about the flowers (spoiled, short weight, wrong item...) is refunded from the goods,
+    never from the delivery fee. So when the check window ends the rider is paid as usual, even while support
+    is still deciding the complaint. Only a dispute about the delivery itself (the buyer says they were home)
+    keeps the fee held. settle() later pays everyone else and skips the rider."""
+    if order.rider_id is None or order.buyer_absent:
+        return False
+    _lock(order)
+    if order.status != 'disputed' or order.buyer_absent or \
+            Payout.query.filter_by(order_id=order.id, kind='rider').first() is not None:
+        return False
+    fee = order.delivery_fee_paise or 0
+    db.session.add(Payout(order_id=order.id, user_id=order.rider_id, kind='rider', amount_paise=fee))
+    _log(order, None, f'Rider fee {money.rupees(fee)} released: the complaint is about the flowers, not the delivery')
+    notify(order.rider, f'{money.rupees(fee)} delivery fee for {order.code} paid. The buyer\'s complaint is about '
+                        f'the flowers, not your delivery.', '/ride/earnings')
+    if commit:
+        db.session.commit()
+    return True
 
 
 # 11. Rate both ways
@@ -741,6 +769,10 @@ def sweep(now=None):
     done += tell_riders_due(now)
     for o in Order.query.filter(Order.status == 'delivered', Order.complaint_deadline < now).all():
         done += _try(settle, o)
+    rider_paid = Payout.query.filter(Payout.order_id == Order.id, Payout.kind == 'rider').exists()
+    for o in Order.query.filter(Order.status == 'disputed', Order.complaint_deadline < now,
+                                Order.buyer_absent.isnot(True), Order.rider_id.isnot(None), ~rider_paid).all():
+        done += 1 if release_rider_fee(o) else 0
     done += refunds.process(now=now)       # retries refunds that couldn't go out at once
     from .support import escalate_overdue
     done += escalate_overdue(now)          # support requests past their 48-hour or one-month deadline

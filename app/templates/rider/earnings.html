@@ -23,14 +23,14 @@
 <div class="t"><b>{{ o.code }}</b> <span class="mute">· {{ o.delivered_at|when }}</span>
 <div class="mute">{{ area_name(o.seller.area_key) }} → {{ area_name(o.drop_area) }}{% if r.km is not none %} · {{ t('{n} km trip', n=r.km) }}{% endif %}{% if o.buyer_absent %} · {{ t('Buyer not home') }}{% endif %}</div>
 <div>{% if r.stage == 'window' %}<span class="tag m">{{ t('Check window until {when}', when=r.info|when) }}</span>
-{% elif r.stage == 'held' %}<span class="tag r">{{ t('Held: buyer complaint') }}</span>
+{% elif r.stage == 'held' %}<span class="tag r">{{ t('Held') }}: {{ t(r.info.why) }}.</span> <span class="mute">{{ t('Support decides by {when}.', when=r.info.by|when) }} <a href="{{ url_for('support.home', order=o.id, about='appeal') }}">{{ t('Tell support your side') }}</a></span>
 {% elif r.stage == 'sending' %}<span class="tag m">{{ t('Being sent') }}</span>
 {% elif r.stage == 'failed' %}<span class="tag r">{{ t('Transfer failed: we will send it again') }}</span>
 {% elif r.stage == 'paid' %}<span class="tag g">{{ t('Paid') }}{% if r.info %} · {{ t('ref') }} {{ r.info }}{% endif %}</span>
 {% else %}<span class="tag">{{ t('To be sent') }}</span>{% endif %}</div></div>
 <b>{{ rupees(r.fee) }}</b></div>
 {% else %}<p class="mute">{{ t('No deliveries in this period yet.') }}</p>{% endfor %}
-<p class="mute" style="font-size:12px;margin-top:8px">{{ t("You keep the whole delivery fee. It is held until the buyer's check window ends, then sent to your UPI.") }} {{ t('Per online hour = fees divided by your time online, waiting included; fuel is not taken off.') }}</p></div>
+<p class="mute" style="font-size:12px;margin-top:8px">{{ t("You keep the whole delivery fee. It is held until the buyer's check window ends, then sent to your UPI.") }} {{ t('A complaint about the flowers does not hold your fee; only a buyer saying they were home does.') }} {{ t('Per online hour = fees divided by your time online, waiting included; fuel is not taken off.') }}</p></div>
 {% if transfers %}<div class="card"><h2>{{ icon('wallet') }} {{ t('UPI transfers') }}</h2>
 {% for b in transfers %}<div class="cartrow"><div class="t"><b>{{ rupees(b.amount_paise) }}</b><div class="mute">{{ (b.finished_at or b.created_at)|when }}{% if b.upi_id %} · {{ b.upi_id|upi_mask }}{% endif %}{% if b.reference %} · {{ t('ref') }} {{ b.reference }}{% endif %}</div></div>
 {% if b.status == 'paid' %}<span class="tag g">{{ t('Paid') }}</span>{% elif b.status == 'failed' %}<span class="tag r">{{ t('Failed') }}</span>{% else %}<span class="tag m">{{ t('Being sent') }}</span>{% endif %}</div>{% endfor %}
@@ -44,8 +44,9 @@
 </div>
 {% if perf.handed_on %}<p class="mute" style="margin-top:8px">{{ t('1 delivery was handed to another rider. That counts against you only if support found you at fault.') if perf.handed_on == 1 else t('{n} deliveries were handed to another rider. That counts against you only if support found you at fault.', n=perf.handed_on) }}</p>{% endif %}
 {% if perf.not_home %}<p class="mute" style="margin-top:8px">{{ t('1 buyer was not home. That is not a strike against you.') if perf.not_home == 1 else t('{n} buyers were not home. That is not a strike against you.', n=perf.not_home) }}</p>{% endif %}
-{% if perf.strike_list %}<h3 style="margin:12px 0 4px">{{ t('Your strikes') }}</h3>{% for i in perf.strike_list %}<div class="cartrow"><div class="t"><b>{{ i.order.code }}</b> <span class="mute">· {{ (i.resolved_at or i.created_at)|when }}</span><div class="mute">{{ t(kinds.get(i.kind, i.kind)) }}{% if i.resolution_note %}: {{ i.resolution_note }}{% endif %}</div></div><a class="tag" href="{{ url_for('support.home') }}">{{ t('Appeal') }}</a></div>{% endfor %}{% endif %}
+{% if perf.strike_list %}<h3 style="margin:12px 0 4px">{{ t('Your strikes') }}</h3>{% for i in perf.strike_list %}<div class="cartrow"><div class="t"><b>{{ i.order.code }}</b> <span class="mute">· {{ (i.resolved_at or i.created_at)|when }}</span><div class="mute">{{ t(kinds.get(i.kind, i.kind)) }}{% if i.resolution_note %}: {{ i.resolution_note }}{% endif %}</div></div><a class="tag" href="{{ url_for('support.home', order=i.order_id, about='appeal') }}">{{ t('Appeal') }}</a></div>{% endfor %}{% endif %}
 <p class="mute" style="font-size:12px;margin-top:8px">{{ t('A strike is added only when support finds you at fault in a delivery problem, and you are told why. At 3 strikes your rider account is paused until someone from Greeni reviews it with you. Riders never climb trees for Greeni.') }} {{ t('Think a strike is wrong? Tell support.') }} <a href="{{ url_for('support.home') }}">{{ t('Help') }}</a></p>
 </div>
+<a class="card row" href="{{ url_for('rider.statement') }}">{{ icon('receipt') }}<span style="flex:1"><b>{{ t('Weekly statement') }}</b><span class="mute" style="display:block">{{ t('Every delivery, time online and UPI transfer for one week, to keep or print') }}</span></span>{{ icon('chev') }}</a>
 <p class="mute pad" style="font-size:12px">{{ t('Delivery fees since you started: {amount}', amount=rupees(total)) }}</p>
 {% endblock %}

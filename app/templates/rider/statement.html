@@ -1,0 +1,26 @@
+{% extends 'base.html' %}{% from 'macros.html' import icon with context %}
+{% block title %}{{ t('Weekly statement') }} · Greeni Rider{% endblock %}
+{% block head %}<style>@media print{header,nav,.noprint,.bottomnav{display:none!important}.card{break-inside:avoid;box-shadow:none;border:1px solid #ccc}}</style>{% endblock %}
+{% block header %}{% set back_url = url_for('rider.earnings') %}{% set back_title = t('Weekly statement') %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<div class="card"><h2>{{ icon('receipt') }} {{ t('Weekly statement') }}</h2>
+<p><b>{{ current_user.display_name }}</b> · {{ t('Greeni rider') }}</p>
+<p class="mute">{{ t('{start} to {end} (India time)', start=date_short(st.monday) ~ ' ' ~ st.monday.year, end=date_short(st.sunday) ~ ' ' ~ st.sunday.year) }}</p>
+<div class="row noprint" style="gap:8px;margin-top:8px"><a class="tag" href="{{ url_for('rider.statement', week=prev.isoformat()) }}">← {{ t('Week before') }}</a>{% if next %}<a class="tag" href="{{ url_for('rider.statement', week=next.isoformat()) }}">{{ t('Week after') }} →</a>{% endif %}<a class="tag g" href="#" onclick="window.print();return false">{{ t('Print or save as PDF') }}</a></div></div>
+<div class="stats">
+<div class="stat"><span>{{ t('Earned') }}</span><b>{{ rupees(st.sums.earned) }}</b><span>{{ t('1 delivery') if st.sums.count == 1 else t('{n} deliveries', n=st.sums.count) }}</span></div>
+<div class="stat"><span>{{ t('Online') }}</span><b>{{ t('{h} h {m} min', h=st.online_mins // 60, m=st.online_mins % 60) }}</b>{% if st.per_hour is not none %}<span>{{ t('{amount} per online hour', amount=rupees(st.per_hour)) }}</span>{% endif %}</div>
+<div class="stat"><span>{{ t('Received by UPI') }}</span><b>{{ rupees(st.received) }}</b><span>{{ t('1 transfer') if st.transfers|length == 1 else t('{n} transfers', n=st.transfers|length) }}</span></div>
+</div>
+<p class="mute pad" style="font-size:12px;margin-top:-4px">{{ t('Of what you earned this week: {window} in the check window, {held} on hold, {send} to be sent, {paid} paid.', window=rupees(st.sums.window), held=rupees(st.sums.held), send=rupees(st.sums.to_send + st.sums.sending + st.sums.failed), paid=rupees(st.sums.paid)) }} {{ t('About {n} km of trips.', n=st.km) }}</p>
+<div class="card"><h2>{{ t('By day') }}</h2>
+{% for d, p in st.days %}<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span style="flex:1">{{ t(d.strftime('%a')) }} {{ date_short(d) }}</span><b>{{ rupees(p) }}</b></div>{% endfor %}</div>
+<div class="card"><h2>{{ t('Deliveries') }}</h2>
+{% for r in st.rows|reverse %}{% set o = r.order %}<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1"><b>{{ o.code }}</b> <span class="mute">· {{ o.delivered_at|when }} · {{ area_name(o.seller.area_key) }} → {{ area_name(o.drop_area) }}</span><br>
+<span class="mute" style="font-size:12px">{% if r.stage == 'window' %}{{ t('Check window until {when}', when=r.info|when) }}{% elif r.stage == 'held' %}{{ t('Held') }}: {{ t(r.info.why) }}{% elif r.stage == 'sending' %}{{ t('Being sent') }}{% elif r.stage == 'failed' %}{{ t('Transfer failed: we will send it again') }}{% elif r.stage == 'paid' %}{{ t('Paid') }}{% if r.info %} · {{ t('ref') }} {{ r.info }}{% endif %}{% else %}{{ t('To be sent') }}{% endif %}</span></span><b>{{ rupees(r.fee) }}</b></div>
+{% else %}<p class="mute">{{ t('No deliveries in this week.') }}</p>{% endfor %}</div>
+{% if st.transfers %}<div class="card"><h2>{{ icon('wallet') }} {{ t('UPI transfers') }}</h2>
+{% for b in st.transfers %}<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1">{{ b.finished_at|when }}{% if b.upi_id %} · {{ b.upi_id|upi_mask }}{% endif %}{% if b.reference %} · {{ t('ref') }} {{ b.reference }}{% endif %}</span><b>{{ rupees(b.amount_paise) }}</b></div>{% endfor %}</div>{% endif %}
+{% if st.strikes %}<div class="card"><h2>{{ t('Strikes this week') }}</h2>{% for i in st.strikes %}<p><b>{{ i.order.code }}</b> · {{ t(kinds.get(i.kind, i.kind)) }}{% if i.resolution_note %}: {{ i.resolution_note }}{% endif %}</p>{% endfor %}</div>{% endif %}
+<p class="mute pad" style="font-size:12px">{{ t('You keep the whole delivery fee. Fuel and phone costs are not taken off. Made {when}.', when=generated|when) }}</p>
+{% endblock %}

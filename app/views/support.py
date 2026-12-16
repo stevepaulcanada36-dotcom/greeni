@@ -34,10 +34,17 @@ def home():
             db.session.rollback()
             flash(str(e))
     mine = Ticket.query.filter_by(user_id=current_user.id).order_by(Ticket.id.desc()).limit(30).all()
-    recent = Order.query.filter((Order.buyer_id == current_user.id) | (Order.seller_id == current_user.id)) \
+    recent = Order.query.filter((Order.buyer_id == current_user.id) | (Order.seller_id == current_user.id)
+                                | (Order.rider_id == current_user.id)) \
         .order_by(Order.id.desc()).limit(10).all()
+    pre_order = request.args.get('order', type=int)
+    if pre_order and pre_order not in {o.id for o in recent}:     # an older delivery a rider is appealing
+        o = db.session.get(Order, pre_order)
+        if o and current_user.id in (o.buyer_id, o.seller_id, o.rider_id):
+            recent.append(o)
+    about = request.args.get('about')
     return render_template('shared/support.html', mine=mine, orders=recent, categories=support.CATEGORIES,
-                           pre_order=request.args.get('order', type=int))
+                           pre_order=pre_order, pre_category=about if about in support.CATEGORIES else None)
 
 
 @bp.route('/support/<int:ticket_id>', methods=['GET', 'POST'])

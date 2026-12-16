@@ -102,11 +102,18 @@ def test_big_complaint_goes_to_admin(people):
     o = _delivered(p)
     c = flow.complain(o, p['buyer'], 'spoiled', '', 'c.jpg', 15000)
     assert c.status == 'open' and o.status == 'disputed'
-    assert flow.sweep(utcnow() + timedelta(hours=4)) == 0  # held while disputed
+    # The grower's share waits for the decision; the rider's fee doesn't, since a flower complaint never touches it.
+    assert flow.sweep(utcnow() + timedelta(hours=4)) == 1
+    assert o.status == 'disputed'
+    assert {x.kind for x in Payout.query.filter_by(order_id=o.id)} == {'rider'}
+    assert flow.sweep(utcnow() + timedelta(hours=5)) == 0      # released once
     flow.resolve(c, p['admin'], 0)
     assert c.status == 'rejected'
     flow.sweep(utcnow() + timedelta(hours=4))
     assert o.status == 'settled'
+    pays = Payout.query.filter_by(order_id=o.id).all()
+    assert sorted(x.kind for x in pays) == ['gateway', 'platform', 'rider', 'seller']
+    assert sum(x.amount_paise for x in pays) == o.paid_paise - o.refunded_paise
 
 
 def test_ratings_once_each_way(people):

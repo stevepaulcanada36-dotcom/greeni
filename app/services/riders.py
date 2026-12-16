@@ -15,6 +15,7 @@ from . import settings as cfg
 IST = timedelta(hours=5, minutes=30)
 SHIFT_CAP = timedelta(hours=12)      # a rider who forgot to go offline is not counted as online all night
 STRIKES_MAX = 3
+DECIDE_IN = timedelta(hours=24)     # support decides a complaint within a day (orders.complain)
 DONE = ('delivered', 'disputed', 'settled')
 PERIODS = ('today', 'week', 'month')
 
@@ -41,6 +42,15 @@ def period_start(period, now=None):
 def est_minutes(km):
     """Rough minutes for a job: handling at both ends, then 4 minutes a km on a scooter in town traffic."""
     return 5 + round((km or 0) * 4)
+
+
+def est_range(km):
+    """The estimate as a range, rounded to 5 minutes, so it doesn't look more exact than it is: traffic, a
+    grower still tying strings or a buyer on the third floor can each add minutes."""
+    m = est_minutes(km)
+    lo = max(5, 5 * int(m * 0.8 // 5))
+    hi = max(lo + 5, 5 * -int(-m * 1.3 // 5))
+    return lo, hi
 
 
 # Going online and offline
@@ -79,12 +89,12 @@ def ensure_shift(user, now=None):
     return changed
 
 
-def online_minutes(user, now=None):
-    """Minutes online since midnight India time, counting each shift at most 12 hours."""
+def online_minutes(user, now=None, start=None):
+    """Minutes online from `start` (default: midnight India time) to `now`, counting each shift at most 12 hours."""
     now = now or utcnow()
-    start = ist_day_start(now)
+    start = start or ist_day_start(now)
     total = timedelta()
-    for s in RiderShift.query.filter(RiderShift.rider_id == user.id,
+    for s in RiderShift.query.filter(RiderShift.rider_id == user.id, RiderShift.started_at < now,
                                      (RiderShift.ended_at.is_(None)) | (RiderShift.ended_at > start)).all():
         end = s.ended_at or min(now, s.started_at + SHIFT_CAP)
         span = min(end, now) - max(s.started_at, start)
@@ -99,12 +109,27 @@ def _fee(o, payout):
     return payout.amount_paise if payout is not None else (o.delivery_fee_paise or 0)
 
 
+def is_held(o, payout):
+    """Only a dispute about the delivery itself holds the rider's fee: the buyer says they were home when the
+    rider marked them not home. A complaint about the flowers (spoiled, short weight, wrong item) never changes
+    the fee, so it is paid when the check window ends as usual (orders.release_rider_fee)."""
+    return payout is None and o.status == 'disputed' and bool(o.buyer_absent)
+
+
+def hold_reason(o):
+    """What the rider is told about a hold: why, and when support will have decided."""
+    from ..models import Complaint
+    c = (Complaint.query.filter(Complaint.order_id == o.id, Complaint.status.in_(('open', 'deciding')))
+         .order_by(Complaint.id).first())
+    return {'why': 'The buyer says they were home', 'by': (c.created_at if c else o.delivered_at) + DECIDE_IN}
+
+
 def stage(o, payout):
-    """Where this delivery's money is: ('window', until) | ('held', None) | ('sending', None) |
+    """Where this delivery's money is: ('window', until) | ('held', {why, by}) | ('sending', None) |
     ('to_send', None) | ('failed', None) | ('paid', reference)."""
-    if o.status == 'disputed':
-        return 'held', None
-    if o.status == 'delivered':
+    if is_held(o, payout):
+        return 'held', hold_reason(o)
+    if payout is None and o.status in ('delivered', 'disputed'):
         return 'window', o.complaint_deadline
     if payout is None:
         return 'to_send', None
@@ -145,13 +170,13 @@ def money(user, now=None):
     done_today = Order.query.filter(Order.rider_id == user.id, Order.delivered_at >= today,
                                     Order.status.in_(DONE)).all()
     pays = _payouts([o.id for o in done_today])
-    waiting = Order.query.filter(Order.rider_id == user.id, Order.status == 'delivered').all()
-    held = db.session.query(func.coalesce(func.sum(Order.delivery_fee_paise), 0)).filter(
-        Order.rider_id == user.id, Order.status == 'disputed').scalar()
+    open_ = Order.query.filter(Order.rider_id == user.id, Order.status.in_(('delivered', 'disputed'))).all()
+    open_pays = _payouts([o.id for o in open_])
+    waiting = [o for o in open_ if o.id not in open_pays and not is_held(o, None)]
+    held = sum(o.delivery_fee_paise or 0 for o in open_ if is_held(o, open_pays.get(o.id)))
     to_send = db.session.query(func.coalesce(func.sum(Payout.amount_paise), 0)).filter(
         Payout.user_id == user.id, Payout.kind == 'rider', Payout.status.in_(('pending', 'failed'))).scalar()
-    paid_week = db.session.query(func.coalesce(func.sum(func.coalesce(Payout.sent_paise, Payout.amount_paise)), 0)).filter(
-        Payout.user_id == user.id, Payout.kind == 'rider', Payout.status == 'paid', Payout.paid_at >= week).scalar()
+    paid_week = received_between(user, week)
     deadlines = [o.complaint_deadline for o in waiting if o.complaint_deadline]
     return {
         'today': sum(_fee(o, pays.get(o.id)) for o in done_today),
@@ -165,12 +190,24 @@ def money(user, now=None):
     }
 
 
-def deliveries(user, period, now=None):
-    """One row per delivery in the period, newest first, with where its money is."""
+def received_between(user, start, end=None):
+    """Rider payouts that reached their UPI in this time, by the payout's paid time: the one meaning of "paid"
+    on the home page and the weekly statement."""
+    q = db.session.query(func.coalesce(func.sum(func.coalesce(Payout.sent_paise, Payout.amount_paise)), 0)).filter(
+        Payout.user_id == user.id, Payout.kind == 'rider', Payout.status == 'paid', Payout.paid_at >= start)
+    if end is not None:
+        q = q.filter(Payout.paid_at < end)
+    return q.scalar()
+
+
+def deliveries(user, period, now=None, start=None, end=None):
+    """One row per delivery in the period (or from start to end), newest first, with where its money is."""
     now = now or utcnow()
-    orders = (Order.query.filter(Order.rider_id == user.id, Order.delivered_at >= period_start(period, now),
-                                 Order.status.in_(DONE))
-              .order_by(Order.delivered_at.desc()).limit(200).all())
+    q = Order.query.filter(Order.rider_id == user.id, Order.delivered_at >= (start or period_start(period, now)),
+                           Order.status.in_(DONE))
+    if end is not None:
+        q = q.filter(Order.delivered_at < end)
+    orders = q.order_by(Order.delivered_at.desc()).limit(500).all()
     pays = _payouts([o.id for o in orders])
     rows = []
     for o in orders:
@@ -218,22 +255,29 @@ def busy_now(user, now=None):
     return sorted(((a, n, dist[a]) for a, n in counts.items()), key=lambda x: (-x[1], x[2]))[:5]
 
 
-def busy_hours(user, now=None, days=14):
-    """The India-time hours with the most jobs near the rider over the last two weeks: [(hour, count)]."""
+def busy_hours(user, now=None, days=28):
+    """The India-time hours with the most jobs near the rider over the last four weeks, split into weekdays
+    and weekends (Sunday mornings for temples and weddings are not Tuesday mornings): {'weekday': [(hour,
+    count)], 'weekend': [...]}, busiest first. An hour is shown only with at least 3 jobs on at least 2
+    different days, so one big order day doesn't make a 'usual' busy hour."""
     now = now or utcnow()
     radius = cfg.get('radius_km')
-    hours = Counter()
     from ..models import User
     rows = (db.session.query(Order.ready_at, User.area_key).join(User, User.id == Order.seller_id)
             .filter(Order.ready_at >= now - timedelta(days=days), Order.rider_id.isnot(None)).all())
-    near = {}
+    near, counts, dates = {}, {'weekday': Counter(), 'weekend': Counter()}, {}
     for at, area in rows:
         if area not in near:
             d = distance_km(user.area_key, area)
             near[area] = d is not None and d <= radius
-        if near[area]:
-            hours[(at + IST).hour] += 1
-    return [(h, n) for h, n in hours.most_common(3) if n >= 2]
+        if not near[area]:
+            continue
+        local = at + IST
+        kind = 'weekend' if local.weekday() >= 5 else 'weekday'
+        counts[kind][local.hour] += 1
+        dates.setdefault((kind, local.hour), set()).add(local.date())
+    return {kind: [(h, n) for h, n in c.most_common() if n >= 3 and len(dates[(kind, h)]) >= 2][:3]
+            for kind, c in counts.items()}
 
 
 def hour_label(h):
@@ -309,4 +353,38 @@ def performance(user, now=None, days=30):
         'rating': avg, 'ratings': n,
         'strikes': user.rider_strikes or 0, 'strikes_max': STRIKES_MAX,
         'strike_list': strike_list(user),
+    }
+
+
+# Weekly statement
+
+def week_start(day):
+    """The Monday of the week holding this India date."""
+    return day - timedelta(days=day.weekday())
+
+
+def statement(user, monday, now=None):
+    """One India week, Monday to Sunday: every delivery and where its money is, time online, transfers and
+    strikes. What a rider shows a lender or keeps for their own accounts."""
+    from ..models import PayoutBatch
+    now = now or utcnow()
+    start = datetime.combine(monday, datetime.min.time()) - IST
+    end = start + timedelta(days=7)
+    rows = deliveries(user, None, now, start=start, end=end)
+    mins = online_minutes(user, min(now, end), start=start) if start < now else 0
+    sums = totals(rows)
+    transfers = (PayoutBatch.query.filter(PayoutBatch.user_id == user.id, PayoutBatch.status == 'paid',
+                                          PayoutBatch.finished_at >= start, PayoutBatch.finished_at < end)
+                 .order_by(PayoutBatch.finished_at).all())
+    strikes = [i for i in strike_list(user, limit=50) if i.resolved_at and start <= i.resolved_at < end]
+    by_day = Counter()
+    for r in rows:
+        by_day[(r['order'].delivered_at + IST).date()] += r['fee']
+    return {
+        'monday': monday, 'sunday': monday + timedelta(days=6), 'rows': rows, 'sums': sums,
+        'days': [(monday + timedelta(days=i), by_day[monday + timedelta(days=i)]) for i in range(7)],
+        'online_mins': mins,
+        'per_hour': round(sums['earned'] * 60 / mins / 100) * 100 if mins >= 30 else None,
+        'transfers': transfers, 'received': received_between(user, start, end),
+        'strikes': strikes, 'km': round(sum(r['km'] or 0 for r in rows), 1),
     }

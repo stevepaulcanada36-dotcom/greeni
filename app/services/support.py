@@ -8,7 +8,8 @@ from .notify import notify
 ACK_HOURS = 48
 RESOLVE_DAYS = 30
 CATEGORIES = {'order_problem': 'Problem with an order', 'payment': 'Payment', 'refund': 'Refund',
-              'account': 'My account', 'grower': 'A grower', 'rider': 'A rider', 'other': 'Something else'}
+              'account': 'My account', 'grower': 'A grower', 'rider': 'A rider',
+              'appeal': 'Appeal a strike or a held fee', 'other': 'Something else'}
 
 
 class SupportError(Exception):

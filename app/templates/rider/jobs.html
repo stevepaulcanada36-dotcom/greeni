@@ -18,13 +18,13 @@
 <div><span>{{ t('To be sent to UPI') }}</span><b>{{ rupees(m.to_send) }}</b></div>
 <div><span>{{ t('UPI payouts received this week') }}</span><b>{{ rupees(m.paid_week) }}</b></div>
 </div>
-{% if m.held %}<p class="mute" style="margin:8px 0 0">{{ t('{amount} on hold while support checks a buyer complaint.', amount=rupees(m.held)) }}</p>{% endif %}
+{% if m.held %}<p class="mute" style="margin:8px 0 0">{{ t('{amount} on hold: a buyer says they were home. See why on Earnings.', amount=rupees(m.held)) }}</p>{% endif %}
 <span class="row" style="margin-top:8px;color:var(--g);font-weight:700">{{ t('See earnings') }} {{ icon('chev') }}</span></a>
 {% if m.no_upi %}<a class="alert" href="{{ url_for('rider.earnings') }}">{{ icon('wallet') }} {{ t('Add your UPI ID so we can pay you.') }}</a>{% endif %}
 {% if current or collecting %}{% elif current_user.rider_online %}<div class="sec pad"><h2>{{ t('Jobs near you') }}</h2></div>
 {% for o, to_pickup, trip, mins, waited in jobs %}
 <form method="post" action="{{ url_for('rider.job', order_id=o.id) }}" class="job">{{ csrf() }}
-<div class="row"><span class="price" style="font-size:22px">{{ rupees(o.delivery_fee_paise) }}</span><span class="mute">{{ t('earning') }}</span><span class="sp tag">{{ t('{n} km total', n=(to_pickup + trip)|round(1)) }}</span><span class="tag g">{{ t('about {n} min', n=mins) }}</span></div>
+<div class="row"><span class="price" style="font-size:22px">{{ rupees(o.delivery_fee_paise) }}</span><span class="mute">{{ t('earning') }}</span><span class="sp tag">{{ t('{n} km total', n=(to_pickup + trip)|round(1)) }}</span><span class="tag g" title="{{ t('Traffic and waiting can change this') }}">{{ t('{lo}–{hi} min', lo=mins[0], hi=mins[1]) }}</span></div>
 <div class="route"><div><b>{{ t('Pickup') }}</b> · {{ area_name(o.seller.area_key) }} <span class="mute">({{ t('{n} km away', n=to_pickup) }})</span></div><div><b>{{ t('Drop') }}</b> · {{ area_name(o.drop_area) }} <span class="mute">({{ t('{n} km trip', n=trip) }})</span></div></div>
 <p class="mute">{{ t('1 item') if o.items|length == 1 else t('{n} items', n=o.items|length) }} · {{ t('ready now') if waited < 1 else t('ready {n} min ago', n=waited) }}{% if o.slot in ('morning', 'evening') %} · <b>{{ t('Morning slot') if o.slot == 'morning' else t('Evening slot') }}</b>{% endif %}{% if not o.seller.home_checked %} · {{ t('first order from this grower: photograph their garden') }}{% endif %}</p>
 <button class="btn wide" name="action" value="take" style="margin-top:6px">{{ t('Accept job') }}</button>
@@ -35,6 +35,6 @@
 {% endif %}
 {% if busy or hours %}<div class="card"><h2>{{ icon('chart') }} {{ t('Where it is busy') }}</h2>
 {% if busy %}<p class="mute" style="margin:4px 0">{{ t('Jobs waiting for a rider now') }}</p>{% for a, n, km in busy %}<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1">{{ area_name(a) }} <span class="mute">· {{ t('{n} km away', n=km) }}</span></span><b>{{ n }}</b></div>{% endfor %}{% endif %}
-{% if hours %}<p class="mute" style="margin:10px 0 4px">{{ t('Usually busy near you (last 2 weeks)') }}</p><div class="chips" style="padding:0">{% for label, n in hours %}<span class="chip">{{ icon('clock') }} {{ label }}</span>{% endfor %}</div>{% endif %}
+{% for kind in (['weekend', 'weekday'] if weekend else ['weekday', 'weekend']) %}{% if hours.get(kind) %}<p class="mute" style="margin:10px 0 4px">{{ t('Usually busy near you on weekdays (last 4 weeks)') if kind == 'weekday' else t('Usually busy near you at weekends (last 4 weeks)') }}</p><div class="chips" style="padding:0">{% for label, n in hours[kind] %}<span class="chip">{{ icon('clock') }} {{ label }}</span>{% endfor %}</div>{% endif %}{% endfor %}
 </div>{% endif %}
 {% endblock %}
