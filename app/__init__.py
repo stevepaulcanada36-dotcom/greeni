@@ -213,6 +213,8 @@ def create_app(config_name=None):
         return i18n.t(USE_LABEL.get(key, key))
 
     app.add_template_filter(i18n.t, 't')
+    from .services.upi import masked as _upi_masked
+    app.add_template_filter(_upi_masked, 'upi_mask')
     app.add_template_filter(i18n.tx, 'tx')
 
     @app.template_global('js_strings')

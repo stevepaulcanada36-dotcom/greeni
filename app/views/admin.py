@@ -76,18 +76,18 @@ def user_action(user_id):
     need = {'approve_rider': 'approve_people', 'reject_rider': 'approve_people', 'approve_seller': 'approve_people',
             'reject_seller': 'approve_people', 'reverify_seller': 'approve_people', 'home_checked': 'approve_people',
             'suspend_rider': 'suspend_people', 'suspend_seller': 'suspend_people', 'restore_seller': 'suspend_people',
-            'restore_rider': 'suspend_people', 'ban': 'ban_users', 'unban': 'ban_users'}.get(action)
+            'restore_rider': 'suspend_people', 'remove_strike': 'suspend_people', 'ban': 'ban_users', 'unban': 'ban_users'}.get(action)
     if need is None:
         abort(400)
     if not current_user.can(need):
         abort(403)
-    fields = ('seller_status', 'rider_status', 'is_banned', 'home_checked', 'rider_online')
+    fields = ('seller_status', 'rider_status', 'is_banned', 'home_checked', 'rider_online', 'rider_strikes')
     before = {k: getattr(u, k) for k in fields}
     now = utcnow()
     if u.id == current_user.id and action in ('ban', 'suspend_seller', 'suspend_rider'):
         flash("You can't do that to yourself.")
         return redirect(request.referrer or url_for('admin.users'))
-    if action in ('reject_seller', 'reject_rider', 'suspend_seller', 'suspend_rider', 'ban', 'reverify_seller') and not reason:
+    if action in ('reject_seller', 'reject_rider', 'suspend_seller', 'suspend_rider', 'ban', 'reverify_seller', 'remove_strike') and not reason:
         flash('Give a reason. The person is told it, and it is kept in the log.')
         return redirect(request.referrer or url_for('admin.people'))
     if action == 'approve_rider':
@@ -123,6 +123,10 @@ def user_action(user_id):
         rider_shifts.set_online(u, False)
     elif action == 'restore_rider':
         u.rider_status = 'approved'
+        notify(u, 'Your rider account is active again. Go online to see jobs near you.', '/ride/')
+    elif action == 'remove_strike':
+        u.rider_strikes = max(0, (u.rider_strikes or 0) - 1)
+        notify(u, f'One strike was removed after your appeal: {reason}', '/ride/earnings')
     elif action == 'suspend_seller':
         u.seller_status, u.seller_review_note = 'suspended', reason
     elif action == 'restore_seller':

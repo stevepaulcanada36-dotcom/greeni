@@ -1,7 +1,6 @@
 """Rider side: apply, go online, take a job, weigh at pickup, deliver with the code."""
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user
-from sqlalchemy import func
 
 from ..areas import distance_km
 from ..models import Order, Rating, db, utcnow
@@ -38,6 +37,8 @@ def jobs():
     collecting = incidents.handover_for(current_user)
     radius = cfg.get('radius_km')
     now = utcnow()
+    if riders.ensure_shift(current_user, now):
+        db.session.commit()
     jobs = []
     if current_user.rider_online and not current and not collecting:
         for o in Order.query.filter(Order.status == 'ready', Order.ready_at <= now).order_by(Order.ready_at).all():
@@ -61,6 +62,9 @@ def jobs():
 @bp.route('/online', methods=['POST'])
 @rider_required
 def online():
+    if current_user.rider_online and (flow.rider_busy(current_user) or incidents.handover_for(current_user)):
+        flash('Finish your delivery before going offline. If you cannot, report a problem on the job.')
+        return redirect(url_for('rider.jobs'))
     riders.set_online(current_user, not current_user.rider_online)
     db.session.commit()
     return redirect(url_for('rider.jobs'))
@@ -138,11 +142,11 @@ def earnings():
     days = riders.last_7_days(current_user, now)
     transfers = (PayoutBatch.query.filter_by(user_id=current_user.id).filter(PayoutBatch.status.in_(('sending', 'paid', 'failed')))
                  .order_by(PayoutBatch.id.desc()).limit(20).all())
-    total = db.session.query(func.coalesce(func.sum(Order.delivery_fee_paise), 0)).filter(
-        Order.rider_id == current_user.id, Order.status.in_(riders.DONE)).scalar()
+    total = riders.lifetime(current_user)
     return render_template('rider/earnings.html', rows=rows, sums=riders.totals(rows), period=period,
                            periods=riders.PERIODS, days=days, top=max([p for _, p in days] + [1]),
-                           transfers=transfers, total=total, perf=riders.performance(current_user, now))
+                           transfers=transfers, total=total, perf=riders.performance(current_user, now),
+                           kinds=incidents.KINDS)
 
 
 @bp.route('/upi', methods=['POST'])
@@ -155,15 +159,19 @@ def upi():
     if (current_user.upi_id or '').strip():
         flash('To change your UPI ID, contact support.')
         return redirect(url_for('rider.earnings'))
-    upi_id = (request.form.get('upi_id') or '').strip()[:80]
+    from ..services import upi as upi_ids
+    from ..services.notify import notify
+    upi_id = upi_ids.clean(request.form.get('upi_id'))
     upi_name = (request.form.get('upi_name') or '').strip()[:80]
-    if '@' not in upi_id or not upi_name:
-        flash('Enter your UPI ID (like name@okbank) and the name it shows.')
+    if not upi_id or not upi_name:
+        flash('Enter your UPI ID (like name@okhdfcbank) and the name it shows.')
     elif not _names_match(upi_name, current_user.name):
         flash('The UPI name must match your profile name exactly, so payouts reach the right person.')
     else:
         current_user.upi_id, current_user.upi_name = upi_id, upi_name
         audit.log(current_user, 'rider_upi_set', current_user, after={'upi_id': upi_id, 'upi_name': upi_name})
+        notify(current_user, f'Your Greeni payouts will now go to {upi_ids.masked(upi_id)}. If this was not you, '
+                             f'contact support now.', '/ride/earnings', channels=('app', 'sms'))
         db.session.commit()
         flash('UPI ID saved. Your fees will go there.')
     return redirect(url_for('rider.earnings'))

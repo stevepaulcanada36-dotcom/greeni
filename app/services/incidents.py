@@ -148,6 +148,9 @@ def resolve(inc, staff, resolution, note, new_rider=None, new_address=None, ride
                f'/order/{order.id}', channels=('app', 'sms'))
         notify(order.seller, f'{order.code} was lost on the way. You are still paid for it.', '/sell/earnings')
 
+    if rider_at_fault:
+        from .riders import add_strike
+        add_strike(inc, staff)      # one incident, one strike: an incident is resolved once
     flow._commit_and_refund(order)
 
 

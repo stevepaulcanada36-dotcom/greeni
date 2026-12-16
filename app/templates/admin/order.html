@@ -25,7 +25,8 @@
 <select name="new_rider" aria-label="New rider"><option value="">Choose a free rider</option>{% for r in free_riders %}{% if r.id != o.rider_id %}<option value="{{ r.id }}">{{ r.display_name }}, {{ area_name(r.area_key) }}</option>{% endif %}{% endfor %}</select>
 <label class="check"><input type="radio" name="resolution" value="delivered"> Delivered: the buyer confirmed by phone they have the flowers</label>
 {% if current_user.can('refunds') %}<label class="check"><input type="radio" name="resolution" value="refund"> Lost or ruined: refund the buyer {{ rupees(o.refundable_paise) }} in full; the grower is still paid</label>
-<label class="check"><input type="checkbox" name="rider_at_fault" value="1"> The rider was at fault (no delivery fee)</label>{% endif %}
+{% endif %}
+<label class="check"><input type="checkbox" name="rider_at_fault" value="1"> The rider was at fault: one strike, with your note as the reason they see (and no delivery fee if the order is lost)</label>
 <button class="btn" style="margin-top:10px">Decide</button></form>{% endif %}
 </div>{% endfor %}
 {% if o.pickup_photo or o.home_photo %}<div class="card grid2">{% if o.pickup_photo %}<div><p class="mute">Scale at pickup</p><div class="item">{{ photo(o.pickup_photo, 'Scale') }}</div></div>{% endif %}{% if o.home_photo %}<div><p class="mute">Garden check</p><div class="item">{{ photo(o.home_photo, 'Garden') }}</div></div>{% endif %}</div>{% endif %}

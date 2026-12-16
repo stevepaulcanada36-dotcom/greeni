@@ -49,13 +49,34 @@ def set_online(user, on, now=None):
     """Switch a rider on or off and keep their shifts in step. The caller commits."""
     now = now or utcnow()
     user.rider_online = bool(on)
-    open_shift = (RiderShift.query.filter_by(rider_id=user.id, ended_at=None)
-                  .order_by(RiderShift.id.desc()).first())
-    if on and open_shift is None:
-        db.session.add(RiderShift(rider_id=user.id, started_at=now))
-    elif not on:
+    if on:
+        ensure_shift(user, now)
+    else:
         for s in RiderShift.query.filter_by(rider_id=user.id, ended_at=None).all():
             s.ended_at = min(now, s.started_at + SHIFT_CAP)
+
+
+def ensure_shift(user, now=None):
+    """An online rider always has one open shift that is younger than the cap. A shift left open past the cap
+    (the rider forgot to go offline) is closed at the cap and a new one starts now; a rider marked online with
+    no shift at all (from before shifts existed) gets one from now. Returns True if anything changed; the
+    caller commits."""
+    if not user.rider_online:
+        return False
+    now = now or utcnow()
+    changed = False
+    open_shifts = RiderShift.query.filter_by(rider_id=user.id, ended_at=None).order_by(RiderShift.id).all()
+    live = None
+    for s in open_shifts:
+        if s.started_at + SHIFT_CAP <= now or live is not None:
+            s.ended_at = min(now, s.started_at + SHIFT_CAP)
+            changed = True
+        else:
+            live = s
+    if live is None:
+        db.session.add(RiderShift(rider_id=user.id, started_at=now))
+        changed = True
+    return changed
 
 
 def online_minutes(user, now=None):
@@ -100,6 +121,20 @@ def _payouts(order_ids):
     if not order_ids:
         return {}
     return {p.order_id: p for p in Payout.query.filter(Payout.kind == 'rider', Payout.order_id.in_(order_ids)).all()}
+
+
+def _earned(user):
+    """(fee, ...) per finished delivery, the same amount everywhere: the rider payout once there is one (support
+    may have found the rider at fault: nothing), otherwise the delivery fee."""
+    fee = func.coalesce(Payout.amount_paise, Order.delivery_fee_paise, 0)
+    return (db.session.query(fee)
+            .select_from(Order)
+            .outerjoin(Payout, (Payout.order_id == Order.id) & (Payout.kind == 'rider'))
+            .filter(Order.rider_id == user.id, Order.status.in_(DONE)))
+
+
+def lifetime(user):
+    return sum(fee or 0 for (fee,) in _earned(user).all())
 
 
 def money(user, now=None):
@@ -160,8 +195,7 @@ def last_7_days(user, now=None):
     now = now or utcnow()
     start = ist_day_start(now, days_back=6)
     by_day = Counter()
-    for fee, at in db.session.query(Order.delivery_fee_paise, Order.delivered_at).filter(
-            Order.rider_id == user.id, Order.delivered_at >= start, Order.status.in_(DONE)).all():
+    for fee, at in _earned(user).add_columns(Order.delivered_at).filter(Order.delivered_at >= start).all():
         by_day[(at + IST).date()] += fee or 0
     first = (now + IST).date() - timedelta(days=6)
     return [(first + timedelta(days=i), by_day[first + timedelta(days=i)]) for i in range(7)]
@@ -213,9 +247,42 @@ def hour_label(h):
     return f'{a}–{b}'
 
 
+# Strikes
+
+def add_strike(inc, staff):
+    """Support found the rider at fault in a delivery problem: one strike for that incident, with the reason
+    told to the rider. At STRIKES_MAX the rider is paused (not removed) until a person reviews it. The caller
+    commits."""
+    from .notify import notify
+    from .orders import _alert_admins
+    rider = inc.from_rider
+    rider.rider_strikes = (rider.rider_strikes or 0) + 1
+    why = (inc.resolution_note or '')[:80]
+    notify(rider, f'Strike {rider.rider_strikes} of {STRIKES_MAX} on {inc.order.code}: support found you at fault '
+                  f'({why}). Think it is wrong? Appeal from Help.', '/ride/earnings', channels=('app', 'sms'))
+    if rider.rider_strikes >= STRIKES_MAX and rider.rider_status == 'approved':
+        rider.rider_status = 'suspended'
+        rider.rider_review_note = f'{STRIKES_MAX} strikes: paused until a review'
+        set_online(rider, False)
+        notify(rider, f'You have {STRIKES_MAX} strikes, so your rider account is paused until someone from Greeni '
+                      f'reviews it with you.', '/support', channels=('app', 'sms'))
+        _alert_admins(f'{rider.display_name} reached {STRIKES_MAX} strikes and is paused. Review them.',
+                      '/admin/users')
+
+
+def strike_list(user, limit=10):
+    """The incidents support found this rider at fault in, newest first: what the rider sees as each strike's reason."""
+    return (DeliveryIncident.query.filter(DeliveryIncident.from_rider_id == user.id,
+                                          DeliveryIncident.rider_at_fault.is_(True))
+            .order_by(DeliveryIncident.resolved_at.desc(), DeliveryIncident.id.desc()).limit(limit).all())
+
+
 # How they are doing
 
 def performance(user, now=None, days=30):
+    """Completion counts only failures the rider caused: a delivery problem support found them at fault in,
+    where they did not go on to deliver. Buyer not home, a grower's flowers refused at pickup, a handover after
+    a breakdown or accident, and cancellations are not counted against them."""
     now = now or utcnow()
     since = now - timedelta(days=days)
     delivered = Order.query.filter(Order.rider_id == user.id, Order.delivered_at >= since,
@@ -228,15 +295,18 @@ def performance(user, now=None, days=30):
                                               DeliveryIncident.to_rider_id != user.id).count()
     at_fault = DeliveryIncident.query.filter(DeliveryIncident.from_rider_id == user.id,
                                              DeliveryIncident.created_at >= since,
-                                             DeliveryIncident.rider_at_fault.is_(True)).count()
-    started = delivered + handed_on
+                                             DeliveryIncident.rider_at_fault.is_(True)).all()
+    failed = sum(1 for i in at_fault if not (i.order.rider_id == user.id and i.order.delivered_at))   # a lost order settles undelivered
+    jobs = delivered + failed
     avg, n = user.rating('rider')
     return {
         'delivered': delivered,
-        'completion': round(100 * delivered / started) if started else None,
+        'completion': round(100 * delivered / jobs) if jobs else None,
+        'jobs': jobs,
         'handed_on': handed_on,
-        'at_fault': at_fault,
+        'at_fault': len(at_fault),
         'not_home': not_home,
         'rating': avg, 'ratings': n,
         'strikes': user.rider_strikes or 0, 'strikes_max': STRIKES_MAX,
+        'strike_list': strike_list(user),
     }

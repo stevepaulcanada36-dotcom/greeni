@@ -12,11 +12,11 @@
 {% endif %}
 <a class="card money" href="{{ url_for('rider.earnings', period='today') }}">
 <div class="row" style="align-items:flex-start"><div style="flex:1"><span class="mute">{{ t('Earned today') }}</span><b class="big">{{ rupees(m.today) }}</b><span class="mute">{{ t('1 delivery') if m.today_count == 1 else t('{n} deliveries', n=m.today_count) }}{% if rating[0] %} · {{ icon('star') }} {{ rating[0] }}{% endif %}</span></div>
-<div style="text-align:right"><span class="mute">{{ t('Online today') }}</span><b class="big">{{ t('{h} h {m} min', h=online_mins // 60, m=online_mins % 60) }}</b>{% if per_hour is not none %}<span class="mute">{{ t('{amount} an hour', amount=rupees(per_hour)) }}</span>{% endif %}</div></div>
+<div style="text-align:right"><span class="mute">{{ t('Online today') }}</span><b class="big">{{ t('{h} h {m} min', h=online_mins // 60, m=online_mins % 60) }}</b>{% if per_hour is not none %}<span class="mute">{{ t('{amount} per online hour', amount=rupees(per_hour)) }}</span>{% endif %}</div></div>
 <div class="pipe">
 <div><span>{{ t('In check window') }}</span><b>{{ rupees(m.waiting) }}</b>{% if m.waiting_until %}<em>{{ t('first clears {when}', when=m.waiting_until|when) }}</em>{% endif %}</div>
 <div><span>{{ t('To be sent to UPI') }}</span><b>{{ rupees(m.to_send) }}</b></div>
-<div><span>{{ t('Paid this week') }}</span><b>{{ rupees(m.paid_week) }}</b></div>
+<div><span>{{ t('UPI payouts received this week') }}</span><b>{{ rupees(m.paid_week) }}</b></div>
 </div>
 {% if m.held %}<p class="mute" style="margin:8px 0 0">{{ t('{amount} on hold while support checks a buyer complaint.', amount=rupees(m.held)) }}</p>{% endif %}
 <span class="row" style="margin-top:8px;color:var(--g);font-weight:700">{{ t('See earnings') }} {{ icon('chev') }}</span></a>

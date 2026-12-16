@@ -2,7 +2,7 @@
 money by stage, time online, job time estimates, busy areas, earnings by period, performance, and UPI."""
 from datetime import datetime, timedelta
 
-from app.models import AdminLog, DeliveryIncident, Order, Payout, RiderShift, User, db, utcnow
+from app.models import AdminLog, DeliveryIncident, Notification, Order, Payout, RiderShift, User, db, utcnow
 from app.services import riders
 from tests.test_web import login
 
@@ -141,7 +141,15 @@ def test_performance_counts_handovers_and_not_home_fairly(app, people):
     r.rider_strikes = 1
     db.session.commit()
     p = riders.performance(r)
-    assert (p['delivered'], p['handed_on'], p['completion'], p['not_home'], p['strikes']) == (2, 1, 67, 1, 1)
+    # A handover after a breakdown and a buyer who was not home are not failures.
+    assert (p['delivered'], p['handed_on'], p['completion'], p['jobs'], p['not_home'], p['strikes']) == (2, 1, 100, 2, 1, 1)
+    # A problem support found the rider at fault in, and the rider never delivered: a failure.
+    lost = _order(people, 'settled')
+    db.session.add(DeliveryIncident(order_id=lost.id, kind='damaged', reported_by=r.id, from_rider_id=r.id,
+                                    rider_at_fault=True, status='resolved'))
+    db.session.commit()
+    p = riders.performance(r)
+    assert (p['completion'], p['jobs'], p['at_fault']) == (67, 3, 1)
 
 
 # ---- UPI
@@ -152,11 +160,125 @@ def test_a_rider_adds_a_upi_id_once_and_it_must_match_their_name(app, people):
     login(c, r.phone)
     c.post('/ride/upi', data={'upi_id': 'arun@okaxis', 'upi_name': 'Someone Else'})
     assert db.session.get(User, r.id).upi_id is None
-    c.post('/ride/upi', data={'upi_id': 'arun@okaxis', 'upi_name': 'arun'})
+    for typo in ('arun@', 'arun@ok.axis', '@okaxis', 'arun@1bank', 'arun.okaxis'):
+        c.post('/ride/upi', data={'upi_id': typo, 'upi_name': 'Arun'})
+        assert db.session.get(User, r.id).upi_id is None, typo
+    c.post('/ride/upi', data={'upi_id': ' Arun@OkAxis ', 'upi_name': 'arun'})
     db.session.expire_all()
     assert db.session.get(User, r.id).upi_id == 'arun@okaxis'
     assert AdminLog.query.filter_by(action='rider_upi_set').count() == 1
     c.post('/ride/upi', data={'upi_id': 'thief@ybl', 'upi_name': 'Arun'})       # can't be changed here
     db.session.expire_all()
     assert db.session.get(User, r.id).upi_id == 'arun@okaxis'
-    assert 'Payouts to arun@okaxis' in c.get('/ride/earnings').get_data(as_text=True)
+    page = c.get('/ride/earnings').get_data(as_text=True)
+    assert 'Payouts to ar***@okaxis' in page and 'arun@okaxis' not in page          # shown masked
+    assert Notification.query.filter(Notification.user_id == r.id,
+                                     Notification.text.contains('ar***@okaxis')).count() == 1   # told by app and SMS
+
+
+def test_upi_format_and_mask():
+    from app.services import upi
+    assert upi.clean('98765.43210@YBL') == '98765.43210@ybl' and upi.clean('a@b') is None
+    assert upi.masked('karthik@okhdfcbank') == 'ka*****@okhdfcbank' and upi.masked('ab@ybl') == 'ab***@ybl'
+
+
+# ---- Fixes from the detailed review
+
+def test_a_forgotten_or_missing_shift_restarts_when_the_rider_opens_the_app(app, people):
+    r = people['rider']                          # seeded online, with no shift at all
+    c = app.test_client()
+    login(c, r.phone)
+    c.get('/ride/')
+    assert RiderShift.query.filter_by(rider_id=r.id, ended_at=None).count() == 1
+    # Left online for 13 hours: the old shift is closed at 12 and a new one starts now.
+    s = RiderShift.query.filter_by(rider_id=r.id, ended_at=None).one()
+    s.started_at = utcnow() - timedelta(hours=13)
+    db.session.commit()
+    c.get('/ride/')
+    db.session.expire_all()
+    old = db.session.get(RiderShift, s.id)
+    assert old.ended_at == old.started_at + riders.SHIFT_CAP
+    fresh = RiderShift.query.filter_by(rider_id=r.id, ended_at=None).one()
+    assert utcnow() - fresh.started_at < timedelta(minutes=1)
+    # Going online again doesn't add a second open shift.
+    riders.set_online(r, True)
+    db.session.commit()
+    assert RiderShift.query.filter_by(rider_id=r.id, ended_at=None).count() == 1
+
+
+def test_no_going_offline_in_the_middle_of_a_delivery(app, people):
+    r = people['rider']
+    _order(people, 'picked')
+    c = app.test_client()
+    login(c, r.phone)
+    c.post('/ride/online')
+    db.session.expire_all()
+    assert db.session.get(User, r.id).rider_online is True
+
+
+def _incident(people, staff, note):
+    from app.services import incidents
+    o = _order(people, 'incident')
+    inc = DeliveryIncident(order_id=o.id, kind='damaged', note='dropped the bag', reported_by=people['rider'].id,
+                           from_rider_id=people['rider'].id)
+    db.session.add(inc)
+    db.session.commit()
+    incidents.resolve(inc, staff, 'continue', note, rider_at_fault=True)
+    o.status = 'settled'                       # finished, so the rider can be given the next one
+    db.session.commit()
+    return o
+
+
+def test_at_fault_adds_one_strike_with_its_reason_and_three_pause_the_rider(app, people):
+    r, admin = people['rider'], people['admin']
+    _incident(people, admin, 'Buyer showed crushed jasmine; rider admitted dropping it')
+    db.session.expire_all()
+    r = db.session.get(User, r.id)
+    assert r.rider_strikes == 1 and r.rider_status == 'approved'
+    assert Notification.query.filter(Notification.user_id == r.id, Notification.text.contains('Strike 1 of 3')).count() == 1
+    c = app.test_client()
+    login(c, r.phone)
+    page = c.get('/ride/earnings').get_data(as_text=True)
+    assert 'Your strikes' in page and 'crushed jasmine' in page and 'Appeal' in page
+    # Support decided without blaming the rider: no strike.
+    from app.services import incidents
+    o = _order(people, 'incident')
+    inc = DeliveryIncident(order_id=o.id, kind='breakdown', reported_by=r.id, from_rider_id=r.id)
+    db.session.add(inc)
+    db.session.commit()
+    incidents.resolve(inc, admin, 'continue', 'Puncture, carried on after fixing it')
+    o.status = 'settled'
+    db.session.commit()
+    db.session.expire_all()
+    assert db.session.get(User, r.id).rider_strikes == 1
+    _incident(people, admin, 'Second time: flowers left in the sun')
+    _incident(people, admin, 'Third time: rude to the buyer, call recorded')
+    db.session.expire_all()
+    r = db.session.get(User, r.id)
+    assert r.rider_strikes == 3 and r.rider_status == 'suspended' and not r.rider_online
+    assert RiderShift.query.filter_by(rider_id=r.id, ended_at=None).count() == 0
+    # An appeal upheld: the admin removes a strike and restores the rider.
+    a = app.test_client()
+    login(a, admin.phone)
+    a.post(f'/admin/user/{r.id}', data={'action': 'remove_strike', 'reason': 'Video showed the buyer was rude first'})
+    a.post(f'/admin/user/{r.id}', data={'action': 'restore_rider', 'reason': 'Appeal upheld'})
+    db.session.expire_all()
+    r = db.session.get(User, r.id)
+    assert r.rider_strikes == 2 and r.rider_status == 'approved'
+
+
+def test_money_is_the_same_on_every_screen_when_the_rider_was_not_paid(app, people):
+    """A lost order the rider was at fault for pays them nothing: the chart and lifetime total say so too."""
+    o = _order(people, 'settled', fee=3000, delivered_ago=timedelta(minutes=20))
+    db.session.add(Payout(order_id=o.id, user_id=people['rider'].id, kind='rider', amount_paise=0))
+    _order(people, 'settled', fee=2000, delivered_ago=timedelta(minutes=10))
+    db.session.commit()
+    r = people['rider']
+    assert riders.lifetime(r) == 2000
+    assert sum(p for _, p in riders.last_7_days(r)) == 2000
+    rows = riders.deliveries(r, 'week')
+    t = riders.totals(rows)
+    assert t['earned'] == 2000 == t['paid'] + t['window'] + t['held'] + t['to_send'] + t['sending'] + t['failed']
+    c = app.test_client()
+    login(c, r.phone)
+    assert 'UPI payouts received this week' in c.get('/ride/').get_data(as_text=True)
