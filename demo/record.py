@@ -252,7 +252,7 @@ def demo_scenes():
         r.tap(r.app.get_by_role('button', name='Continue'), 1.4)
         code = r.app.locator('.test').inner_text().split('is ')[-1].strip(' .')
         r.type(r.app.locator('#code'), code)
-        r.tap(r.app.locator('form button').first, 1.5)
+        r.tap(r.app.locator('form', has=r.app.locator('#code')).locator('button[type=submit], button:not([formaction])').first, 1.5)
 
     def home(r):
         r.wait(2.5)
@@ -371,14 +371,40 @@ def demo_scenes():
         r.type(r.app.locator('#otp'), code)
         r.tap(r.app.get_by_role('button', name='Complete delivery'), 2.5)
 
-    def earnings(r):
-        r.login('9000000001')
-        r.go('/sell/earnings')
-        r.wait(3)
-        r.scroll(300, 12, 0.06)
+    def ride_money(r):
+        r.go('/ride/earnings')
+        r.wait(2.5)
+        r.scroll(380, 14, 0.06)
+        r.wait(2.5)
+        r.tap(r.app.locator('a[href*="/ride/statement"]'), 2.5)
+        r.scroll(320, 12, 0.06)
         r.wait(2)
+
+    def shopfront(r):
+        r.login('9000000001')
         r.go('/sell/')
         r.wait(3)
+        r.page.frame('app').evaluate("document.querySelector('.kd-flow').scrollIntoView({block:'start'}); window.scrollBy(0,-70)")
+        r.wait(2.5)
+        r.page.frame('app').evaluate("document.querySelector('.kd-shelf').scrollIntoView({block:'center'})")
+        r.wait(1.5)
+        r.page.frame('app').evaluate("document.querySelector('.kd-shelf').scrollBy({left: 200, behavior: 'smooth'})")
+        r.wait(2)
+        r.go('/sell/earnings')
+        r.wait(2.5)
+        r.scroll(300, 12, 0.06)
+        r.wait(1.5)
+
+    def tamil(r):
+        r.login('9000000005')
+        r.go('/')
+        r.wait(1)
+        r.tap(r.app.locator('details.langmenu summary').first, 1.0)
+        r.tap(r.app.locator('details.langmenu button[lang=ta]').first, 2.5)
+        r.scroll(420, 14, 0.06)
+        r.wait(2)
+        r.tap(r.app.locator('details.langmenu summary').first, 0.8)
+        r.tap(r.app.locator('details.langmenu button[lang=en]').first, 1.0)
 
     def admin(r):
         r.login('9000000000')
@@ -393,7 +419,6 @@ def demo_scenes():
         r.wait(2.5)
 
     def dark(r):
-        r.login('9000000005')
         r.go('/profile')
         r.wait(1)
         r.tap(r.app.locator('.js-theme'), 1.0)
@@ -449,9 +474,10 @@ def demo_scenes():
          "Payment is simulated for this demo. The order is placed, and the buyer gets a four-digit code to share "
          "with the rider only when the flowers are in their hands.", pay),
         ('Grower', 'Accept, pack, call a rider',
-         'Lakshmi gets the order on her phone, accepts it and packs the flowers in a paper bag.',
-         "Now the grower's side. Lakshmi gets the order, accepts it, packs the jasmine in a paper bag, and "
-         "taps to call a rider.", grower),
+         'The order reaches Malli Mood, a terrace garden in RS Puram. Buyers only ever see the shop name.',
+         "Now the grower's side. The order reaches Malli Mood, a terrace garden shop in R S Puram. Buyers only "
+         "see the shop's name, never the grower's. They accept it, pack the jasmine in a paper bag, and tap to "
+         "call a rider.", grower),
         ('Rider', 'Weigh or count at pickup',
          'The rider checks the flowers, takes a photo and enters the grower\'s pickup code. The buyer pays only for what is there.',
          "A nearby rider accepts the job. At pickup, they weigh or count the flowers, take a photo, and enter "
@@ -460,14 +486,23 @@ def demo_scenes():
          'The rider keeps the whole delivery fee.',
          "At the door, the buyer reads out their code and the delivery is complete. The rider keeps the "
          "whole delivery fee.", deliver),
-        ('Grower', 'Paid to UPI after delivery',
-         'Growers see what they earn after Greeni\'s 20% commission, and manage today\'s flowers.',
-         "Growers see exactly what they earn after Greeni's twenty percent commission, paid to their UPI after "
-         "delivery. Listing today's flowers takes about a minute.", earnings),
+        ('Rider', 'Earnings, busy hours and a weekly statement',
+         'Riders see what is paid, what is waiting and why. A fee is held only if the buyer says no one came, and riders can appeal.',
+         "Riders see what they have been paid and what is still waiting. A fee is held only if the buyer says "
+         "nobody came, and the rider can appeal. The app shows the busiest hours, and a weekly statement they "
+         "can print.", ride_money),
+        ('Grower', 'My Poo Kadai: the shop at a glance',
+         'The grower home is their shop: open or closed, orders at each step, this week\'s sales and what is left on the shelf.',
+         "The grower's home screen is their own Poo Kadai. It shows whether the shop is open, each order step, "
+         "sales against last week, and what is left on the shelf, with the best seller marked. One tap shares "
+         "the shop link. Earnings are paid to UPI after delivery, after Greeni's twenty percent commission.", shopfront),
         ('Admin', 'Run the city from one screen',
          'Orders, money, growers to approve, coupons and their cost, and the FSSAI switches for vegetables and fruit.',
          "Admins run the city from one place: orders and money, growers and riders to approve, coupons and "
          "what they cost, and the switches that turn on vegetables and fruit once FSSAI registration is done.", admin),
+        ('Everyone', 'In Tamil, Hindi or English',
+         'Every screen is translated. Switch from the globe button at any time.',
+         "Every screen works in Tamil, Hindi or English. Switch at any time from the globe button.", tamil),
         ('Everyone', 'And it works in dark mode',
          'It follows the phone, or switch it on the Account page.',
          "And for late evening orders, the whole app works in dark mode.", dark),
