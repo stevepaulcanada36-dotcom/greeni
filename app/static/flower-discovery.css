@@ -1,8 +1,8 @@
 /* Purpose-led flower discovery. Kept separate so the existing partner and
    checkout screens remain visually unchanged. */
 .purpose-wrap{padding:14px 16px 0}
-.purpose-title{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.purpose-title h2{flex:1}
+.purpose-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-bottom:10px}
+.purpose-title h2{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .purpose-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:0 16px}
 .purpose-wrap .purpose-grid{padding:0}
 .purpose-card{min-height:104px;display:flex;align-items:center;gap:9px;padding:12px;border:1px solid rgba(25,45,30,.06);border-radius:16px;background:var(--card);box-shadow:var(--sh);overflow:hidden}
