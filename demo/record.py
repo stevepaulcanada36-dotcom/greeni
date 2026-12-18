@@ -696,13 +696,14 @@ def _assemble(kind, work, frames, clips, t0, t_end):
         filters.append(f'[{i + 1}:a]adelay={ms}|{ms},aresample=48000[a{i}]')
     mix = ''.join(f'[a{i}]' for i in range(len(clips)))
     filters.insert(0, '[0:v]fps=30,format=yuv420p[vout]')
-    filters.append(f'{mix}amix=inputs={len(clips)}:normalize=0,apad,atrim=0:{total:.3f}[aout]')
+    filters.append(f'{mix}amix=inputs={len(clips)}:normalize=0,apad,atrim=0:{total:.3f},'
+                   'pan=stereo|c0=c0|c1=c0,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[aout]')   # stereo, normal loudness: some players stay silent or very quiet on mono
 
     out = os.path.join(OUT, f'greeni-{kind}.mp4')
     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, *inputs,
            '-filter_complex', ';'.join(filters), '-map', '[vout]', '-map', '[aout]',
            '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',
-           '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-t', f'{total:.3f}', out]
+           '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', '-t', f'{total:.3f}', out]
     subprocess.run(cmd, check=True)
 
     # captions file to upload alongside the video
