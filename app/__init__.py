@@ -73,9 +73,9 @@ def create_app(config_name=None):
         # Timeouts and payouts, at most once a minute per process.
         if app.testing or time.time() - _last_sweep[0] < 60:
             return
-        _last_sweep[0] = time.time()
         if request.path.startswith(('/static/', '/healthz', '/internal/', '/webhooks/')):
-            return
+            return                  # before the stamp, or a health check would use up this minute's run
+        _last_sweep[0] = time.time()
         from .services.jobs import run_sweep
         try:
             run_sweep('request')

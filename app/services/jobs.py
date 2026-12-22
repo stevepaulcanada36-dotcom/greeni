@@ -17,6 +17,8 @@ def run_sweep(trigger):
     db.session.commit()
     run_id = run.id
     try:
+        from ..seed import renew_samples
+        renew_samples()             # demo only; first, so daily-flower orders find the flowers on sale
         changed = flow.sweep()
         error = None
     except Exception as e:      # recorded and logged; the next run tries again

@@ -4,7 +4,7 @@ import uuid
 from datetime import date, timedelta
 
 from flask import current_app
-from .models import Listing, User, db, utcnow
+from .models import Listing, User, db, india_today, utcnow
 
 # Launch is flowers and pooja leaves only (no FSSAI needed). Each item:
 # name, category, unit, price in rupees, quantity, colour (unused now that the seed has photos), uses.
@@ -148,6 +148,28 @@ def _name_sample_shops():
     return named
 
 
+LIVE_FOR = timedelta(days=2)
+
+
+def renew_samples(now=None):
+    """Demo only: put expired sample flowers back on sale, as seeded, so the demo never looks empty.
+    Touches only the sample growers' own sample items; a real server (codes sent by SMS) does nothing.
+    Each row is claimed by its old expiry, so two sweeps at once renew it once."""
+    if not current_app.config['OTP_DEV_MODE']:
+        return 0
+    now, today, renewed = now or utcnow(), india_today(), 0
+    for phone, _name, _area, items in SELLERS:
+        for i, (item, _cat, unit, price, qty, _colour, _uses) in enumerate(items):
+            renewed += Listing.query.filter(
+                Listing.seller_id.in_(db.select(User.id).where(User.phone == phone)),
+                Listing.item == item, Listing.unit == unit, Listing.expires_at <= now,
+            ).update({'in_stock': True, 'qty_available': qty, 'price_paise': price * 100,
+                      'harvest_date': today - timedelta(days=i % 2), 'expires_at': now + LIVE_FOR,
+                      'evening_from_paise': None, 'evening_at': None}, synchronize_session=False)
+    db.session.commit()
+    return renewed
+
+
 def seed():
     if User.query.filter_by(phone='9000000001').first():
         named = _name_sample_shops()
@@ -166,7 +188,7 @@ def seed():
                                    photo=_photo(PHOTOS.get(item, FALLBACK_PHOTO)), note='Picked at 6 am. No sprays.', uses=uses,
                                    flower_type=FACETS.get(item, (None, None))[0] if cat == 'flower' else None,
                                    colour=FACETS.get(item, (None, None))[1] if cat == 'flower' else None,
-                                   expires_at=utcnow() + timedelta(days=2)))
+                                   expires_at=utcnow() + LIVE_FOR))
     db.session.add(User(phone='9000000009', name='Arun (rider)', area_key='cbe-rs-puram', rider_status='approved',
                         rider_online=True, vehicle_note='Scooter', mode='ride'))
     db.session.add(User(phone='9000000019', name='Karthik (rider)', area_key='che-mylapore', rider_status='approved',
