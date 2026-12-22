@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="choose_photo">एक फ़ोटो जोड़ें</string>
+    <string name="no_app">इसे खोलने के लिए इस फ़ोन में कोई ऐप नहीं है।</string>
+    <string name="share">शेयर करें</string>
+    <string name="offline_title">Greeni से संपर्क नहीं हो पा रहा</string>
+    <string name="offline_text">अपना इंटरनेट कनेक्शन जाँचें। सर्वर शुरू होने में एक मिनट तक लग सकता है। यह पेज अपने आप कोशिश करता रहेगा।</string>
+    <string name="try_again">फिर कोशिश करें</string>
+</resources>

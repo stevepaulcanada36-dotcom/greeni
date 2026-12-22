@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Greeni</string>
+    <string name="choose_photo">Add a photo</string>
+    <string name="no_app">No app on this phone can open that.</string>
+    <string name="share">Share</string>
+    <string name="offline_title">Can\'t reach Greeni</string>
+    <string name="offline_text">Check your internet connection. The server may also be waking up, which takes up to a minute. This page keeps trying.</string>
+    <string name="try_again">Try again</string>
+</resources>

@@ -1,0 +1,54 @@
+plugins { id 'com.android.application' }
+
+def keyProps = new Properties()
+def keyFile = rootProject.file('keystore.properties')   // never committed; see README
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace 'com.greeni.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.greeni.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        def url = project.findProperty('greeniUrl') ?: 'https://greeni-demo.onrender.com'
+        buildConfigField 'String', 'BASE_URL', "\"${url}\""
+    }
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile rootProject.file(keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            // Test against a local copy: gradle assembleDebug -PgreeniDebugUrl=http://10.0.2.2:5000 (the emulator's name for this computer)
+            def dbg = project.findProperty('greeniDebugUrl')
+            if (dbg) buildConfigField 'String', 'BASE_URL', "\"${dbg}\""
+            applicationIdSuffix '.debug'
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+}

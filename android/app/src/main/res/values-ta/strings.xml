@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="choose_photo">ஒரு படம் சேர்க்கவும்</string>
+    <string name="no_app">இதைத் திறக்க இந்த ஃபோனில் ஆப் இல்லை.</string>
+    <string name="share">பகிர்</string>
+    <string name="offline_title">Greeni-ஐ அணுக முடியவில்லை</string>
+    <string name="offline_text">உங்கள் இணைய இணைப்பைச் சரிபார்க்கவும். சர்வர் தொடங்க ஒரு நிமிடம் வரை ஆகலாம். இந்தப் பக்கம் தானாகவே மீண்டும் முயலும்.</string>
+    <string name="try_again">மீண்டும் முயலவும்</string>
+</resources>

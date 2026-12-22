@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: plain http to this computer's local Greeni (10.0.2.2 from the emulator). Release stays https-only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:networkSecurityConfig="@xml/debug_network" android:usesCleartextTraffic="true" tools:replace="android:usesCleartextTraffic" />
+</manifest>
