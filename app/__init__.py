@@ -231,6 +231,16 @@ def create_app(config_name=None):
         from .catalog import UNIT_SHORT
         return i18n.t(UNIT_SHORT.get(code, code))
 
+    @app.template_global('fresh_check')
+    def fresh_check(listing):
+        from .services import freshness
+        return freshness.current(listing)
+
+    @app.context_processor
+    def freshness_words():
+        from .services import freshness as f
+        return {'VERDICT': f.VERDICT_LABEL, 'PICKED': f.PICKED_LABEL, 'KEPT': f.KEPT_LABEL}
+
     @app.template_global('amount')
     def amount(n, code):
         """A quantity with its unit, read the way a grower says it: 50 of '100 g' is '5 kg', 3 is '300 g';
@@ -286,6 +296,9 @@ def create_app(config_name=None):
         from .schema import ensure_schema
         ensure_schema()
         click.echo('Tables ready.')
+        if app.config['FRESHNESS_AI']:
+            from .services import vision
+            click.echo('Freshness model ready.' if vision.fetch() else 'No freshness model: photos will be stamped, not judged.')
 
     @app.route('/sw.js')
     def service_worker():
@@ -349,6 +362,9 @@ def create_app(config_name=None):
         from .seed import seed
         ensure_schema()
         click.echo(seed())
+        if app.config['FRESHNESS_AI']:
+            from .services import vision
+            click.echo('Freshness model ready.' if vision.fetch() else 'No freshness model: photos will be stamped, not judged.')
 
     # Tests build tables straight from the models. Development upgrades on start so `flask run` just works.
     # Production upgrades in the build step (`flask init-db` or `flask seed-demo`), never at start-up.

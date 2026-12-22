@@ -53,6 +53,10 @@ def problems(now=None):
     last = JobRun.query.filter(JobRun.error.is_(None), JobRun.finished_at.isnot(None)).order_by(JobRun.id.desc()).first()
     if current_app.config.get('SWEEP_TOKEN') and (not last or last.started_at < now - timedelta(minutes=20)):
         add('error', 'Timers have not run for 20 minutes: check the scheduler.', '/admin/')
+    if current_app.config['FRESHNESS_AI']:
+        from . import vision
+        if not vision.available():
+            add('warning', 'The freshness AI model is missing: live photos are stamped but not judged. Run `flask init-db`.', '/admin/')
     failing = JobRun.query.order_by(JobRun.id.desc()).limit(3).all()
     if len(failing) == 3 and all(r.error for r in failing):
         add('error', f'The last 3 timer runs failed: {failing[0].error[:120]}', '/admin/')

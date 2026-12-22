@@ -7,7 +7,8 @@ services:
     plan: starter            # the free plan sleeps after 15 minutes
     region: singapore
     buildCommand: pip install -r requirements.txt && flask --app run init-db
-    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    # One worker: the freshness AI takes about 140 MB in each, and Starter has 512 MB. Add workers on a bigger plan.
+    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120
     healthCheckPath: /healthz
     envVars:
       - key: PYTHON_VERSION

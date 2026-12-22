@@ -116,6 +116,25 @@ def _seed_posts(buyer):
     db.session.add(Follow(follower_id=buyer.id, seller_id=first.id))
 
 
+# What the AI said about these sample photos (vision.VERSION, December 2026), so the demo can show the feature
+# without pretending anyone took a live photo: buyers see "Demo sample, not a live photo".
+SAMPLE_CHECKS = {'Jasmine (malli)': (-3.54, 'h2', 'cloth'), 'Marigold (samanthi)': (-2.31, 'h6', 'shade'),
+                 'Rose (nattu)': (-2.2, 'h6', 'water'), 'Hibiscus (sembaruthi)': (-3.89, 'plant', 'plant'),
+                 'Chrysanthemum (sevanthi)': (-3.59, 'h6', 'shade'), 'Mullai': (-4.8, 'h2', 'cloth'),
+                 'Jasmine (Madurai malli)': (-3.54, 'h2', 'cloth'), 'Marigold (orange)': (-4.08, 'h12', 'shade'),
+                 'Rose (paneer)': (-1.97, 'h6', 'water')}
+
+
+def _seed_checks():
+    from .models import FreshnessCheck
+    from .services.vision import VERSION
+    for item, (score, picked, kept) in SAMPLE_CHECKS.items():
+        l = Listing.query.filter_by(item=item).first()
+        db.session.add(FreshnessCheck(listing_id=l.id, seller_id=l.seller_id, token=uuid.uuid4().hex, item=item,
+                                      captured_at=utcnow(), photo=l.photo, picked=picked, kept=kept,
+                                      verdict='fresh', score=score, model=VERSION, sample=True))
+
+
 def _seed_extras(buyer):
     from .models import Address, Promo
     for code, title, kind, value, max_off, min_order, first in (
@@ -202,6 +221,7 @@ def seed():
                            note='7, Kutchery Road, near Kapaleeshwarar temple', is_default=True))
     _seed_posts(buyer)
     _seed_extras(buyer)
+    _seed_checks()
     db.session.commit()
     return ('Sample data added. Coimbatore: buyer 9000000005, growers 9000000001-4, rider 9000000009. '
             'Chennai: buyer 9000000015, growers 9000000011-13, rider 9000000019. '

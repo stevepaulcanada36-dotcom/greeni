@@ -18,6 +18,7 @@ LIMITS = {
     'complaint': (5, 24 * 60),      # complaints per buyer per day
     'ticket': (10, 24 * 60),        # support requests per person per day
     'upload': (60, 60),             # photos per person per hour
+    'freshness': (30, 60),          # live freshness checks started per grower per hour
     'order': (20, 60),              # orders placed per buyer per hour
     'apply': (5, 24 * 60),          # seller applications per person per day
     'chat': (30, 10),               # chat messages per person per 10 minutes

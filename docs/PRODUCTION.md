@@ -61,7 +61,7 @@ rules and how ranking works (`docs/COMPLIANCE.md`). What it can't do for you:
 
 | # | What | Status | Rough cost |
 |---|------|--------|-----------|
-| C1 | **Web service on a paid plan** (Starter or above; free sleeps after 15 minutes). `render.yaml` runs 2 gunicorn workers × 4 threads, health check `/healthz` (also checks the database). | Code ready | About $7 (₹600) a month |
+| C1 | **Web service on a paid plan** (Starter or above; free sleeps after 15 minutes). `render.yaml` runs 1 gunicorn worker × 8 threads (the freshness AI needs the memory), health check `/healthz` (also checks the database). | Code ready | About $7 (₹600) a month |
 | C2 | **Paid Postgres with backups.** Free Postgres expires after 30 days and has no backups. **Test one restore** before launch. | Owner | From about $6 (₹500) a month; more for point-in-time recovery |
 | C3 | **The sweep** (timeouts, unpaid orders, daily flowers, payouts, retention) every 5 minutes: `.github/workflows/sweep.yml` calls `/internal/sweep` with `SWEEP_TOKEN`. GitHub's scheduler can run late; page visits run it too, at most once a minute. For launch, consider a Render cron job instead. | Code ready | Free (GitHub) or about $1+ (Render cron) |
 | C4 | **Staging**: keep `greeni-demo` as the test copy (own database, `OTP_DEV_MODE=true`, test payments). Deploy there first, then production. Never point the demo at the live database. | Partly (demo exists) | Free–$7 |

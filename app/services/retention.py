@@ -1,6 +1,7 @@
 """Deleting what the privacy page says we keep only for a while.
 
-Sign-in codes: 1 day. Complaint photos: 1 year after the complaint. The complaint, refund and order records stay
+Sign-in codes: 1 day. Complaint photos: 1 year after the complaint. Live freshness photos: 30 days, or
+1 year when an order was placed on them. The complaint, refund and order records stay
 (tax and consumer law need them for years); only the photo goes. Safe to run again and again: a photo whose file
 could not be deleted keeps its reference, so the next run retries it.
 """
@@ -44,6 +45,15 @@ def run(now=None, limit=200):
                 log.exception('Could not delete complaint photo %s; will retry', name)
                 continue
         c.photo = None
+        photos += 1
+    from .freshness import clean_up
+    for f in clean_up(now, limit):
+        try:
+            storage.delete(f.photo)
+        except Exception:  # noqa: BLE001
+            log.exception('Could not delete freshness photo %s; will retry', f.photo)
+            continue
+        f.photo = None
         photos += 1
     db.session.commit()
     return codes, photos

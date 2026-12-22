@@ -187,6 +187,7 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
         if not listing.is_live:
             raise FlowError(f'{listing.item} is sold out.')
         from ..catalog import on_step, unit_step
+        from . import freshness
         if not isinstance(qty, (int, float)) or not on_step(qty, listing.unit):
             raise FlowError(f'{listing.item} is sold in steps of {unit_step(listing.unit):g} {listing.unit}.')
         if qty <= 0 or qty > listing.qty_available:
@@ -196,7 +197,8 @@ def create(buyer, lines, slot, drop_area, address_note, min_paise=None, promo_co
             price += listing.extra_paise or 0
             name = f'{listing.item} · {listing.extra_name}'[:60]
         total += round(price * qty)
-        order.items.append(OrderItem(listing=listing, item=name, unit=listing.unit, price_paise=price, qty=qty))
+        order.items.append(OrderItem(listing=listing, item=name, unit=listing.unit, price_paise=price, qty=qty,
+                                     freshness_check=freshness.current(listing)))
     floor = cfg.get('min_order') * 100 if min_paise is None else min_paise
     if total < floor:
         raise FlowError(f"Minimum order is {money.rupees(floor)} before delivery.")

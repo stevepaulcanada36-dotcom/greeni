@@ -1,7 +1,7 @@
 """Seller side: UPI set-up, listings with in-stock toggle, accept and pack orders, earnings."""
 from datetime import date, datetime, timedelta
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func
 
@@ -309,6 +309,50 @@ def toggle(listing_id):
     from ..services import demand
     demand.notify_back(l)
     return redirect(url_for('seller.listings'))
+
+
+def _own_listing(listing_id):
+    l = db.session.get(Listing, listing_id)
+    if not l or l.seller_id != current_user.id:
+        abort(404)
+    return l
+
+
+@bp.route('/fresh/<int:listing_id>/start', methods=['POST'])
+@seller_required
+def fresh_start(listing_id):
+    from ..i18n import tx
+    from ..services import freshness
+    l = _own_listing(listing_id)
+    try:
+        return {'token': freshness.start(l).token}
+    except ValueError as e:         # CheckError or the rate limit
+        db.session.rollback()
+        return {'error': tx(str(e))}, 400
+
+
+@bp.route('/fresh/<int:listing_id>', methods=['GET', 'POST'])
+@seller_required
+def fresh(listing_id):
+    """Live freshness check: camera only, stamped with the server's time (services/freshness.py)."""
+    from ..i18n import tx
+    from ..services import freshness
+    l = _own_listing(listing_id)
+    if request.method == 'POST':
+        try:
+            c = freshness.finish(l, request.form.get('token'), [f.read() for f in request.files.getlist('frame')[:3]],
+                                 request.form.get('picked'), request.form.get('kept'),
+                                 current_app.config['MAX_PHOTO_PIXELS'])
+        except ValueError as e:
+            db.session.rollback()
+            return {'error': tx(str(e))}, 400
+        flash({'fresh': 'Checked: looks fresh. Buyers can see it now.',
+               'tired': 'Checked: may be past its best. Buyers can see this. Pick fresh ones and check again.',
+               'unsure': "Checked: the AI couldn't tell. Buyers see your live photo and judge for themselves.",
+               'photo': 'Live photo saved. Buyers can see it now.'}[c.verdict])
+        return {'ok': True, 'verdict': c.verdict, 'next': url_for('seller.fresh', listing_id=l.id)}
+    return render_template('seller/fresh.html', l=l, last=freshness.current(l), picked=freshness.PICKED,
+                           kept=freshness.KEPT, per_day=freshness.PER_DAY)
 
 
 @bp.route('/orders')

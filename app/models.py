@@ -263,8 +263,32 @@ class OrderItem(db.Model):
     price_paise = db.Column(db.Integer)
     qty = db.Column(db.Float)
     weighed_qty = db.Column(db.Float)
+    freshness_check_id = db.Column(db.Integer, db.ForeignKey('freshness_check.id', name='fk_order_item_freshness_check'))
+                                                 # what the buyer was shown when ordering
 
     listing = db.relationship('Listing')
+    freshness_check = db.relationship('FreshnessCheck')
+
+
+class FreshnessCheck(db.Model):
+    """One live photo of a listing (services/freshness.py). Starts as an unused one-time code; captured_at, from
+    the server's clock, is set when the photo arrives."""
+    id = db.Column(db.Integer, primary_key=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey('listing.id'), nullable=False, index=True)
+    seller_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    token = db.Column(db.String(48), nullable=False, unique=True)
+    issued_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    captured_at = db.Column(db.DateTime, index=True)
+    item = db.Column(db.String(60))              # the listing's name then: renaming it ends the check
+    photo = db.Column(db.String(60), index=True)
+    photo_hash = db.Column(db.String(16))
+    picked = db.Column(db.String(10))            # the grower's word: freshness.PICKED
+    kept = db.Column(db.String(10))              # the grower's word: freshness.KEPT
+    verdict = db.Column(db.String(10))           # fresh | unsure | tired | photo (no AI opinion)
+    score = db.Column(db.Float)
+    mixed = db.Column(db.Boolean, nullable=False, default=False)     # one part looks worse than the rest
+    model = db.Column(db.String(40))
+    sample = db.Column(db.Boolean, nullable=False, default=False)    # demo data, not a live photo
 
 
 class Event(db.Model):

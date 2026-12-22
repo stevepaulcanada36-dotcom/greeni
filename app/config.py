@@ -32,6 +32,10 @@ class Config:
     MAX_CONTENT_LENGTH = 8 * 1024 * 1024
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(BASE_DIR, 'instance', 'uploads'))
 
+    # Live freshness checks: the AI runs on this server (services/vision.py). Off: photos are stamped, not judged.
+    FRESHNESS_AI = _flag('FRESHNESS_AI', 'true')
+    MODEL_DIR = os.getenv('MODEL_DIR', os.path.join(BASE_DIR, 'instance', 'models'))
+
     APP_NAME = 'Greeni'
     ADMIN_PHONE = os.getenv('ADMIN_PHONE', '9000000000')
     OTP_DEV_MODE = _flag('OTP_DEV_MODE', 'true')
@@ -116,6 +120,7 @@ class DevelopmentConfig(Config):
 
 class TestingConfig(Config):
     TESTING = True
+    FRESHNESS_AI = False        # tests that need a verdict set their own
     # CI also runs the suite on PostgreSQL (TEST_DATABASE_URL), where the threaded race tests run too.
     SQLALCHEMY_DATABASE_URI = os.getenv('TEST_DATABASE_URL') or 'sqlite://'
     WTF_CSRF_ENABLED = False
