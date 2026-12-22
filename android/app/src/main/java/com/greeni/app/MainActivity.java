@@ -1,10 +1,12 @@
 package com.greeni.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Insets;
@@ -24,6 +26,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -54,11 +57,15 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     private static final int PICK_FILE = 1;
+    private static final int ASK_LIVE = 2;       // camera permission for the live freshness check
+    private static final int ASK_PHOTO = 3;      // camera permission for a photo upload
     private static final String BASE = BuildConfig.BASE_URL;
 
     private WebView web;
     private ProgressBar bar;
     private ValueCallback<Uri[]> pending;   // the page's file input waiting for a photo
+    private WebChromeClient.FileChooserParams pendingParams;
+    private PermissionRequest liveRequest;   // the freshness page waiting for the camera
     private View offline;                    // the "can't reach Greeni" screen
     private boolean failed;                  // the page now loading (or last loaded) did not arrive
     private final Runnable retry = () -> {
@@ -145,7 +152,33 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (pending != null) pending.onReceiveValue(null);
                 pending = callback;
+                if (hasCamera() && !cameraAllowed()) {
+                    pendingParams = params;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, ASK_PHOTO);
+                    return true;
+                }
                 return pickPhoto(params);
+            }
+
+            /** The live freshness check opens the camera inside the page. Only Greeni's own pages, only the camera. */
+            @Override
+            public void onPermissionRequest(PermissionRequest req) {
+                boolean camera = false;
+                for (String r : req.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) camera = true;
+                if (!camera || !hasCamera() || !isOurs(req.getOrigin())) {
+                    req.deny();
+                } else if (cameraAllowed()) {
+                    req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    if (liveRequest != null) liveRequest.deny();
+                    liveRequest = req;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, ASK_LIVE);
+                }
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest req) {
+                if (req == liveRequest) liveRequest = null;
             }
         });
 
@@ -164,6 +197,27 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         Uri data = intent.getData();
         if (data != null && isOurs(data)) web.loadUrl(data.toString());
+    }
+
+    private boolean hasCamera() {
+        return getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+    }
+
+    private boolean cameraAllowed() {
+        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        super.onRequestPermissionsResult(request, names, results);
+        if (request == ASK_LIVE && liveRequest != null) {
+            if (cameraAllowed()) liveRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            else liveRequest.deny();
+            liveRequest = null;
+        } else if (request == ASK_PHOTO && pending != null && pendingParams != null) {
+            pickPhoto(pendingParams);        // without the camera, the gallery still works
+            pendingParams = null;
+        }
     }
 
     private boolean isOurs(Uri u) {
@@ -207,7 +261,8 @@ public class MainActivity extends Activity {
         cameraUri = null;
         boolean images = false;
         for (String a : params.getAcceptTypes()) if (a == null || a.isEmpty() || a.startsWith("image")) images = true;
-        if (images) {
+        // An app that lists the camera permission may only open the camera app once it is allowed.
+        if (images && cameraAllowed()) {
             try {
                 File dir = new File(getCacheDir(), "photos");
                 if (!dir.exists() && !dir.mkdirs()) throw new IOException("no photo folder");

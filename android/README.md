@@ -1,7 +1,8 @@
 # Greeni for Android
 
 A small app that opens the Greeni site full screen. Greeni pages stay in the app; Maps, phone, UPI and other
-links open in their own apps. Camera and gallery uploads, the share sheet, printing and the back button work.
+links open in their own apps. Camera and gallery uploads, the live
+freshness camera (from version 1.1), the share sheet, printing and the back button work.
 Not included: push alerts (Android web views do not support Web Push).
 
 Build (needs Android Studio, and `JAVA_HOME` set to its `jbr` folder):
