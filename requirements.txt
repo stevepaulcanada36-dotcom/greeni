@@ -6,6 +6,8 @@ SQLAlchemy==2.0.59
 psycopg2-binary==2.9.13
 python-dotenv==1.2.4
 Pillow==13.0.0
+numpy==2.5.5
+onnxruntime==1.32.0
 gunicorn==23.0.0
 Flask-Migrate==4.1.0
 boto3==1.40.76
