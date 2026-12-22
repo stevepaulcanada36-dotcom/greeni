@@ -1,0 +1,12 @@
+{# One live freshness check, as buyers see it. Needs c (FreshnessCheck) and icon. #}
+<section class="card fr fr-{{ c.verdict }}">
+<div class="fr-top"><span class="fr-pill">{{ icon('shield' if c.verdict == 'fresh' else 'alert' if c.verdict == 'tired' else 'camera') }} {{ VERDICT[c.verdict]|t }}</span>{% if c.sample %}<span class="tag m">{{ t('Demo sample, not a live photo') }}</span>{% endif %}</div>
+{% if c.photo %}<a class="fr-ph" href="{{ url_for('media', name=c.photo) }}"><img src="{{ url_for('media', name=c.photo) }}" alt="{{ t('Live photo of {item}', item=c.item) }}" loading="lazy">{% if not c.sample %}<span>{{ icon('clock') }} {{ c.captured_at|when }}</span>{% endif %}</a>{% endif %}
+{% if c.mixed %}<p class="fr-note">{{ t('One part of the bunch may be past its best. Look closely at the photo.') }}</p>{% endif %}
+<dl class="fr-facts">
+{% if not c.sample %}<div><dt>{{ t('Photo taken') }}</dt><dd>{{ c.captured_at|when }}<em>{{ t("by Greeni's clock") }}</em></dd></div>{% endif %}
+<div><dt>{{ t('Picked') }}</dt><dd>{{ PICKED[c.picked]|t }}<em>{{ t('grower says, when photographed') }}</em></dd></div>
+{% if c.kept != 'plant' %}<div><dt>{{ t('Kept') }}</dt><dd>{{ KEPT[c.kept]|t }}<em>{{ t('grower says') }}</em></dd></div>{% endif %}
+</dl>
+<p class="mute">{% if c.verdict == 'photo' %}{{ t('No AI opinion on this one. Judge from the photo.') }}{% else %}{{ t('An AI looked at this photo. It cannot smell, touch or measure temperature, and it can be wrong.') }}{% endif %}</p>
+</section>

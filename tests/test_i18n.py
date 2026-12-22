@@ -3,6 +3,7 @@ are translated for the reader."""
 import pathlib
 import re
 
+from app.services import freshness
 from app import catalog, i18n
 from app.areas import AREAS
 from app.services import orders as flow
@@ -26,6 +27,7 @@ def _label_keys():
     keys = set(flow.LABELS.values()) | set(catalog.LABEL.values()) | set(catalog.UNIT_LABEL.values())
     keys |= set(catalog.USE_LABEL.values()) | set(catalog.FLOWER_TYPE_LABEL.values()) | set(catalog.COLOUR_LABEL.values())
     keys |= set(i18n.JS_STRINGS)
+    keys |= set(freshness.VERDICT_LABEL.values()) | set(freshness.PICKED_LABEL.values()) | set(freshness.KEPT_LABEL.values())
     return keys
 
 

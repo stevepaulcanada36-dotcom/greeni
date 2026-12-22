@@ -22,7 +22,7 @@
 
 <div class="card">
 <h2>{{ t('Bill') }}</h2>
-{% for it in o.items %}<div class="line"><span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ unit_short(it.unit) }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} ({{ t('ordered {n}', n=it.qty|qty) }}){% endif %}</span></span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
+{% for it in o.items %}<div class="line"><span>{{ it.item }} <span class="mute">× {{ (it.weighed_qty if it.weighed_qty is not none else it.qty)|qty }} {{ unit_short(it.unit) }}{% if it.weighed_qty is not none and it.weighed_qty < it.qty %} ({{ t('ordered {n}', n=it.qty|qty) }}){% endif %}</span>{% if it.freshness_check and it.freshness_check.photo and not it.freshness_check.sample %}<br><a class="fr-link" href="{{ url_for('media', name=it.freshness_check.photo) }}">{{ icon('camera') }} {{ t('Live photo you ordered from') }} · {{ it.freshness_check.captured_at|when }}</a>{% endif %}</span><span class="n">{{ rupees(((it.weighed_qty if it.weighed_qty is not none else it.qty) * it.price_paise)|round|int) }}</span></div>{% endfor %}
 <div class="line"><span>{{ t('Delivery fee') }}</span><span class="n">{{ rupees(o.delivery_fee_paise) }}</span></div>
 {% if o.refunded_paise %}<div class="line save"><span>{{ t('Refunded to you') }}</span><span class="n">−{{ rupees(o.refunded_paise) }}</span></div>{% endif %}
 {% if o.discount_paise %}<div class="line" style="color:var(--g)"><span>{{ t('Coupon') }} {{ o.promo_code }}</span><span class="n">−{{ rupees(o.discount_paise) }}</span></div>{% endif %}

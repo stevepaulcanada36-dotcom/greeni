@@ -56,7 +56,7 @@
 
 {% macro prod(l, d, eta) %}
 <div class="prod">
-<a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">{{ t('Picked today') }}</span>{% endif %}</a>
+<a href="{{ url_for('buyer.item', listing_id=l.id) }}" class="ph">{{ photo(l.photo, l.item) }}{% if l.harvest_date and l.harvest_date == today() %}<span class="tag g">{{ t('Picked today') }}</span>{% endif %}{% set fc = fresh_check(l) %}{% if fc and fc.verdict == 'fresh' and not fc.sample %}<span class="tag fr-badge">{{ icon('shield') }} {{ t('Looks fresh') }}</span>{% endif %}</a>
 {% if favs is defined %}{{ fav_button(l, l.id in favs) }}{% endif %}
 <span class="eta">{{ icon('clock') }} {{ t('{n} min', n=eta(d)) }}</span>
 <a href="{{ url_for('buyer.item', listing_id=l.id) }}"><h3>{{ l.item }}</h3></a>

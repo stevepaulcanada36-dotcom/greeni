@@ -1,0 +1,28 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, icon with context %}
+{% block title %}{{ t('Live freshness check') }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('seller.listings') %}{% set back_title = t('Live freshness check') %}{% set back_sub = l.item %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<form class="card fc" id="fc" onsubmit="return false" data-start="{{ url_for('seller.fresh_start', listing_id=l.id) }}" data-send="{{ url_for('seller.fresh', listing_id=l.id) }}"
+ data-no-camera="{{ t('The camera could not open. Allow the camera for Greeni in your phone settings. If you use the Greeni app, install its newest version.') }}"
+ data-offline="{{ t('No connection. Check your internet and try again.') }}">{{ csrf() }}
+<div id="fc-ask">
+<p>{{ t('Show buyers your flowers as they are right now. Greeni stamps the photo with the time, and an AI looks at how fresh they seem.') }}</p>
+<label for="picked">{{ t('When did you pick them?') }}</label>
+<select id="picked" name="picked" required><option value="">{{ t('Choose') }}</option>{% for k, v in picked %}<option value="{{ k }}">{{ v|t }}</option>{% endfor %}</select>
+<label for="kept">{{ t('How are they kept?') }}</label>
+<select id="kept" name="kept" required><option value="">{{ t('Choose') }}</option>{% for k, v in kept %}<option value="{{ k }}">{{ v|t }}</option>{% endfor %}</select>
+<p class="mute">{{ t('Buyers see your answers as your word, next to the photo.') }}</p>
+<button class="btn wide" id="fc-open" type="submit" disabled>{{ icon('camera') }} {{ t('Open the camera') }}</button>
+</div>
+<div id="fc-cam" hidden>
+<div class="fc-view"><video id="fc-video" playsinline muted autoplay></video><i></i></div>
+<p class="fc-tip">{{ t('Fill the frame with the flowers, in daylight. Hold the phone in your hand.') }}</p>
+<button class="fc-shot" id="fc-shot" type="button" aria-label="{{ t('Take the live photo') }}"></button>
+</div>
+<div id="fc-busy" class="fc-busy" hidden role="status"><span></span>{{ t('Looking at your flowers…') }}</div>
+<p id="fc-err" class="alert" role="alert" hidden></p>
+</form>
+{% if last %}<div class="sec pad"><h2>{{ t('What buyers see now') }}</h2></div>{% with c = last %}{% include '_freshness.html' %}{% endwith %}{% endif %}
+<p class="mute" style="margin:12px 16px">{{ t('Buyers see every result, good or bad, for 12 hours. Up to {n} checks a day for each flower.', n=per_day) }}</p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='fresh.js') }}" defer></script>{% endblock %}
