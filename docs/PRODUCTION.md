@@ -1,5 +1,7 @@
 # Production: everything needed to take real orders
 
+For a free public trial with test payments, see `docs/FREE_HOSTING.md`.
+
 What has to be true before greeni.app takes real money in Chennai and Coimbatore. `docs/LAUNCH.md` has the
 click-by-click steps for each account; this page is the full list, ranked, with what the code already does and
 what is still missing. Prices are rough monthly figures from December 2026. Check them when you sign up.
@@ -23,7 +25,7 @@ in the Render shell tests the database, Razorpay and photo storage after each de
 | A2 | **Razorpay live account + KYC**. Live keys and a webhook secret (webhook URL `https://<your domain>/webhooks/razorpay`). | `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Code ready. A real server refuses a test key (`rzp_test_...`) | 2% of each payment plus GST on the fee (about 2.36%); no monthly fee |
 | A3 | **SMS: MSG91 + DLT.** Register the business and a 6-letter sender ID on a DLT portal, get the OTP template and each alert template approved, add them in MSG91. | `SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID`, `MSG91_ALERT_TEMPLATE_ID` | Code ready for OTP; **gap for alerts** (E2). No sender-ID variable: the header is set up in DLT/MSG91 | DLT one-time fee; about ₹1,250 + GST per 5,000 SMS |
 | A4 | **Photo storage**: a Cloudflare R2 bucket (S3-compatible). Render's disk is wiped on every deploy. Keep it **private** (the app serves photos through short-lived signed links) and use a separate bucket for the demo. | `STORAGE=s3`, `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | Code ready | Free up to 10 GB |
-| A5 | **Domain and email**: a domain with HTTPS (Render issues the certificate), a support inbox and phone. | `WEBSITE`, `SUPPORT_EMAIL`, `SUPPORT_PHONE` | Owner. The app shows these addresses but **sends no email** (E8) | ₹800–1,500 a year; a Google Workspace inbox about ₹160 per user a month |
+| A5 | **Domain and email**: a domain with HTTPS (Render issues the certificate), a support inbox and phone. | `WEBSITE`, `SUPPORT_EMAIL`, `SUPPORT_PHONE` | Owner. The app shows these addresses ; sign-in codes and order alerts go by email with `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` (Brevo or Resend) | ₹800–1,500 a year; a Google Workspace inbox about ₹160 per user a month |
 | A6 | **Error alerts**: Sentry (free tier). | `SENTRY_DSN` | Code ready | Free |
 | A7 | **Grievance officer** (a named person in India), with email and phone, shown on every buyer page. | `GRIEVANCE_OFFICER`, `GRIEVANCE_EMAIL`, `GRIEVANCE_PHONE` | Code ready | — |
 | A8 | **Admin and secrets**: your phone as the first admin; generated `SECRET_KEY` and `SWEEP_TOKEN`. | `ADMIN_PHONE`, `SECRET_KEY`, `SWEEP_TOKEN` | Code ready (render.yaml generates the two secrets) | — |
@@ -104,8 +106,8 @@ rules and how ranking works (`docs/COMPLIANCE.md`). What it can't do for you:
 6. **Shop-name moderation**: buyers can't report a shop name, and admin can't rename one (only pause the
    grower). Add a report link and an admin rename with a logged reason.
 7. **Load and restore tests** (C2, C7) have never been run.
-8. **No email sending.** Receipts, grievance acknowledgements and payout notices go in-app (and by SMS where
-   set up) only. Fine for launch if support answers the inbox by hand.
+8. **Email covers sign-in codes and urgent order alerts only.** Receipts, grievance acknowledgements and payout
+   notices stay in-app. Fine for launch if support answers the inbox by hand.
 9. **`flask check` doesn't send a test SMS.** Send yourself a real sign-in code after each change to MSG91.
 10. **Automatic payouts (Razorpay Route)** need real work, not just switching Route on in the dashboard:
     linked accounts for each grower and rider, transfer calls, transfer webhooks, reversals on refunds, and

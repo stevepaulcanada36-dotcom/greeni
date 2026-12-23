@@ -49,7 +49,7 @@ copy .env.example .env
 
 Open http://localhost:5000. In test mode the sign-in code appears on screen. The sample accounts are made up: buyer `9000000005`, sellers `9000000001` to `9000000003`, rider `9000000009`, admin `9000000000` (or whatever `ADMIN_PHONE` is set to).
 
-Tests: `.venv\Scripts\python -m pytest -q`
+Tests: `.venv\Scripts\python -m pytest -q` (the browser journey in tests/e2e needs `playwright install chromium` once)
 
 Changed a model? Run `.venv\Scripts\flask --app run db migrate -m "what changed"`, check the file it writes in `migrations/versions`, and commit it with the change. `python run.py` and `flask init-db` bring the database up to date.
 
@@ -64,6 +64,8 @@ The code for a real launch is built: Razorpay payments with a refund outbox and 
 - **Legal:** docs/COMPLIANCE.md maps the Consumer Protection (E-Commerce) Rules and the dark-pattern guidelines to what the app does. Growers show buyers an address of their choice and a care number; ID and tax numbers are kept, not displayed. The policy pages are drafts for a lawyer to review. FSSAI licensing is needed before food items.
 
 ## Deploy on Render
+
+**Free public trial** (email sign-in, lasting data, test payments, no cost): [docs/FREE_HOSTING.md](docs/FREE_HOSTING.md).
 
 `render.yaml` creates the web service and a Postgres database, and its build applies the migrations. Fill in the keys it lists (see [docs/LAUNCH.md](docs/LAUNCH.md)); the service won't start without them. Use paid plans for a real launch: the free web service sleeps and the free database expires after 30 days with no backups.
 

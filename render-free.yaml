@@ -1,0 +1,40 @@
+# Greeni on free services only: a public trial with real sign-ins and lasting data, but test payments.
+# Step by step: docs/FREE_HOSTING.md. Real money needs render.yaml (Razorpay, a paid server, backups).
+services:
+  - type: web
+    name: greeni-trial
+    runtime: python
+    plan: free               # sleeps after 15 minutes without visitors; data is safe in Neon
+    region: singapore        # put the Neon database in Singapore too
+    buildCommand: pip install -r requirements.txt && flask --app run init-db
+    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: FLASK_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: OTP_DEV_MODE
+        value: "false"
+      - key: PILOT           # every page says payments are tests
+        value: "true"
+      - key: PAYMENT_PROVIDER
+        value: simulated
+      - key: STORAGE         # photos live in the database
+        value: db
+      - key: EMAIL_PROVIDER  # brevo or resend
+        value: brevo
+      - key: DATABASE_URL    # Neon's connection string
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM      # the sender address the email provider has verified
+        sync: false
+      - key: ADMIN_EMAIL     # becomes admin when it signs in
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: WEBSITE         # https://<name>.onrender.com, for the links in emails
+        sync: false
