@@ -1,11 +1,14 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf, icon, lang_switch, lang_menu with context %}
 {% block title %}{{ t('Account') }} · Greeni{% endblock %}
-{% block header %}<header class="hdr"><div class="person"><span class="avatar">{{ current_user.display_name[0] }}</span><div><h1 style="font-size:20px">{{ current_user.name or t('Welcome') }}</h1><div class="mute">+91 {{ current_user.phone }}</div></div></div>{{ lang_menu() }}</header>{% endblock %}
+{% block header %}<header class="hdr"><div class="person"><span class="avatar">{{ current_user.display_name[0] }}</span><div><h1 style="font-size:20px">{{ current_user.name or t('Welcome') }}</h1><div class="mute" style="overflow-wrap:anywhere">{{ '+91 ' ~ current_user.phone if current_user.phone else current_user.email }}</div></div></div>{{ lang_menu() }}</header>{% endblock %}
 {% block content %}
 <form method="post" class="card">{{ csrf() }}
 <h2>{{ t('Your details') if current_user.name else t('Set up your account') }}</h2>
 <label for="name">{{ t("Full name (as on your UPI, if you'll sell)") }}</label>
 <input id="name" name="name" value="{{ current_user.name or '' }}" required autocomplete="name">
+{% if not current_user.phone or (current_user.phone_unchecked and current_user.seller_status in ('none', 'rejected') and current_user.rider_status == 'none') %}<label for="phone">{{ t('Mobile number') }}</label>
+<div class="row" style="flex-wrap:nowrap;gap:8px"><span class="chip" style="height:48px;border-radius:12px">+91</span><input id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="98765 43210" value="{{ current_user.phone or '' }}" required maxlength="14"></div>
+<p class="mute" style="margin-top:6px">{{ t('For your rider or Greeni to reach you about an order. Check it is right.') }}</p>{% endif %}
 <label for="area_key">{{ icon('pin') }} {{ t('Your area') }}</label>
 <select id="area_key" name="area_key" required>
 <option value="">{{ t('Choose your area') }}</option>
@@ -14,6 +17,16 @@
 <p class="mute" style="margin-top:6px">{{ t('Others only see your area, never your house address.') }}</p>
 <button class="btn wide" style="margin-top:8px">{{ t('Save') }}</button>
 </form>
+
+{% if current_user.name and email_on %}
+<form method="post" action="{{ url_for('auth.add_email') }}" class="card">{{ csrf() }}
+<h2>{{ t('Email address') }}</h2>
+{% if current_user.email %}<p style="overflow-wrap:anywhere"><b>{{ current_user.email }}</b> <span class="tag g">{{ t('Checked') }}</span></p>
+{% else %}<p class="mute">{{ t('Add one to sign in by email and get order alerts there.') }}</p>{% endif %}
+<label for="new_email">{{ t('Change it to') if current_user.email else t('Your email') }}</label>
+<input id="new_email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required maxlength="200">
+<button class="btn wide ghost" style="margin-top:12px">{{ t('Send a code to check it') }}</button>
+</form>{% endif %}
 
 {% if current_user.name %}
 <div class="card">

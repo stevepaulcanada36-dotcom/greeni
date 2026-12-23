@@ -2,12 +2,14 @@
 
 local: the UPLOAD_FOLDER on this server. Fine for development and the demo, but Render's disk is wiped on
 every deploy, so real growers' photos would vanish.
+db: a table in the app's own database. Survives deploys with nothing else to set up, but uses the database's space
+(about 150 KB a photo), so it suits a small start.
 s3: an S3-compatible bucket (Cloudflare R2, Amazon S3, ...). The bucket stays private; /media/<name>
 checks the visitor is signed in, then redirects to a link that works for 10 minutes.
 """
 import os
 
-from flask import current_app, redirect, send_from_directory
+from flask import abort, current_app, make_response, redirect, send_from_directory
 
 LINK_SECONDS = 600
 
@@ -28,6 +30,27 @@ class LocalStorage:
 
     def response(self, name):
         resp = send_from_directory(current_app.config['UPLOAD_FOLDER'], name, max_age=86400)
+        resp.headers['Cache-Control'] = 'private, max-age=86400'
+        return resp
+
+
+class DbStorage:
+    """Part of the current transaction: a photo is kept only if the record that shows it is."""
+    def put(self, name, data):
+        from ..models import StoredPhoto, db
+        db.session.add(StoredPhoto(name=name, data=data))
+
+    def delete(self, name):
+        from ..models import StoredPhoto
+        StoredPhoto.query.filter_by(name=name).delete(synchronize_session=False)
+
+    def response(self, name):
+        from ..models import StoredPhoto, db
+        row = db.session.get(StoredPhoto, name)
+        if row is None:
+            abort(404)
+        resp = make_response(row.data)
+        resp.headers['Content-Type'] = 'image/jpeg'
         resp.headers['Cache-Control'] = 'private, max-age=86400'
         return resp
 
@@ -60,7 +83,9 @@ class S3Storage:
 def backend():
     ext = current_app.extensions
     if 'greeni_storage' not in ext:
-        ext['greeni_storage'] = S3Storage(current_app.config) if current_app.config['STORAGE'] == 's3' else LocalStorage()
+        kind = current_app.config['STORAGE']
+        ext['greeni_storage'] = (S3Storage(current_app.config) if kind == 's3' else DbStorage() if kind == 'db'
+                                 else LocalStorage())
     return ext['greeni_storage']
 
 

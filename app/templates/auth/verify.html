@@ -1,11 +1,12 @@
 {% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
 {% block title %}{{ t('Verify') }} · Greeni{% endblock %}
-{% block header %}{% set back_url = url_for('auth.login') %}{% set back_title = t('Verify your number') %}{% set back_sub = '+91 ' ~ phone[:5] ~ ' ' ~ phone[5:] %}{% include '_back.html' %}{% endblock %}
+{% block header %}{% set back_url = url_for('auth.profile') if linking else url_for('auth.login', by='email' if email else 'phone') %}{% set back_title = t('Check your email') if email else t('Verify your number') %}{% set back_sub = email if email else '+91 ' ~ phone[:5] ~ ' ' ~ phone[5:] %}{% include '_back.html' %}{% endblock %}
 {% block content %}
 <form method="post" class="card">{{ csrf() }}
 <h2>{{ t('Enter the 6-digit code') }}</h2>
-<p class="mute">{{ t('We sent it by SMS to {phone}.', phone='+91 ' ~ phone[:5] ~ ' ' ~ phone[5:]) }}</p>
-{% if dev_code %}<div class="test" style="margin:10px 0">{{ t('Test mode, no SMS sent. Your code is {code}.', code=dev_code) }}</div>{% endif %}
+{% if email %}<p class="mute" style="overflow-wrap:anywhere">{{ t('We emailed it to {email}. It can take a minute; look in spam too.', email=email) }}</p>
+{% else %}<p class="mute">{{ t('We sent it by SMS to {phone}.', phone='+91 ' ~ phone[:5] ~ ' ' ~ phone[5:]) }}</p>{% endif %}
+{% if dev_code %}<div class="test" style="margin:10px 0">{{ t('Test mode, no email sent. Your code is {code}.', code=dev_code) if email else t('Test mode, no SMS sent. Your code is {code}.', code=dev_code) }}</div>{% endif %}
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus aria-label="{{ t('6-digit code') }}" style="font-size:26px;letter-spacing:.5em;text-align:center;font-weight:700">
 <button class="btn wide" style="margin-top:14px">{{ t('Verify and continue') }}</button>
 </form>

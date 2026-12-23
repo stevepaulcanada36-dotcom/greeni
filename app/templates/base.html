@@ -17,6 +17,7 @@
 </head>
 <body class="{{ 'has-cart' if cart.count and request.endpoint not in ('buyer.cart','buyer.pay') }}">
 <div class="app">
+{% if config.PILOT %}<div class="pilot" role="note">{{ t('Trial version: payments are tests, and no real flowers are sold or delivered.') }}</div>{% endif %}
 {% block header %}{% endblock %}
 {% if current_user.is_authenticated and (current_user.is_seller or current_user.is_rider) and request.blueprint in ('buyer', 'seller', 'rider') %}
 {% set here = {'buyer': 'buy', 'seller': 'sell', 'rider': 'ride'}[request.blueprint] %}

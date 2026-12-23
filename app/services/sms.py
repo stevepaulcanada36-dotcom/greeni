@@ -24,6 +24,10 @@ def enabled():
     return c['SMS_PROVIDER'] == 'msg91' and bool(c['MSG91_AUTH_KEY'])
 
 
+def alerts_on():
+    return bool(current_app.config['MSG91_ALERT_TEMPLATE_ID'])
+
+
 def _flow(template_id, phone, values):
     body = {'template_id': template_id, 'short_url': '0',
             'recipients': [{'mobiles': '91' + phone, **values}]}

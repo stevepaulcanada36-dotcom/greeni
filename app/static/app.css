@@ -588,3 +588,7 @@ html[lang=ta] .kd-flow span,html[lang=hi] .kd-flow span{font-size:10.5px}
 .fr-link .i{width:16px;height:16px}
 .prod .ph .fr-badge{top:auto;bottom:8px;left:8px;background:#12823f;color:#fff;display:inline-flex;gap:4px;align-items:center}
 .fr-badge .i{width:13px;height:13px}
+.pilot{background:#8a5200;color:#fff;padding:8px 16px;font-size:13px;font-weight:600;text-align:center}
+.pilot~.langsw.top{top:66px}
+.hdr>.person+.langmenu{position:absolute;top:14px;right:16px}
+.hdr:has(>.person+.langmenu){padding-right:92px}

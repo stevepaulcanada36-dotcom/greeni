@@ -20,7 +20,10 @@ def india_today():
 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    phone = db.Column(db.String(15), unique=True, nullable=False, index=True)
+    phone = db.Column(db.String(15), unique=True, index=True)   # empty only until an email sign-up fills in the profile
+    phone_verified_at = db.Column(db.DateTime)     # a code sent to it was entered; empty = typed in, never checked
+    email = db.Column(db.String(200), unique=True, index=True)  # only ever saved after its code was entered
+    email_verified_at = db.Column(db.DateTime)
     name = db.Column(db.String(80), default='')
     area_key = db.Column(db.String(40))
     mode = db.Column(db.String(8), default='buy')  # buy | sell | ride
@@ -70,7 +73,18 @@ class User(UserMixin, db.Model):
 
     @property
     def display_name(self):
-        return self.name or ('User ' + self.phone[-4:])
+        return self.name or ('User ' + self.phone[-4:] if self.phone else 'New user')
+
+    @property
+    def phone_unchecked(self):
+        """The number was typed in by someone who signs in by email. It may not be theirs."""
+        return bool(self.phone and self.email and not self.phone_verified_at)
+
+    @property
+    def contact(self):
+        """For staff pages."""
+        phone = self.phone and self.phone + (' (number not checked)' if self.phone_unchecked else '')
+        return ', '.join(x for x in (phone, self.email) if x) or 'no contact yet'
 
     @property
     def shop_name(self):
@@ -126,7 +140,7 @@ class User(UserMixin, db.Model):
 
 class OtpCode(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    phone = db.Column(db.String(15), index=True, nullable=False)
+    phone = db.Column(db.String(254), index=True, nullable=False)   # where it was sent: a phone number or an email address
     code_hash = db.Column(db.String(64), nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     attempts = db.Column(db.Integer, default=0)
@@ -134,6 +148,13 @@ class OtpCode(db.Model):
     ip = db.Column(db.String(45), index=True)   # who asked, for the per-address limit
     created_at = db.Column(db.DateTime, default=utcnow)
     superseded = db.Column(db.Boolean, default=False)   # a newer code was sent; this one can never be used
+
+
+class StoredPhoto(db.Model):
+    """Photos kept in the database (STORAGE=db), for hosting without a separate photo store."""
+    name = db.Column(db.String(60), primary_key=True)
+    data = db.Column(db.LargeBinary, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
 
 class Listing(db.Model):

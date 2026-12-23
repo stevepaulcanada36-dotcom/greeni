@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf with context %}
+{% block title %}{{ t('Is this your account?') }} · Greeni{% endblock %}
+{% block header %}{% set back_url = url_for('auth.login') %}{% set back_title = t('Is this your account?') %}{% set back_sub = '+91 ' ~ phone[:5] ~ ' ' ~ phone[5:] %}{% include '_back.html' %}{% endblock %}
+{% block content %}
+<div class="card"><h2>{{ t('This number is on an account that signs in by email') }}</h2>
+<p>{{ t('If that account is yours, sign in with its email address. Your number is then checked too.') }}</p>
+<a class="btn wide" style="margin-top:12px" href="{{ url_for('auth.login', by='email') }}">{{ t('Sign in by email') }}</a></div>
+<form method="post" class="card">{{ csrf() }}
+<p>{{ t('Not yours? Someone typed your number by mistake. We take it off that account and start a new one for you.') }}</p>
+<button class="btn wide ghost" style="margin-top:12px">{{ t('Start a new account') }}</button></form>
+{% endblock %}

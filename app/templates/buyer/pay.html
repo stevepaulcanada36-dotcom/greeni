@@ -27,7 +27,7 @@
     order_id: {{ o.gateway_order_id|tojson }},
     amount: {{ o.paid_paise }}, currency: 'INR',
     name: 'Greeni', description: {{ (o.code ~ ' · ' ~ o.seller.shop_name)|tojson }},
-    prefill: { contact: {{ ('+91' ~ current_user.phone)|tojson }}, name: {{ (current_user.name or '')|tojson }} },
+    prefill: { contact: {{ ('+91' ~ current_user.phone)|tojson }}, email: {{ (current_user.email or '')|tojson }}, name: {{ (current_user.name or '')|tojson }} },
     theme: { color: '#1f7a4d' },
     handler: function (r) {
       done.razorpay_payment_id.value = r.razorpay_payment_id;

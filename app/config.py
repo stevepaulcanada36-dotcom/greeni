@@ -25,7 +25,7 @@ class Config:
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-only-secret')
     SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {'pool_pre_ping': True}
+    SQLALCHEMY_ENGINE_OPTIONS = {'pool_pre_ping': True, 'pool_recycle': 300}
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)
@@ -51,10 +51,19 @@ class Config:
     MSG91_AUTH_KEY = os.getenv('MSG91_AUTH_KEY', '')
     MSG91_OTP_TEMPLATE_ID = os.getenv('MSG91_OTP_TEMPLATE_ID', '')
     MSG91_ALERT_TEMPLATE_ID = os.getenv('MSG91_ALERT_TEMPLATE_ID', '')
+    # Email through an HTTPS API (Render's free plan blocks SMTP). With it, people can sign in with an email code.
+    EMAIL_PROVIDER = os.getenv('EMAIL_PROVIDER', 'none')             # none | brevo | resend
+    EMAIL_API_KEY = os.getenv('EMAIL_API_KEY', '')
+    EMAIL_FROM = os.getenv('EMAIL_FROM', '')                         # an address the provider has verified
+    EMAIL_ALERTS_PER_DAY = int(os.getenv('EMAIL_ALERTS_PER_DAY', '150'))   # the rest of the allowance is for codes
+    ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', '').strip().lower()       # becomes admin when it signs in
+
+    # A trial on a public server: real sign-ins and lasting data, but test payments. Every page says so.
+    PILOT = _flag('PILOT', 'false')
     OTP_PER_IP_PER_HOUR = int(os.getenv('OTP_PER_IP_PER_HOUR', '20'))
 
-    # Photo storage: local disk, or an S3-compatible bucket such as Cloudflare R2
-    STORAGE = os.getenv('STORAGE', 'local')                          # local | s3
+    # Photo storage: local disk, the database, or an S3-compatible bucket such as Cloudflare R2
+    STORAGE = os.getenv('STORAGE', 'local')                          # local | db | s3
     S3_BUCKET = os.getenv('S3_BUCKET', '')
     S3_ENDPOINT_URL = os.getenv('S3_ENDPOINT_URL', '')               # R2: https://<account>.r2.cloudflarestorage.com
     S3_REGION = os.getenv('S3_REGION', 'auto')

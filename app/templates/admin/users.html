@@ -4,7 +4,7 @@
 {% block content %}
 <form class="row pad" style="margin-top:12px;flex-wrap:nowrap"><input name="q" value="{{ q|qty }}" placeholder="Name or phone" aria-label="Search" style="flex:1"><button class="btn sm">Search</button></form>
 {% for u in users %}<div class="card">
-<div class="row"><b>{{ u.display_name }}</b><span class="mute">{{ u.phone }}, {{ area_name(u.area_key) }}</span>{% if u.is_banned %}<span class="tag r">Banned</span>{% endif %}{% if u.is_admin %}<span class="tag m">Admin</span>{% endif %}</div>
+<div class="row"><b>{{ u.display_name }}</b><span class="mute">{{ u.contact }}, {{ area_name(u.area_key) }}</span>{% if u.is_banned %}<span class="tag r">Banned</span>{% endif %}{% if u.is_admin %}<span class="tag m">Admin</span>{% endif %}</div>
 <p class="mute">Seller: {{ u.seller_status }}{% if u.seller_status != 'none' %}, {{ 'home checked' if u.home_checked else 'home not checked' }}, {{ u.seller_strikes }} strikes, UPI {{ u.upi_id }} ({{ u.upi_name }}){% endif %}. Rider: {{ u.rider_status }}{% if u.rider_status != 'none' %}, {{ u.rider_strikes }} strikes{% endif %}.</p>
 <form method="post" action="{{ url_for('admin.user_action', user_id=u.id) }}" class="row">{{ csrf() }}
 <input name="reason" maxlength="200" placeholder="Reason (told to the person)" aria-label="Reason" style="flex:1 1 100%">

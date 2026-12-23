@@ -3,14 +3,14 @@
 {% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = "Order" %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="row pad" style="margin-top:12px"><b>{{ o.code }}</b>{{ status(o) }}</div>
-<div class="card"><p>Seller {{ o.seller.display_name }} ({{ o.seller.phone }}), {{ area_name(o.seller.area_key) }}<br>Buyer {{ o.buyer.display_name }} ({{ o.buyer.phone }}), {{ area_name(o.drop_area) }}<br>Rider {{ o.rider.display_name ~ ' (' ~ o.rider.phone ~ ')' if o.rider else 'none yet' }}</p>
+<div class="card"><p>Seller {{ o.seller.display_name }} ({{ o.seller.contact }}), {{ area_name(o.seller.area_key) }}<br>Buyer {{ o.buyer.display_name }} ({{ o.buyer.contact }}), {{ area_name(o.drop_area) }}<br>Rider {{ o.rider.display_name ~ ' (' ~ o.rider.phone ~ ')' if o.rider else 'none yet' }}</p>
 <table>{% for it in o.items %}<tr><td>{{ it.item }}{% if it.freshness_check and it.freshness_check.photo %}<br><a href="{{ url_for('media', name=it.freshness_check.photo) }}">Freshness check</a>: {{ VERDICT[it.freshness_check.verdict] }}{% if it.freshness_check.score is not none %} ({{ it.freshness_check.score }}){% endif %}, {{ 'demo sample' if it.freshness_check.sample else it.freshness_check.captured_at|when }}{% endif %}</td><td class="n">{{ it.qty|qty }} ordered{% if it.weighed_qty is not none %}, {{ it.weighed_qty|qty }} weighed{% endif %} {{ unit_short(it.unit) }}</td><td class="n">{{ rupees(it.price_paise) }}/{{ unit_short(it.unit) }}</td></tr>{% endfor %}
 <tr><td>Paid</td><td></td><td class="n">{{ rupees(o.paid_paise) }}</td></tr><tr><td>Refunded</td><td></td><td class="n">{{ rupees(o.refunded_paise) }}</td></tr></table>
 {% if o.status in ('placed','accepted','ready','rider') %}<form method="post" style="margin-top:10px">{{ csrf() }}<button class="btn sm warn" name="action" value="cancel">Cancel and refund in full</button></form>{% endif %}
 </div>
 {% for inc in incidents_all %}<div class="card" {% if inc.status != 'resolved' %}style="border-left:4px solid #c0392b"{% endif %}>
 <h2>Delivery problem: {{ kinds[inc.kind] }} <span class="tag {{ 'g' if inc.status == 'resolved' else 'r' }}">{{ inc.status }}</span></h2>
-<p>Reported by {{ inc.from_rider.display_name }} ({{ inc.from_rider.phone }}) {{ inc.created_at|when }}{% if inc.note %}: {{ inc.note }}{% endif %}</p>
+<p>Reported by {{ inc.from_rider.display_name }} ({{ inc.from_rider.contact }}) {{ inc.created_at|when }}{% if inc.note %}: {{ inc.note }}{% endif %}</p>
 {% if inc.photo %}<div class="item" style="max-width:260px">{{ photo(inc.photo, 'Problem photo') }}</div>{% endif %}
 {% if o.rider_at_seller_at or o.rider_at_buyer_at %}<p class="mute">Arrived at the grower {{ o.rider_at_seller_at|when if o.rider_at_seller_at else '–' }}; at the door {{ o.rider_at_buyer_at|when if o.rider_at_buyer_at else '–' }}.</p>{% endif %}
 {% if inc.to_rider %}<p>Handed to {{ inc.to_rider.display_name }}{% if inc.handed_over_at %} {{ inc.handed_over_at|when }}; condition: {{ inc.handover_condition }}{% else %}: waiting for them to collect (code {{ inc.handover_code }}){% endif %}</p>

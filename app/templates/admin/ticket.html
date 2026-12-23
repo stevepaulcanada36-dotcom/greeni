@@ -3,7 +3,7 @@
 {% block header %}{% set partner_title = "Greeni Admin" %}{% set partner_sub = tk.code %}{% include '_partner.html' %}{% endblock %}
 {% block content %}
 <div class="card"><h2>{{ tk.subject }}</h2>
-<p class="mute">{{ tk.user.display_name }} ({{ tk.user.phone }}), {{ tk.created_at|when }}. Status: {{ tk.status }}{% if tk.escalated %} <span class="tag r">Late</span>{% endif %}.
+<p class="mute">{{ tk.user.display_name }} ({{ tk.user.contact }}), {{ tk.created_at|when }}. Status: {{ tk.status }}{% if tk.escalated %} <span class="tag r">Late</span>{% endif %}.
 Acknowledge by {{ tk.ack_due|when }}{% if tk.acknowledged_at %} (done {{ tk.acknowledged_at|when }}){% endif %}; resolve by {{ tk.resolve_due|when }}.
 {% if tk.order_id %}<a href="{{ url_for('admin.order', order_id=tk.order_id) }}">Open the order</a>{% endif %}</p>
 {% if tk.resolution %}<p><b>Resolution:</b> {{ tk.resolution }}</p>{% endif %}</div>

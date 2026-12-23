@@ -12,7 +12,7 @@ from ..models import RateCounter, db, utcnow
 
 # name: (most allowed, window in minutes)
 LIMITS = {
-    'otp_phone': (3, 10),           # sign-in codes per phone
+    'otp_phone': (3, 10),           # sign-in codes per phone or email address
     'otp_ip': (20, 60),             # sign-in codes per network (overridden by OTP_PER_IP_PER_HOUR)
     'verify_ip': (30, 60),          # code entries from one network
     'complaint': (5, 24 * 60),      # complaints per buyer per day

@@ -1,10 +1,12 @@
-"""Phone OTP sign-in, profile and the Buy / Sell / Ride mode switch."""
+"""Sign-in with a code sent by SMS or email, profile and the Buy / Sell / Ride mode switch."""
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
+from sqlalchemy.exc import IntegrityError
 
+from .. import i18n
 from ..areas import AREAS
-from ..models import Notification, User, db
-from ..services import otp
+from ..models import Notification, User, db, utcnow
+from ..services import mailer, otp
 
 bp = Blueprint('auth', __name__)
 
@@ -24,59 +26,136 @@ def _safe_next(target):
     return target if ok else None
 
 
+def _login_page(by, status=200):
+    ways = otp.methods()
+    return render_template('auth/login.html', by=by, other=next((w for w in ways if w != by), None)), status
+
+
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
+    """A mobile number or an email address, whichever this server can send codes to (services/otp.methods)."""
     if current_user.is_authenticated:
         return redirect(url_for('buyer.home'))
-    if request.method == 'POST':
-        phone = otp.normalise(request.form.get('phone'))
-        if not phone:
-            flash('Enter a 10-digit Indian mobile number.')
-            return render_template('auth/login.html'), 400
-        try:
-            code = otp.send_code(phone, ip=request.remote_addr)
-        except ValueError as e:
-            flash(str(e))
-            return render_template('auth/login.html'), 429
-        session['otp_phone'] = phone
-        session['dev_code'] = code
-        return redirect(url_for('auth.verify', next=_safe_next(request.args.get('next'))))
-    return render_template('auth/login.html')
+    ways = otp.methods()
+    asked = request.args.get('by') if request.method == 'GET' else 'email' if 'email' in request.form else 'phone'
+    by = asked if asked in ways else (ways or ['phone'])[0]
+    if request.method != 'POST':
+        return _login_page(by)
+    if asked not in ways:
+        flash('That way of signing in is not available. Use the form below.')
+        return _login_page(by, 400)
+    if by == 'email':
+        who = email = mailer.normalise(request.form.get('email'))
+        problem = 'Enter a valid email address.'
+    else:
+        who, email = otp.normalise(request.form.get('phone')), None
+        problem = 'Enter a 10-digit Indian mobile number.'
+    if not who:
+        flash(problem)
+        return _login_page(by, 400)
+    try:
+        code = otp.send_code(who, ip=request.remote_addr, email=email)
+    except ValueError as e:
+        flash(str(e))
+        return _login_page(by, 429)
+    session.pop('otp_phone', None)
+    session.pop('otp_email', None)
+    session['otp_' + by] = who
+    session['dev_code'] = code
+    return redirect(url_for('auth.verify', next=_safe_next(request.args.get('next'))))
+
+
+def _count_try():
+    """One code entry from this network. Raises Limited."""
+    from ..services import ratelimit
+    ratelimit.hit('verify_ip', request.remote_addr or '-')
+    db.session.commit()
+
+
+def _enter(user):
+    """Sign this person in and send them where they were going."""
+    if user.is_banned:
+        db.session.rollback()
+        flash('This account is blocked. Contact support.')
+        return redirect(url_for('auth.login'))
+    cfg = current_app.config
+    if (user.phone and user.phone_verified_at and user.phone == cfg['ADMIN_PHONE']) or \
+            (user.email and user.email_verified_at and user.email == cfg['ADMIN_EMAIL']):
+        user.is_admin = True
+    db.session.commit()
+    for key in ('otp_phone', 'otp_email', 'dev_code'):
+        session.pop(key, None)
+    login_user(user, remember=True)
+    if not user.name or not user.area_key or not user.phone:
+        return redirect(url_for('auth.profile', next=_safe_next(request.args.get('next'))))
+    return redirect(_safe_next(request.args.get('next')) or url_for(home_for(user)))
 
 
 @bp.route('/verify', methods=['GET', 'POST'])
 def verify():
-    phone = session.get('otp_phone')
+    phone, email = session.get('otp_phone'), session.get('otp_email')
+    if not phone and not email:
+        return redirect(url_for('auth.login'))
+
+    def page(status=200):
+        return render_template('auth/verify.html', phone=phone, email=email, dev_code=session.get('dev_code')), status
+    if request.method != 'POST':
+        return page()
+    try:
+        _count_try()
+    except ValueError as e:             # ratelimit.Limited
+        flash(str(e))
+        return page(429)
+    if not otp.check_code(email or phone, request.form.get('code')):
+        flash('Wrong or expired code.')
+        return page(400)
+    now = utcnow()
+    if email:
+        user = User.query.filter_by(email=email).first()
+        if user is None:
+            user = User(email=email)
+            db.session.add(user)
+        user.email_verified_at = user.email_verified_at or now
+        proven = session.get('proven_phone')        # they just showed this number is theirs too
+        if proven and proven == user.phone and not user.is_banned:
+            user.phone_verified_at = now
+        session.pop('proven_phone', None)
+        return _enter(user)
+    user = User.query.filter_by(phone=phone).first()
+    if user is not None and user.phone_unchecked:
+        # Someone who signs in by email typed this number in. It may be the same person, or a stranger's
+        # account: ask, and never open it on the phone code alone.
+        session.pop('otp_phone', None)
+        session.pop('dev_code', None)
+        session['proven_phone'] = phone
+        return redirect(url_for('auth.phone_taken'))
+    if user is None:
+        user = User(phone=phone)
+        db.session.add(user)
+    user.phone_verified_at = user.phone_verified_at or now
+    return _enter(user)
+
+
+@bp.route('/phone-taken', methods=['GET', 'POST'])
+def phone_taken():
+    """The visitor proved a number that an email account had typed in. Theirs: sign in by email, and the number
+    is marked checked. Not theirs: the number is taken off that account and they start their own."""
+    phone = session.get('proven_phone')
     if not phone:
         return redirect(url_for('auth.login'))
     if request.method == 'POST':
-        from ..services import ratelimit
-        try:
-            ratelimit.hit('verify_ip', request.remote_addr or '-')
-            db.session.commit()
-        except ratelimit.Limited as e:
-            flash(str(e))
-            return render_template('auth/verify.html', phone=phone, dev_code=session.get('dev_code')), 429
-        if not otp.check_code(phone, request.form.get('code')):
-            flash('Wrong or expired code.')
-            return render_template('auth/verify.html', phone=phone, dev_code=session.get('dev_code')), 400
-        user = User.query.filter_by(phone=phone).first()
-        if user is None:
-            user = User(phone=phone)
-            db.session.add(user)
-        if user.is_banned:
-            flash('This account is blocked. Contact support.')
+        old = User.query.filter_by(phone=phone).first()
+        if old is not None and not old.phone_unchecked:
+            session.pop('proven_phone', None)
             return redirect(url_for('auth.login'))
-        if phone == current_app.config['ADMIN_PHONE']:
-            user.is_admin = True
-        db.session.commit()
-        session.pop('otp_phone', None)
-        session.pop('dev_code', None)
-        login_user(user, remember=True)
-        if not user.name or not user.area_key:
-            return redirect(url_for('auth.profile'))
-        return redirect(_safe_next(request.args.get('next')) or url_for(home_for(user)))
-    return render_template('auth/verify.html', phone=phone, dev_code=session.get('dev_code'))
+        if old is not None:
+            old.phone = None
+            db.session.flush()
+        user = User(phone=phone, phone_verified_at=utcnow())
+        db.session.add(user)
+        session.pop('proven_phone', None)
+        return _enter(user)
+    return render_template('auth/phone_taken.html', phone=phone)
 
 
 @bp.route('/logout', methods=['POST'])
@@ -92,20 +171,90 @@ def profile():
         name = (request.form.get('name') or '').strip()[:80]
         area = request.form.get('area_key')
         verified = current_user.seller_status in ('pending', 'active', 'suspended') or current_user.rider_status in ('pending', 'approved')
+        # A number we checked by SMS stays. One that was only typed in can be corrected until selling or riding starts.
+        fixed = current_user.phone and (not current_user.phone_unchecked or verified)
+        phone = current_user.phone if fixed else otp.normalise(request.form.get('phone'))
         if not name or area not in AREAS:
             flash('Enter your name and choose your area.')
+        elif not phone:
+            flash('Enter a 10-digit Indian mobile number.')
         elif verified and name != current_user.name:
             # The name was checked against the UPI account and ID; changing it needs a fresh check.
             flash('Your name was verified for selling or riding. Contact Greeni support to change it.')
         else:
-            current_user.name, current_user.area_key = name, area
-            db.session.commit()
-            flash('Saved.')
-            return redirect(_safe_next(request.args.get('next')) or url_for('buyer.home'))
-    return render_template('auth/profile.html',
+            current_user.name, current_user.area_key, current_user.phone = name, area, phone
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                flash('That mobile number already has a Greeni account. Sign in to that one, or contact support.')
+            else:
+                flash('Saved.')
+                return redirect(_safe_next(request.args.get('next')) or url_for('buyer.home'))
+    return render_template('auth/profile.html', email_on='email' in otp.methods(),
                            seller_rating=current_user.rating('seller'),
                            rider_rating=current_user.rating('rider'),
                            buyer_rating=current_user.rating('buyer'))
+
+
+@bp.route('/profile/email', methods=['POST'])
+@login_required
+def add_email():
+    """Add or change the email address: a code goes there first, and nothing is saved until it is entered."""
+    email = mailer.normalise(request.form.get('email'))
+    if 'email' not in otp.methods():
+        abort(404)
+    if not email:
+        flash('Enter a valid email address.')
+    elif email == current_user.email:
+        flash('That is already your email address.')
+    else:
+        try:
+            code = otp.send_code(otp.link_key(current_user, email), ip=request.remote_addr, email=email)
+        except ValueError as e:
+            flash(str(e))
+        else:
+            session['link_email'], session['link_code'] = email, code
+            return redirect(url_for('auth.verify_email'))
+    return redirect(url_for('auth.profile'))
+
+
+@bp.route('/profile/email/verify', methods=['GET', 'POST'])
+@login_required
+def verify_email():
+    email = session.get('link_email')
+    if not email:
+        return redirect(url_for('auth.profile'))
+
+    def page(status=200):
+        return render_template('auth/verify.html', email=email, phone=None, dev_code=session.get('link_code'),
+                               linking=True), status
+    if request.method != 'POST':
+        return page()
+    try:
+        _count_try()
+    except ValueError as e:
+        flash(str(e))
+        return page(429)
+    if not otp.check_code(otp.link_key(current_user, email), request.form.get('code')):
+        flash('Wrong or expired code.')
+        return page(400)
+    session.pop('link_email', None)
+    session.pop('link_code', None)
+    before = current_user.email
+    current_user.email, current_user.email_verified_at = email, utcnow()
+    if before:
+        mailer.queue(before, i18n.for_user(current_user, "The email address on your Greeni account was changed. "
+                                           "If this was not you, contact support now."),
+                     '/support')
+    try:
+        db.session.commit()
+    except IntegrityError:              # said only now: they have shown the address is theirs
+        db.session.rollback()
+        flash('That email address already has its own Greeni account. Sign in with it instead.')
+    else:
+        flash('Email address checked and saved.')
+    return redirect(url_for('auth.profile'))
 
 
 @bp.route('/mode/<mode>', methods=['POST'])
@@ -126,7 +275,6 @@ def switch_mode(mode):
 @bp.route('/lang/<code>', methods=['POST'])
 def set_lang(code):
     """Tamil or English, before or after sign-in. Goes back to the page the visitor was on."""
-    from .. import i18n
     if code not in i18n.LANGS:
         code = 'en'
     if current_user.is_authenticated:

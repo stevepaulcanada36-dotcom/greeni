@@ -36,7 +36,7 @@ CATALOGUES = {'ta': {}, 'hi': {}}   # filled by load() from i18n_ta.py and i18n_
 
 def current_lang():
     try:
-        if current_user.is_authenticated and current_user.lang in LANGS:
+        if current_user and current_user.is_authenticated and current_user.lang in LANGS:
             return current_user.lang
         c = request.cookies.get(COOKIE)
     except RuntimeError:          # outside a request (jobs, SMS): English

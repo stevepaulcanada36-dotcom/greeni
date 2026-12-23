@@ -146,10 +146,10 @@ def csv_for(day):
     w = csv.writer(out)
     w.writerow(['time_utc', 'type', 'order', 'person', 'amount_rupees', 'status', 'reference'])
     for o in Order.query.filter(Order.paid_at >= a, Order.paid_at < b).order_by(Order.paid_at):
-        w.writerow([o.paid_at, 'payment', o.code, o.buyer.phone[-4:], f'{o.paid_paise / 100:.2f}', o.status, o.payment_ref])
+        w.writerow([o.paid_at, 'payment', o.code, (o.buyer.phone or '')[-4:], f'{o.paid_paise / 100:.2f}', o.status, o.payment_ref])
     for r in Refund.query.filter(Refund.created_at >= a, Refund.created_at < b).order_by(Refund.id):
         w.writerow([r.created_at, 'refund', r.order.code, '', f'{-r.amount_paise / 100:.2f}', r.status, r.gateway_refund_id or r.key])
     for p in Payout.query.filter(Payout.paid_at >= a, Payout.paid_at < b).order_by(Payout.id):
-        w.writerow([p.paid_at, f'payout_{p.kind}', f'GR{p.order_id:05d}', db.session.get(User, p.user_id).phone[-4:],
+        w.writerow([p.paid_at, f'payout_{p.kind}', f'GR{p.order_id:05d}', (db.session.get(User, p.user_id).phone or '')[-4:],
                     f'{-(p.sent_paise or 0) / 100:.2f}', p.status, p.reference])
     return out.getvalue()

@@ -92,8 +92,9 @@ def check_integrations():
         except Exception as e:  # noqa: BLE001
             results.append(('Photo storage', False, str(e)[:200]))
     else:
-        results.append(('Photo storage', None, 'server disk'))
-    from . import sms
+        results.append(('Photo storage', None, 'the database' if cfg['STORAGE'] == 'db' else 'server disk'))
+    from . import mailer, sms
+    results.append(('Email', None, f"{cfg['EMAIL_PROVIDER']} configured: sign in by email to test" if mailer.enabled() else 'off'))
     results.append(('SMS', None, 'MSG91 configured: send yourself a code to test' if sms.enabled() else 'off (codes on screen)'))
     results.append(('Error reports', None, 'Sentry on' if cfg.get('SENTRY_DSN') else 'Sentry off'))
     return results

@@ -63,7 +63,7 @@ def users():
     q = (request.args.get('q') or '').strip()
     rows = User.query
     if q:
-        rows = rows.filter((User.phone.contains(q)) | (User.name.ilike(f'%{q}%')))
+        rows = rows.filter((User.phone.contains(q)) | (User.email.contains(q.lower())) | (User.name.ilike(f'%{q}%')))
     return render_template('admin/users.html', users=rows.order_by(User.id.desc()).limit(100).all(), q=q)
 
 
@@ -486,13 +486,18 @@ def staff():
     from ..permissions import PERMISSIONS, ROLE_LABEL, ROLES
     from ..services import otp
     if request.method == 'POST':
-        phone = otp.normalise(request.form.get('phone'))
+        from ..services import mailer
+        who = request.form.get('phone')
+        phone, email = otp.normalise(who), mailer.normalise(who)
         role = request.form.get('role')
-        u = User.query.filter_by(phone=phone).first() if phone else None
+        u = (User.query.filter_by(phone=phone).first() if phone else
+             User.query.filter_by(email=email).first() if email else None)
         if u is None:
-            flash('No one with that phone. They sign in once first.')
+            flash('No one with that phone or email. They sign in once first.')
         elif u.id == current_user.id:
             flash("You can't change your own role.")
+        elif role != 'none' and phone and u.phone_unchecked:
+            flash('That number was never checked, so it may not be theirs. Use the email address they sign in with.')
         elif role not in ROLES + ('none',):
             abort(400)
         else:

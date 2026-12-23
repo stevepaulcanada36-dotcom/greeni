@@ -7,12 +7,12 @@ from ..models import Order, db
 
 
 def needs_profile(view):
-    """Signed in, with a name and an area."""
+    """Signed in, with a name, a mobile number and an area."""
     @wraps(view)
     @login_required
     def wrapped(*a, **kw):
-        if not current_user.name or not current_user.area_key:
-            flash('Add your name and area first.')
+        if not current_user.name or not current_user.area_key or not current_user.phone:
+            flash('Add your name, mobile number and area first.')
             return redirect(url_for('auth.profile', next=request.path))
         return view(*a, **kw)
     return wrapped

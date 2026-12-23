@@ -12,7 +12,7 @@
 <div class="card"><h2>Applications waiting</h2><p>{{ pending_riders|length }} rider{{ 's' if pending_riders|length != 1 }}, {{ pending_sellers }} grower{{ 's' if pending_sellers != 1 }}. <a href="{{ url_for('admin.people') }}">Review them</a></p></div>
 {% if low or flagged %}<div class="card"><h2>Needs review</h2>
 {% for u, avg, n in low %}<p>{{ u.display_name }} below 3.5 stars as seller ({{ avg }}, {{ n }} ratings)</p>{% endfor %}
-{% for u, n in flagged %}<p>{{ u.display_name }} ({{ u.phone }}) got {{ n }} refunds in 30 days</p>{% endfor %}</div>{% endif %}
+{% for u, n in flagged %}<p>{{ u.display_name }} ({{ u.contact }}) got {{ n }} refunds in 30 days</p>{% endfor %}</div>{% endif %}
 <div class="card"><h2>Timers and payouts</h2>
 {% if scheduled %}<p>Scheduler last ran {{ scheduled.started_at|ago }}.{% if scheduler_late %} <b>That is late: check the scheduler.</b>{% endif %}</p>
 {% elif scheduler_on %}<p><b>The scheduler has not called yet.</b> Timeouts and payouts only run when someone opens a page.</p>

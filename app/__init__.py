@@ -51,7 +51,7 @@ def create_app(config_name=None):
     csrf.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = 'auth.login'
-    login_manager.login_message = 'Sign in with your phone number to continue.'
+    login_manager.login_message = 'Sign in to continue.'
 
     @login_manager.user_loader
     def load_user(uid):
@@ -346,11 +346,12 @@ def create_app(config_name=None):
         click.echo(f'{run.changed} orders updated.')
 
     @app.cli.command('make-admin')
-    @click.argument('phone')
-    def make_admin(phone):
-        user = User.query.filter_by(phone=phone).first()
+    @click.argument('who')
+    def make_admin(who):
+        """Phone number or email address of someone who has signed in once."""
+        user = User.query.filter((User.phone == who) | (User.email == who.strip().lower())).first()
         if not user:
-            raise click.ClickException('No user with that phone. Sign in once first.')
+            raise click.ClickException('No user with that phone or email. Sign in once first.')
         user.is_admin = True
         db.session.commit()
         click.echo('Done.')

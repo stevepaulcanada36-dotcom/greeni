@@ -20,9 +20,12 @@
 </section>
 <form method="post" class="card" style="margin-top:-44px;position:relative">{{ csrf() }}
 <h2>{{ t('Log in or sign up') }}</h2>
-<label for="phone">{{ t('Mobile number') }}</label>
+{% if by == 'email' %}<label for="email">{{ t('Email address') }}</label>
+<input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" required maxlength="200">
+{% else %}<label for="phone">{{ t('Mobile number') }}</label>
 <div class="row" style="flex-wrap:nowrap;gap:8px"><span class="chip" style="height:48px;border-radius:12px">+91</span><input id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="98765 43210" required maxlength="14"></div>
-<button class="btn wide" style="margin-top:14px">{{ t('Continue') }}</button>
+{% endif %}<button class="btn wide" style="margin-top:14px">{{ t('Continue') }}</button>
+{% if other %}<p style="margin-top:12px;text-align:center"><a href="{{ url_for('auth.login', by=other, next=request.args.get('next')) }}" style="color:var(--g);font-weight:700">{{ t('Use email instead') if other == 'email' else t('Use mobile number instead') }}</a></p>{% endif %}
 <p class="mute" style="margin-top:10px;text-align:center">{{ t('One account to buy, sell what you grow, or ride and earn.') }}</p>
 </form>
 {% endblock %}

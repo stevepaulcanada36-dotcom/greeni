@@ -29,7 +29,7 @@
 <div class="card"><h2>Owed to growers and riders ({{ owed|length }})</h2>
 <p class="mute">Press "Start payment" before you open your bank app: it reserves these payouts so nobody else pays them too.</p>
 {% for u, ps, total in owed %}<form method="post" class="card" style="margin:10px 0">{{ csrf() }}
-<div class="row"><b>{{ u.display_name }}</b><span class="mute">UPI {{ u.upi_id or 'not set' }} ({{ u.upi_name or '' }}), {{ u.phone }}</span><b class="n" style="margin-left:auto">{{ rupees(total) }}</b></div>
+<div class="row"><b>{{ u.display_name }}</b><span class="mute">UPI {{ u.upi_id or 'not set' }} ({{ u.upi_name or '' }}), {{ u.contact }}</span><b class="n" style="margin-left:auto">{{ rupees(total) }}</b></div>
 {% for p in ps %}<label class="check"><input type="checkbox" name="payout" value="{{ p.id }}" checked> GR{{ '%05d' % p.order_id }}, {{ p.kind }}, {{ rupees(p.amount_paise) }}{% if p.status == 'failed' %} <span class="tag r">failed before: {{ p.note }}</span>{% endif %}</label>{% endfor %}
 {% if current_user.can('payouts') %}<button class="btn sm" name="action" value="start_payout">Start payment</button>{% endif %}
 </form>{% else %}<p class="mute">Nothing owed.</p>{% endfor %}</div>
