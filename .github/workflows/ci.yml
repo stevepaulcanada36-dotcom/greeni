@@ -13,6 +13,7 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements-dev.txt
+      - run: playwright install --with-deps chromium    # for tests/e2e
       - run: pytest -q
 
   postgres:
@@ -37,6 +38,7 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements-dev.txt
+      - run: playwright install --with-deps chromium    # for tests/e2e
       - run: pytest -q
       - name: Migrations build the same schema on PostgreSQL
         env:
