@@ -25,7 +25,9 @@ services:
       - key: STORAGE         # photos live in the database
         value: db
       - key: EMAIL_PROVIDER  # brevo or resend
-        value: brevo
+        value: resend
+      - key: EMAIL_ALERTS_PER_DAY   # Resend's free plan sends 100 a day: keep half for sign-in codes
+        value: "50"
       - key: DATABASE_URL    # Neon's connection string
         sync: false
       - key: EMAIL_API_KEY
